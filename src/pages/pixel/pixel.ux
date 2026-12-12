@@ -1,0 +1,151 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="pixel-board">
+          <div
+            class="px-cell"
+            for="{{(idx, col) in pixels}}"
+            style="background-color: {{col}};"
+            onclick="paintPixel(idx)"
+          ></div>
+        </div>
+
+        <div class="row-wrap mt-8">
+          <div
+            class="swatch {{brushColor === c ? 'swatch-on' : ''}}"
+            for="{{c in palette}}"
+            style="background-color: {{c}};"
+            onclick="pickBrush(c)"
+          ></div>
+        </div>
+
+        <div class="row-between mt-6">
+          <div class="btn-sm flex-1 mr-6" onclick="loadPixelPreset('heart')"><text class="btn-sm-text">爱心模板</text></div>
+          <div class="btn-sm flex-1" onclick="loadPixelPreset('smile')"><text class="btn-sm-text">笑脸模板</text></div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="像素画板" right-icon="refresh" onrightclick="clearBoard"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+const PIXEL_PALETTE = [
+  "#0d6eff", "#19ce79", "#fe2626", "#ff9500", "#ffe600",
+  "#7c5cff", "#ff375f", "#00e5ff", "#ffffff", "#1c1c1e"
+]
+
+const HEART_MASK = [
+  0, 1, 1, 0, 0, 1, 1, 0,
+  1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 1, 1, 1, 1,
+  0, 1, 1, 1, 1, 1, 1, 0,
+  0, 0, 1, 1, 1, 1, 0, 0,
+  0, 0, 0, 1, 1, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0
+]
+
+const SMILE_MASK = [
+  0, 0, 1, 1, 1, 1, 0, 0,
+  0, 1, 0, 0, 0, 0, 1, 0,
+  1, 0, 1, 0, 0, 1, 0, 1,
+  1, 0, 0, 0, 0, 0, 0, 1,
+  1, 0, 1, 0, 0, 1, 0, 1,
+  1, 0, 0, 1, 1, 0, 0, 1,
+  0, 1, 0, 0, 0, 0, 1, 0,
+  0, 0, 1, 1, 1, 1, 0, 0
+]
+
+export default {
+  private: {
+    pixels: [],
+    palette: PIXEL_PALETTE,
+    brushColor: "#0d6eff"
+  },
+  onInit() {
+    getJson("pixel_art", null, (saved) => {
+      if (Array.isArray(saved) && saved.length === 64) this.pixels = saved
+      else this.loadPixelPreset("heart", true)
+    })
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  clearBoard() {
+    vibrateShort()
+    this.pixels = new Array(64).fill("#1c1c1e")
+    setJson("pixel_art", this.pixels)
+    showToast("画板已清空")
+  },
+  paintPixel(idx) {
+    vibrateShort()
+    const next = this.pixels.slice()
+    next[idx] = next[idx] === this.brushColor ? "#1c1c1e" : this.brushColor
+    this.pixels = next
+    setJson("pixel_art", next)
+  },
+  pickBrush(c) {
+    vibrateShort()
+    this.brushColor = c
+  },
+  loadPixelPreset(kind, silent) {
+    if (!silent) vibrateShort()
+    const mask = kind === "smile" ? SMILE_MASK : HEART_MASK
+    const color = kind === "smile" ? "#ffe600" : "#ff375f"
+    const arr = []
+    for (let i = 0; i < 64; i++) arr.push(mask[i] ? color : "#1c1c1e")
+    this.pixels = arr
+    setJson("pixel_art", arr)
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.pixel-board {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background-color: #141418;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 22px;
+  padding: 6px;
+}
+
+.px-cell {
+  width: 12%;
+  height: 34px;
+  border-radius: 6px;
+  margin-bottom: 3px;
+}
+
+.swatch {
+  width: 38px;
+  height: 38px;
+  border-radius: 19px;
+  margin: 0 6px 6px 0;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+}
+
+.swatch-on {
+  border: 4px solid #ffffff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .px-cell {
+    height: 20px;
+    border-radius: 4px;
+  }
+}
+</style>

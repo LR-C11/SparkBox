@@ -1,0 +1,367 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card-row status-bar">
+          <text class="text-sm">雷 {{ minesLeft }}</text>
+          <text class="text-sm text-blue">{{ statusText }}</text>
+          <text class="text-sm">{{ elapsed }}s</text>
+        </div>
+
+        <div class="row-between mb-6 full-w">
+          <div class="btn-sm flex-1 mr-4 {{flagMode ? '' : 'btn-sm-active'}}" onclick="setFlagMode(false)">
+            <text class="btn-sm-text">翻开模式</text>
+          </div>
+          <div class="btn-sm flex-1 {{flagMode ? 'btn-flag-on' : ''}}" onclick="setFlagMode(true)">
+            <text class="btn-sm-text">标旗模式</text>
+          </div>
+        </div>
+
+        <!-- 棋盘 -->
+        <div class="board-wrap">
+          <div class="board-row" for="{{row in gridRows}}">
+            <div
+              class="m-cell {{cell.cls}}"
+              for="{{cell in row}}"
+              style="width: {{cellSize}}px; height: {{cellSize}}px;"
+              onclick="tapCell(cell.idx)"
+            >
+              <text class="m-txt" style="color: {{cell.fg}}; font-size: {{fontPx}}px;">{{ cell.label }}</text>
+            </div>
+          </div>
+        </div>
+
+        <div class="row-wrap mt-8 full-w">
+          <div class="btn-sm flex-1 mr-4 mb-4 {{boardN === 5 ? 'btn-sm-active' : ''}}" onclick="setSize(5)">
+            <text class="btn-sm-text">5x5·4雷</text>
+          </div>
+          <div class="btn-sm flex-1 mr-4 mb-4 {{boardN === 6 ? 'btn-sm-active' : ''}}" onclick="setSize(6)">
+            <text class="btn-sm-text">6x6·6雷</text>
+          </div>
+          <div class="btn-primary flex-1 mb-4" onclick="newGame">
+            <text class="btn-text">重开</text>
+          </div>
+        </div>
+
+        <text class="text-xs text-center mt-8">首击保证安全 · 最佳纪录 {{ bestText }}</text>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="腕上扫雷" right-text="重开" onrightclick="newGame"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, vibrateLong, showToast, triggerGC} from "../../common/utils/hardware"
+
+const NUM_COLORS = ["#94a3b8", "#60a5fa", "#34d399", "#fbbf24", "#f87171", "#c084fc", "#f472b6", "#ffffff", "#ffffff"]
+
+export default {
+  private: {
+    boardN: 5,
+    mineTotal: 4,
+    minesLeft: 4,
+    flagMode: false,
+    statusText: "点击排雷",
+    elapsed: 0,
+    bestText: "--",
+    cellSize: 48,
+    fontPx: 22,
+    gridRows: []
+  },
+  onInit() {
+    this._timer = null
+    this._cells = []
+    this._started = false
+    this._ended = false
+    this._records = {}
+    const prof = getDeviceProfile()
+    this._screenW = prof && prof.width ? Number(prof.width) : 336
+    this._shape = prof && prof.shape ? prof.shape : "rect"
+    initDeviceProfile((p) => {
+      if (p && p.width) {
+        this._screenW = Number(p.width)
+        this._shape = p.shape || "rect"
+        this.recalcCellSize()
+      }
+    })
+    getJson("game_records", {}, (rec) => {
+      this._records = rec && typeof rec === "object" ? rec : {}
+      this.updateBestText()
+    })
+    this.newGame()
+  },
+  onShow() {
+    if (this._started && !this._ended && !this._timer) {
+      this._timer = setInterval(() => {
+        this.elapsed++
+      }, 1000)
+    }
+  },
+  onHide() {
+    this.stopTimer()
+  },
+  onDestroy() {
+    this.stopTimer()
+    triggerGC()
+  },
+  recalcCellSize() {
+    const n = this.boardN
+    const maxAvail = this._shape === "circle" ? 268 : 310
+    const avail = Math.max(150, Math.min(maxAvail, this._screenW - 40))
+    this.cellSize = Math.floor((avail - n * 4) / n)
+    this.fontPx = Math.max(15, Math.floor(this.cellSize * 0.48))
+  },
+  stopTimer() {
+    if (this._timer) {
+      clearInterval(this._timer)
+      this._timer = null
+    }
+  },
+  updateBestText() {
+    const k = "mines_" + this.boardN
+    this.bestText = this._records[k] ? `${this._records[k]}秒` : "--"
+  },
+  setSize(n) {
+    vibrateShort()
+    this.boardN = n
+    this.mineTotal = n === 6 ? 6 : 4
+    this.updateBestText()
+    this.newGame()
+  },
+  setFlagMode(f) {
+    vibrateShort()
+    this.flagMode = !!f
+  },
+  newGame() {
+    this.stopTimer()
+    const n = this.boardN
+    this.recalcCellSize()
+    this._cells = []
+    for (let i = 0; i < n * n; i++) {
+      this._cells.push({idx: i, mine: false, open: false, flag: false, num: 0})
+    }
+    this._started = false
+    this._ended = false
+    this.elapsed = 0
+    this.minesLeft = this.mineTotal
+    this.statusText = "点击排雷"
+    this.renderBoard()
+  },
+  placeMines(safeIdx) {
+    const n = this.boardN
+    const total = n * n
+    const cands = []
+    for (let i = 0; i < total; i++) {
+      if (i !== safeIdx) cands.push(i)
+    }
+    for (let m = 0; m < this.mineTotal && cands.length > 0; m++) {
+      const pick = Math.floor(Math.random() * cands.length)
+      const pos = cands.splice(pick, 1)[0]
+      this._cells[pos].mine = true
+    }
+    for (let i = 0; i < total; i++) {
+      if (this._cells[i].mine) continue
+      const r = Math.floor(i / n)
+      const c = i % n
+      let cnt = 0
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = r + dr
+          const nc = c + dc
+          if (nr >= 0 && nr < n && nc >= 0 && nc < n && this._cells[nr * n + nc].mine) cnt++
+        }
+      }
+      this._cells[i].num = cnt
+    }
+  },
+  floodOpen(startIdx) {
+    const n = this.boardN
+    const q = [startIdx]
+    const seen = {}
+    seen[startIdx] = true
+    while (q.length > 0) {
+      const cur = q.shift()
+      const cell = this._cells[cur]
+      if (!cell || cell.open || cell.flag) continue
+      cell.open = true
+      if (cell.num === 0 && !cell.mine) {
+        const r = Math.floor(cur / n)
+        const c = cur % n
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = r + dr
+            const nc = c + dc
+            if (nr >= 0 && nr < n && nc >= 0 && nc < n) {
+              const ni = nr * n + nc
+              if (!seen[ni] && !this._cells[ni].open && !this._cells[ni].mine) {
+                seen[ni] = true
+                q.push(ni)
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  tapCell(idx) {
+    if (this._ended) return
+    const cell = this._cells[idx]
+    if (!cell || cell.open) return
+    vibrateShort()
+
+    if (this.flagMode) {
+      cell.flag = !cell.flag
+      let flags = 0
+      for (let i = 0; i < this._cells.length; i++) if (this._cells[i].flag) flags++
+      this.minesLeft = this.mineTotal - flags
+      this.renderBoard()
+      return
+    }
+    if (cell.flag) return
+
+    if (!this._started) {
+      this._started = true
+      this.placeMines(idx)
+      this._timer = setInterval(() => {
+        this.elapsed++
+      }, 1000)
+    }
+
+    if (cell.mine) {
+      this._ended = true
+      this.stopTimer()
+      for (let i = 0; i < this._cells.length; i++) {
+        if (this._cells[i].mine) this._cells[i].open = true
+      }
+      this.statusText = "踩雷失败"
+      vibrateLong()
+      showToast("踩到地雷了！")
+      this.renderBoard()
+      return
+    }
+
+    this.floodOpen(idx)
+    let openedSafe = 0
+    for (let i = 0; i < this._cells.length; i++) {
+      if (!this._cells[i].mine && this._cells[i].open) openedSafe++
+    }
+    if (openedSafe >= this._cells.length - this.mineTotal) {
+      this._ended = true
+      this.stopTimer()
+      this.statusText = "排雷成功！"
+      vibrateLong()
+      const k = "mines_" + this.boardN
+      const sec = Math.max(1, this.elapsed)
+      if (!this._records[k] || sec < this._records[k]) {
+        this._records[k] = sec
+        setJson("game_records", this._records)
+        this.updateBestText()
+      }
+      showToast(`排雷胜利！耗时 ${sec} 秒`)
+    }
+    this.renderBoard()
+  },
+  renderBoard() {
+    const n = this.boardN
+    const rows = []
+    for (let r = 0; r < n; r++) {
+      const row = []
+      for (let c = 0; c < n; c++) {
+        const it = this._cells[r * n + c]
+        let cls = "c-hidden"
+        let label = ""
+        let fg = "#ffffff"
+        if (it.open) {
+          if (it.mine) {
+            cls = "c-mine"
+            label = "X"
+            fg = "#ffffff"
+          } else {
+            cls = "c-open"
+            label = it.num > 0 ? String(it.num) : ""
+            fg = NUM_COLORS[it.num] || "#ffffff"
+          }
+        } else if (it.flag) {
+          cls = "c-flag"
+          label = "F"
+          fg = "#fbbf24"
+        }
+        row.push({idx: it.idx, cls, label, fg})
+      }
+      rows.push(row)
+    }
+    this.gridRows = rows
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.full-w {
+  width: 100%;
+}
+
+.status-bar {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.btn-flag-on {
+  background-color: #d97706;
+  border-color: #fbbf24;
+}
+
+.board-wrap {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px;
+  border-radius: 18px;
+  background-color: #141822;
+}
+
+.board-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+}
+
+.m-cell {
+  margin: 2px;
+  border-radius: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.c-hidden {
+  background-color: #2c3345;
+}
+
+.c-open {
+  background-color: #181c26;
+}
+
+.c-flag {
+  background-color: #3d2c12;
+  border: 1px solid #fbbf24;
+}
+
+.c-mine {
+  background-color: #dc2626;
+}
+
+.m-txt {
+  font-weight: bold;
+}
+
+.mr-4 {
+  margin-right: 4px;
+}
+</style>

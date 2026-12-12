@@ -1,0 +1,224 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- 1. SuperBox 应用已使用空间 & 可清除空间核心卡片 -->
+        <div class="card hero-card">
+          <div class="row-between">
+            <text class="text-sm">应用已使用空间</text>
+            <text class="text-xs text-blue">{{ itemSummary }}</text>
+          </div>
+          <text class="space-big mt-6">{{ appUsedStr }}</text>
+
+          <div class="bar-track mt-10">
+            <div
+              class="bar-fill"
+              style="width: {{clearablePct}}%; background-color: #ff9f1a;"
+            ></div>
+          </div>
+
+          <div class="row-between mt-8">
+            <text class="text-xs text-amber">可清除空间 {{ clearableStr }}</text>
+            <text class="text-xs">核心数据 {{ coreStr }}</text>
+          </div>
+        </div>
+
+        <!-- 2. 分项空间占用明细 -->
+        <div class="card">
+          <div class="row-between">
+            <text class="text-sm">实时资讯与临时缓存</text>
+            <text class="text-md text-amber">{{ cacheStr }}</text>
+          </div>
+          <div class="row-between mt-8">
+            <text class="text-sm">电子书与阅读文档</text>
+            <text class="text-md text-blue">{{ docStr }}</text>
+          </div>
+          <div class="row-between mt-8">
+            <text class="text-sm">设置、口令、便签等</text>
+            <text class="text-md">{{ coreStr }}</text>
+          </div>
+        </div>
+
+        <!-- 3. 清理操作区 -->
+        <div class="btn-primary mt-6" onclick="clearCacheAction">
+          <text class="btn-text">清理缓存 ({{ cacheStr }})</text>
+        </div>
+
+        <div class="btn-secondary mt-8" onclick="askClearDocs">
+          <text class="btn-text">清理电子书与文档 ({{ docStr }})</text>
+        </div>
+
+        <div if="{{confirmAction === 'docs'}}" class="card mt-8">
+          <text class="text-md text-center">确认清理电子书与阅读文档？</text>
+          <text class="text-xs text-center mt-6">可释放 {{ docStr }}，保留设置、口令与便签</text>
+          <div class="row-between mt-10">
+            <div class="btn-secondary flex-1 mr-6" onclick="cancelConfirm">
+              <text class="btn-text">取消</text>
+            </div>
+            <div class="btn-danger flex-1" onclick="confirmClearDocs">
+              <text class="btn-text">确认清理</text>
+            </div>
+          </div>
+        </div>
+
+        <div if="{{confirmAction !== 'all'}}" class="btn-danger mt-8" onclick="askClearAll">
+          <text class="btn-text">清空全部应用数据</text>
+        </div>
+
+        <div if="{{confirmAction === 'all'}}" class="card mt-8">
+          <text class="text-md text-center">确认清空 SuperBox 全部数据？</text>
+          <text class="text-xs text-center mt-6">将删除所有缓存、电子书、便签、课表与动态口令</text>
+          <div class="row-between mt-10">
+            <div class="btn-secondary flex-1 mr-6" onclick="cancelConfirm">
+              <text class="btn-text">取消</text>
+            </div>
+            <div class="btn-danger flex-1" onclick="confirmClearAll">
+              <text class="btn-text">确认清空</text>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. 设备总存储（若设备开放系统容量接口则显示） -->
+        <div if="{{devSupported}}" class="card mt-8">
+          <div class="row-between">
+            <text class="text-sm">设备总存储占用</text>
+            <text class="text-sm text-blue">{{ storagePct }}%</text>
+          </div>
+          <div class="bar-track mt-8">
+            <div class="bar-fill" style="width: {{storagePct}}%;"></div>
+          </div>
+          <div class="row-between mt-6">
+            <text class="text-xs">可用 {{ availStr }}</text>
+            <text class="text-xs">总计 {{ totalStr }}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="存储空间" right-icon="refresh" onrightclick="loadStorage"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getStorageInfo, formatBytes} from "../../common/utils/device"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+import {clearAllStorage} from "../../common/utils/storage"
+import {
+  scanStorageBreakdown,
+  clearCacheOnly,
+  clearDocsAndEbooks,
+  clearAllDataAndFiles
+} from "../../common/utils/storage-audit"
+
+export default {
+  private: {
+    appUsedStr: "计算中...",
+    clearableStr: "0 B",
+    cacheStr: "0 B",
+    docStr: "0 B",
+    coreStr: "0 B",
+    clearablePct: 0,
+    itemSummary: "0 项 · 0 文件",
+    confirmAction: "", // "" | "docs" | "all"
+    devSupported: false,
+    totalStr: "",
+    availStr: "",
+    storagePct: 0
+  },
+  onInit() {
+    this.loadStorage()
+  },
+  onShow() {
+    this.loadStorage()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  loadStorage() {
+    scanStorageBreakdown((st) => {
+      this.appUsedStr = formatBytes(st.totalBytes)
+      this.clearableStr = formatBytes(st.clearableBytes)
+      this.cacheStr = formatBytes(st.cacheBytes)
+      this.docStr = formatBytes(st.docBytes)
+      this.coreStr = formatBytes(st.coreBytes)
+      this.clearablePct = st.totalBytes > 0 ? Math.min(100, Math.round((st.clearableBytes / st.totalBytes) * 100)) : 0
+      this.itemSummary = `${st.keyCount} 项数据 · ${st.fileCount} 文件`
+    })
+    getStorageInfo((dev) => {
+      if (dev.supported && dev.total > 0) {
+        const used = Math.max(0, dev.total - dev.available)
+        this.devSupported = true
+        this.totalStr = formatBytes(dev.total)
+        this.availStr = formatBytes(dev.available)
+        this.storagePct = Math.min(100, Math.round((used / dev.total) * 100))
+      } else {
+        this.devSupported = false
+      }
+    })
+  },
+  clearCacheAction() {
+    vibrateShort()
+    this.confirmAction = ""
+    clearCacheOnly(() => {
+      this.loadStorage()
+      showToast("已清理临时与资讯缓存")
+    })
+  },
+  askClearDocs() {
+    vibrateShort()
+    this.confirmAction = this.confirmAction === "docs" ? "" : "docs"
+  },
+  confirmClearDocs() {
+    vibrateShort()
+    this.confirmAction = ""
+    clearDocsAndEbooks(() => {
+      this.loadStorage()
+      showToast("已清理电子书与阅读文档")
+    })
+  },
+  askClearAll() {
+    vibrateShort()
+    this.confirmAction = "all"
+  },
+  cancelConfirm() {
+    vibrateShort()
+    this.confirmAction = ""
+  },
+  confirmClearAll() {
+    vibrateShort()
+    this.confirmAction = ""
+    clearAllDataAndFiles(clearAllStorage, () => {
+      this.loadStorage()
+      showToast("已清空 SuperBox 全部数据与文件")
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.hero-card {
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.space-big {
+  font-size: 46px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .space-big {
+    font-size: 32px;
+  }
+}
+</style>

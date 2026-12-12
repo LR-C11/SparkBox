@@ -1,0 +1,172 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card col-center">
+          <text class="text-xs">{{ sensorStatus }}</text>
+          <div class="level-ring mt-8">
+            <div class="level-cross-h"></div>
+            <div class="level-cross-v"></div>
+            <div
+              class="level-bubble"
+              style="left: {{bubbleX}}px; top: {{bubbleY}}px; background-color: {{isLevel ? '#19ce79' : '#2b86ff'}};"
+            ></div>
+          </div>
+          <text class="text-lg mt-8 {{isLevel ? 'text-green' : ''}}">
+            {{ isLevel ? "已完全水平" : "X " + tiltX + "°  Y " + tiltY + "°" }}
+          </text>
+        </div>
+
+        <div class="card-row">
+          <div class="col">
+            <text class="text-xs">指南针航向</text>
+            <text class="text-md mt-4">{{ compassText }}</text>
+          </div>
+          <div class="col right-align">
+            <text class="text-xs">气压 / 海拔</text>
+            <text class="text-md mt-4">{{ pressureText }}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="水平仪罗盘"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {
+  vibrateShort,
+  subscribeAccel,
+  unsubscribeAccel,
+  subscribeCompass,
+  unsubscribeCompass,
+  subscribePressure,
+  unsubscribePressure,
+  triggerGC
+} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    sensorStatus: "正在读取加速度传感器...",
+    tiltX: 0,
+    tiltY: 0,
+    bubbleX: 56,
+    bubbleY: 56,
+    isLevel: true,
+    compassText: "等待罗盘",
+    pressureText: "等待气压计"
+  },
+  onShow() {
+    this.startSensors()
+  },
+  onHide() {
+    this.stopSensors()
+  },
+  onDestroy() {
+    this.stopSensors()
+    triggerGC()
+  },
+  stopSensors() {
+    this._sensing = false
+    unsubscribeAccel()
+    unsubscribeCompass()
+    unsubscribePressure()
+  },
+  startSensors() {
+    if (this._sensing) return
+    this._sensing = true
+    subscribeAccel(
+      "ui",
+      (ret) => {
+        if (!ret) return
+        const x = Number(ret.x) || 0
+        const y = Number(ret.y) || 0
+        const z = Number(ret.z) || 9.8
+        const degX = Math.round((Math.atan2(x, Math.sqrt(y * y + z * z)) * 180) / Math.PI)
+        const degY = Math.round((Math.atan2(y, Math.sqrt(x * x + z * z)) * 180) / Math.PI)
+        this.tiltX = degX
+        this.tiltY = degY
+        this.sensorStatus = "传感器运行中"
+        const clamp = (v) => Math.max(-44, Math.min(44, v))
+        this.bubbleX = 56 + clamp(degX * 1.4)
+        this.bubbleY = 56 + clamp(degY * 1.4)
+        const nowLevel = Math.abs(degX) <= 2 && Math.abs(degY) <= 2
+        if (nowLevel && !this.isLevel) vibrateShort()
+        this.isLevel = nowLevel
+      },
+      () => {
+        this.sensorStatus = "当前设备或模拟器未提供加速度传感器"
+      }
+    )
+    subscribeCompass(
+      (res) => {
+        if (!res) return
+        let deg = Math.round(((Number(res.direction) || 0) * 180) / Math.PI)
+        if (deg < 0) deg += 360
+        const dirs = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"]
+        this.compassText = `${dirs[Math.round(deg / 45) % 8]} ${deg}°`
+      },
+      () => {
+        this.compassText = "设备不支持"
+      }
+    )
+    subscribePressure(
+      (res) => {
+        if (!res || !res.pressure) return
+        const hpa = Number(res.pressure)
+        const alt = Math.round(44330 * (1 - Math.pow(hpa / 1013.25, 0.1903)))
+        this.pressureText = `${hpa.toFixed(1)}hPa / ${alt}m`
+      },
+      () => {
+        this.pressureText = "设备不支持"
+      }
+    )
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.level-ring {
+  width: 140px;
+  height: 140px;
+  border-radius: 70px;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  background-color: #16161a;
+  position: relative;
+}
+
+.level-cross-h {
+  position: absolute;
+  left: 0;
+  top: 69px;
+  width: 136px;
+  height: 2px;
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.level-cross-v {
+  position: absolute;
+  top: 0;
+  left: 69px;
+  width: 2px;
+  height: 136px;
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.level-bubble {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+}
+
+.right-align {
+  align-items: flex-end;
+}
+</style>

@@ -1,0 +1,154 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card">
+          <div class="row-between">
+            <text class="text-sm">偏移：{{ tzOffsetLabel }}</text>
+            <div class="btn-sm" onclick="resetTzOffset"><text class="btn-sm-text">归零</text></div>
+          </div>
+          <div class="row-wrap mt-8 tz-shift-row">
+            <div class="btn-sm tz-shift-btn" onclick="shiftTz(-60)"><text class="btn-sm-text">-1时</text></div>
+            <div class="btn-sm tz-shift-btn" onclick="shiftTz(-30)"><text class="btn-sm-text">-30分</text></div>
+            <div class="btn-sm tz-shift-btn" onclick="shiftTz(30)"><text class="btn-sm-text">+30分</text></div>
+            <div class="btn-sm tz-shift-btn" onclick="shiftTz(60)"><text class="btn-sm-text">+1时</text></div>
+          </div>
+        </div>
+
+        <div class="row-wrap">
+          <div
+            class="chip {{tzRegion === r ? 'chip-active' : ''}}"
+            for="{{r in tzRegions}}"
+            onclick="setTzRegion(r)"
+          >
+            <text class="chip-text">{{ r }}</text>
+          </div>
+        </div>
+
+        <div class="card-row" for="{{c in tzList}}">
+          <div class="col flex-1">
+            <text class="text-md">{{ c.city }}</text>
+            <text class="text-xs mt-4">{{ c.tz }} · {{ c.date }}</text>
+          </div>
+          <text class="tz-time">{{ c.time }}</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="时区换算"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {WORLD_CITIES, formatCityTime} from "../../common/data/cities"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+const HOT_NAMES = ["北京 / 上海", "东京", "首尔", "新加坡", "伦敦", "巴黎", "纽约", "洛杉矶", "悉尼", "迪拜"]
+const REGION_CONTINENT = {
+  "中国": "亚洲", "亚洲": "亚洲", "日本": "亚洲", "韩国": "亚洲", "泰国": "亚洲", "印尼": "亚洲",
+  "越南": "亚洲", "马来西亚": "亚洲", "菲律宾": "亚洲", "缅甸": "亚洲", "印度": "亚洲", "尼泊尔": "亚洲",
+  "孟加拉": "亚洲", "巴基斯坦": "亚洲", "哈萨克": "亚洲", "阿联酋": "亚洲", "沙特": "亚洲", "卡塔尔": "亚洲",
+  "伊朗": "亚洲", "中东": "亚洲", "土耳其": "亚洲",
+  "俄罗斯": "欧洲", "希腊": "欧洲", "芬兰": "欧洲", "法国": "欧洲", "德国": "欧洲", "意大利": "欧洲",
+  "西班牙": "欧洲", "荷兰": "欧洲", "瑞士": "欧洲", "奥地利": "欧洲", "瑞典": "欧洲", "捷克": "欧洲",
+  "英国": "欧洲", "爱尔兰": "欧洲", "葡萄牙": "欧洲", "冰岛": "欧洲",
+  "巴西": "美洲", "阿根廷": "美洲", "智利": "美洲", "美国东部": "美洲", "加拿大": "美洲", "美国中部": "美洲",
+  "墨西哥": "美洲", "美国山地": "美洲", "美国西部": "美洲", "阿拉斯加": "美洲", "夏威夷": "美洲",
+  "澳大利亚": "大洋洲", "新西兰": "大洋洲",
+  "埃及": "非洲", "南非": "非洲"
+}
+
+export default {
+  private: {
+    tzOffsetMin: 0,
+    tzOffsetLabel: "当前实时",
+    tzRegion: "热门",
+    tzRegions: ["热门", "亚洲", "欧洲", "美洲", "大洋洲", "非洲"],
+    tzList: []
+  },
+  onInit() {
+    this.renderTimezones()
+  },
+  onShow() {
+    this.renderTimezones()
+    if (!this._tzTimer) {
+      this._tzTimer = setInterval(() => this.renderTimezones(), 15000)
+    }
+  },
+  onHide() {
+    this.stopTimer()
+  },
+  onDestroy() {
+    this.stopTimer()
+    triggerGC()
+  },
+  stopTimer() {
+    if (this._tzTimer) {
+      clearInterval(this._tzTimer)
+      this._tzTimer = null
+    }
+  },
+  setTzRegion(r) {
+    vibrateShort()
+    this.tzRegion = r
+    this.renderTimezones()
+  },
+  shiftTz(deltaMin) {
+    vibrateShort()
+    this.tzOffsetMin += deltaMin
+    this.renderTimezones()
+  },
+  resetTzOffset() {
+    vibrateShort()
+    this.tzOffsetMin = 0
+    this.renderTimezones()
+  },
+  renderTimezones() {
+    const sign = this.tzOffsetMin > 0 ? "+" : ""
+    this.tzOffsetLabel = this.tzOffsetMin === 0 ? "当前实时" : `${sign}${(this.tzOffsetMin / 60).toFixed(1)} 小时`
+    const now = Date.now()
+    const out = []
+    for (let i = 0; i < WORLD_CITIES.length; i++) {
+      const [city, region, off, dstRule] = WORLD_CITIES[i]
+      let match = false
+      if (this.tzRegion === "热门") match = HOT_NAMES.indexOf(city) >= 0
+      else match = REGION_CONTINENT[region] === this.tzRegion
+      if (!match) continue
+      const fmt = formatCityTime(off, now, this.tzOffsetMin, dstRule)
+      out.push({city, region, time: fmt.time, date: fmt.date, tz: fmt.tz})
+    }
+    this.tzList = out
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.tz-shift-row {
+  justify-content: space-between;
+}
+
+.tz-shift-btn {
+  margin-bottom: 6px;
+}
+
+.tz-time {
+  font-size: 32px;
+  font-weight: bold;
+  color: #2b86ff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .tz-shift-btn {
+    width: 48%;
+    padding: 0 4px;
+  }
+  .tz-time {
+    font-size: 22px;
+  }
+}
+</style>

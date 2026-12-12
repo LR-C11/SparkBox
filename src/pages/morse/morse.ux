@@ -1,0 +1,182 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+<import name="sb-keypad" src="../../components/sb-keypad.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-wrap mb-6">
+          <div class="chip" onclick="loadMorsePreset('SOS')"><text class="chip-text">SOS</text></div>
+          <div class="chip" onclick="loadMorsePreset('HELLO')"><text class="chip-text">HELLO</text></div>
+          <div class="chip" onclick="loadMorsePreset('OK')"><text class="chip-text">OK</text></div>
+          <div class="chip" onclick="loadMorsePreset('HELP')"><text class="chip-text">HELP</text></div>
+          <div class="chip" onclick="loadMorsePreset('520')"><text class="chip-text">520</text></div>
+        </div>
+
+        <div class="card">
+          <text class="text-xs">明文：{{ morseText || "（空）" }}</text>
+          <text class="morse-code mt-6">{{ morseCode || "... --- ..." }}</text>
+          <text class="text-xs mt-4">反解校验：{{ morseDecoded }}</text>
+        </div>
+
+        <div class="row-between mb-8">
+          <div class="btn-primary flex-1 mr-6" onclick="toggleMorseTx">
+            <text class="btn-text">{{ morsePlaying ? "停止发报" : "闪光震动发报" }}</text>
+          </div>
+          <div class="btn-danger" onclick="quickSos">
+            <text class="btn-text">SOS</text>
+          </div>
+        </div>
+
+        <sb-keypad
+          mode="text"
+          show-confirm="{{false}}"
+          onkey="onMorseKey"
+          onbackspace="onMorseBack"
+          onclear="onMorseClear"
+        ></sb-keypad>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="摩斯密码"></sb-header>
+
+    <div if="{{morseFlashOn}}" class="morse-flash" onclick="stopMorseTx">
+      <text class="flash-hint">SOS 摩斯发报中 · 点击停止</text>
+    </div>
+  </stack>
+</template>
+
+<script>
+import {encodeMorse, decodeMorse, buildMorseSignal} from "../../common/engines/security"
+import {
+  vibrateShort,
+  vibrateLong,
+  showToast,
+  boostScreenBrightness,
+  restoreScreenBrightness,
+  triggerGC
+} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    morseText: "SOS",
+    morseCode: "... --- ...",
+    morseDecoded: "SOS",
+    morsePlaying: false,
+    morseFlashOn: false
+  },
+  onInit() {
+    this.syncMorse()
+  },
+  onHide() {
+    this.stopMorseTx()
+  },
+  onDestroy() {
+    this.stopMorseTx()
+    triggerGC()
+  },
+  loadMorsePreset(text) {
+    vibrateShort()
+    this.morseText = text
+    this.syncMorse()
+  },
+  onMorseKey(e) {
+    const ch = e && e.detail ? e.detail.key : ""
+    if (this.morseText.length < 24) {
+      this.morseText += ch
+      this.syncMorse()
+    }
+  },
+  onMorseBack() {
+    this.morseText = this.morseText.slice(0, -1)
+    this.syncMorse()
+  },
+  onMorseClear() {
+    this.morseText = ""
+    this.syncMorse()
+  },
+  syncMorse() {
+    this.morseCode = encodeMorse(this.morseText)
+    this.morseDecoded = decodeMorse(this.morseCode)
+  },
+  quickSos() {
+    this.morseText = "SOS"
+    this.syncMorse()
+    this.startMorseTx()
+  },
+  toggleMorseTx() {
+    if (this.morsePlaying) this.stopMorseTx()
+    else this.startMorseTx()
+  },
+  startMorseTx() {
+    this.stopMorseTx()
+    const frames = buildMorseSignal(this.morseCode, 150)
+    if (!frames.length) {
+      showToast("请先输入字母或数字")
+      return
+    }
+    this.morsePlaying = true
+    boostScreenBrightness(true, 255)
+    let idx = 0
+    const step = () => {
+      if (!this.morsePlaying) return
+      if (idx >= frames.length) {
+        this.stopMorseTx()
+        showToast("摩斯信号发送完成")
+        return
+      }
+      const f = frames[idx++]
+      this.morseFlashOn = f.on
+      if (f.on) {
+        if (f.ms >= 300) vibrateLong(true)
+        else vibrateShort(true)
+      }
+      this._morseTimer = setTimeout(step, f.ms)
+    }
+    step()
+  },
+  stopMorseTx() {
+    this.morsePlaying = false
+    this.morseFlashOn = false
+    if (this._morseTimer) {
+      clearTimeout(this._morseTimer)
+      this._morseTimer = null
+    }
+    restoreScreenBrightness()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.morse-code {
+  font-size: 30px;
+  font-weight: bold;
+  color: #ff9f1a;
+  line-height: 38px;
+}
+
+.morse-flash {
+  width: 100%;
+  height: 100%;
+  background-color: #ffffff;
+  align-items: center;
+  justify-content: center;
+}
+
+.flash-hint {
+  font-size: 24px;
+  font-weight: bold;
+  color: #000000;
+  text-align: center;
+}
+
+@media screen and (shape: pill-shaped) {
+  .morse-code {
+    font-size: 19px;
+    line-height: 28px;
+  }
+}
+</style>

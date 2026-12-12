@@ -1,0 +1,127 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card quote-card">
+          <text class="quote-mark">“</text>
+          <text class="text-md quote-body">{{ quoteText }}</text>
+          <text class="text-sm quote-author">—— {{ quoteAuthor }}</text>
+        </div>
+
+        <div class="row-between mt-8">
+          <div class="btn-secondary flex-1 mr-8" onclick="prevItem">
+            <text class="btn-text">上一条</text>
+          </div>
+          <div class="btn-primary flex-1" onclick="nextRandom">
+            <text class="btn-text">换一句</text>
+          </div>
+        </div>
+
+        <div class="card-row mt-8" onclick="toggleFavQuote">
+          <div class="row flex-1">
+            <image class="ic-26 mr-8" src="{{isFavQuote ? '/common/icons/ic_star_fill.png' : '/common/icons/ic_star.png'}}"></image>
+            <text class="text-md">{{ isFavQuote ? "已收藏该金句" : "收藏到我的金句" }}</text>
+          </div>
+          <text class="text-sm">{{ favCount }}条</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="每日一言" right-icon="refresh" onrightclick="nextRandom"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {QUOTES, getDailyIndex} from "../../common/data/quotes"
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    curIdx: 0,
+    quoteText: "",
+    quoteAuthor: "",
+    isFavQuote: false,
+    favCount: 0
+  },
+  onInit() {
+    this._favQuotes = []
+    this.curIdx = getDailyIndex(QUOTES.length, new Date())
+    getJson("fav_quotes", [], (arr) => {
+      this._favQuotes = Array.isArray(arr) ? arr : []
+      this.favCount = this._favQuotes.length
+      this.renderQuote()
+    })
+    this.renderQuote()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  renderQuote() {
+    const q = QUOTES[this.curIdx % QUOTES.length]
+    this.quoteText = q[0]
+    this.quoteAuthor = q[1]
+    this.isFavQuote = this._favQuotes.indexOf(this.curIdx) >= 0
+  },
+  prevItem() {
+    vibrateShort()
+    this.curIdx = (this.curIdx - 1 + QUOTES.length) % QUOTES.length
+    this.renderQuote()
+  },
+  nextRandom() {
+    vibrateShort()
+    let next = Math.floor(Math.random() * QUOTES.length)
+    if (next === this.curIdx && QUOTES.length > 1) next = (next + 1) % QUOTES.length
+    this.curIdx = next
+    this.renderQuote()
+  },
+  toggleFavQuote() {
+    vibrateShort()
+    const idx = this._favQuotes.indexOf(this.curIdx)
+    if (idx >= 0) {
+      this._favQuotes.splice(idx, 1)
+      showToast("已取消收藏")
+    } else {
+      this._favQuotes.push(this.curIdx)
+      showToast("已收藏")
+    }
+    this.favCount = this._favQuotes.length
+    this.isFavQuote = this._favQuotes.indexOf(this.curIdx) >= 0
+    setJson("fav_quotes", this._favQuotes)
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.quote-card {
+  padding-top: 22px;
+  padding-bottom: 22px;
+}
+
+.quote-mark {
+  font-size: 46px;
+  font-weight: bold;
+  color: #2b86ff;
+  line-height: 44px;
+}
+
+.quote-body {
+  line-height: 40px;
+}
+
+.quote-author {
+  text-align: right;
+  margin-top: 14px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .quote-body {
+    line-height: 28px;
+  }
+}
+</style>

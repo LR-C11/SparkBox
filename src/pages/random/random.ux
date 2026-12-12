@@ -1,0 +1,153 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-wrap mb-8">
+          <div class="chip {{randTab === 'dice' ? 'chip-active' : ''}}" onclick="setRandTab('dice')"><text class="chip-text">骰子</text></div>
+          <div class="chip {{randTab === 'coin' ? 'chip-active' : ''}}" onclick="setRandTab('coin')"><text class="chip-text">硬币</text></div>
+          <div class="chip {{randTab === 'num' ? 'chip-active' : ''}}" onclick="setRandTab('num')"><text class="chip-text">随机数</text></div>
+          <div class="chip {{randTab === 'letter' ? 'chip-active' : ''}}" onclick="setRandTab('letter')"><text class="chip-text">字母</text></div>
+          <div class="chip {{randTab === 'slot' ? 'chip-active' : ''}}" onclick="setRandTab('slot')"><text class="chip-text">数字滚动</text></div>
+        </div>
+
+        <div class="card col-center rand-stage" onclick="runRandom">
+          <text class="text-xs">{{ randSub }}</text>
+          <image if="{{randTab === 'dice'}}" class="dice-img mt-10" src="/common/icons/dice_{{diceVal}}.png"></image>
+          <text if="{{randTab !== 'dice'}}" class="rand-big mt-8">{{ randResult }}</text>
+          <text if="{{randTab === 'dice'}}" class="text-md mt-8">{{ diceVal }} 点</text>
+        </div>
+
+        <div if="{{randTab === 'num'}}" class="row-wrap rand-max-row mb-8">
+          <div class="btn-sm rand-max-btn {{randMax === 10 ? 'btn-sm-active' : ''}}" onclick="setRandMax(10)"><text class="btn-sm-text">1-10</text></div>
+          <div class="btn-sm rand-max-btn {{randMax === 50 ? 'btn-sm-active' : ''}}" onclick="setRandMax(50)"><text class="btn-sm-text">1-50</text></div>
+          <div class="btn-sm rand-max-btn {{randMax === 100 ? 'btn-sm-active' : ''}}" onclick="setRandMax(100)"><text class="btn-sm-text">1-100</text></div>
+          <div class="btn-sm rand-max-btn {{randMax === 999 ? 'btn-sm-active' : ''}}" onclick="setRandMax(999)"><text class="btn-sm-text">1-999</text></div>
+        </div>
+
+        <div class="btn-primary" onclick="runRandom">
+          <text class="btn-text">{{ randRolling ? "滚动中..." : "再来一次" }}</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="随机中心" right-icon="refresh" onrightclick="runRandom"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {vibrateShort, vibrateLong, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    randTab: "dice",
+    diceVal: 6,
+    randMax: 100,
+    randResult: "6",
+    randSub: "点击掷骰子",
+    randRolling: false
+  },
+  onHide() {
+    this.stopSlot()
+  },
+  onDestroy() {
+    this.stopSlot()
+    triggerGC()
+  },
+  stopSlot() {
+    if (this._slotTimer) {
+      clearInterval(this._slotTimer)
+      this._slotTimer = null
+    }
+    this.randRolling = false
+  },
+  setRandTab(t) {
+    vibrateShort()
+    this.stopSlot()
+    this.randTab = t
+    this.runRandom()
+  },
+  setRandMax(n) {
+    vibrateShort()
+    this.randMax = n
+    this.runRandom()
+  },
+  runRandom() {
+    vibrateShort()
+    if (this.randTab === "dice") {
+      this.randSub = "六面骰子"
+      this.diceVal = 1 + Math.floor(Math.random() * 6)
+    } else if (this.randTab === "coin") {
+      this.randSub = "抛硬币"
+      this.randResult = Math.random() < 0.5 ? "正面 (阳)" : "反面 (阴)"
+    } else if (this.randTab === "num") {
+      this.randSub = `范围 1 ~ ${this.randMax}`
+      this.randResult = String(1 + Math.floor(Math.random() * this.randMax))
+    } else if (this.randTab === "letter") {
+      this.randSub = "随机字母 A - Z"
+      this.randResult = String.fromCharCode(65 + Math.floor(Math.random() * 26))
+    } else {
+      if (this.randRolling) return
+      this.randSub = "三位数字滚动抽奖"
+      this.randRolling = true
+      let ticks = 0
+      this._slotTimer = setInterval(() => {
+        const n = Math.floor(Math.random() * 1000)
+        this.randResult = n < 10 ? "00" + n : n < 100 ? "0" + n : "" + n
+        ticks++
+        if (ticks >= 12) {
+          this.stopSlot()
+          vibrateLong()
+        }
+      }, 75)
+    }
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.rand-stage {
+  min-height: 185px;
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.dice-img {
+  width: 104px;
+  height: 104px;
+}
+
+.rand-big {
+  font-size: 56px;
+  font-weight: bold;
+  color: #2b86ff;
+  text-align: center;
+}
+
+.rand-max-row {
+  justify-content: space-between;
+}
+
+.rand-max-btn {
+  width: 23.5%;
+  padding: 0 4px;
+  margin-bottom: 6px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .rand-max-btn {
+    width: 48%;
+  }
+  .dice-img {
+    width: 80px;
+    height: 80px;
+  }
+  .rand-big {
+    font-size: 38px;
+  }
+}
+</style>

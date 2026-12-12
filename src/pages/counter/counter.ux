@@ -1,0 +1,123 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card col-center counter-hero" onclick="bumpCounter(counterStep)">
+          <text class="text-sm">{{ activeCounterName }} · 步长 +{{ counterStep }}</text>
+          <text class="big-num mt-6">{{ activeCounterVal }}</text>
+          <text class="text-xs mt-4">点击卡片 +{{ counterStep }}</text>
+        </div>
+
+        <div class="row-between mt-6">
+          <div class="btn-secondary flex-1 mr-6" onclick="bumpCounter(-counterStep)">
+            <text class="btn-text">-{{ counterStep }}</text>
+          </div>
+          <div class="btn-sm mr-6" onclick="cycleStep"><text class="btn-sm-text">步长:{{ counterStep }}</text></div>
+          <div class="btn-primary flex-1" onclick="bumpCounter(counterStep)">
+            <text class="btn-text">+{{ counterStep }}</text>
+          </div>
+        </div>
+
+        <text class="section-label">切换计数项</text>
+        <div class="row-wrap">
+          <div
+            class="chip {{idx === counterIdx ? 'chip-active' : ''}}"
+            for="{{(idx, c) in counters}}"
+            onclick="selectCounter(idx)"
+          >
+            <text class="chip-text">{{ c.name }} ({{ c.val }})</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="多项计数器" right-icon="refresh" onrightclick="resetActiveCounter"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+const DEFAULT_COUNTERS = [
+  {name: "通用计数", val: 0},
+  {name: "俯卧撑", val: 0},
+  {name: "喝咖啡", val: 0},
+  {name: "跳绳组", val: 0}
+]
+
+export default {
+  private: {
+    counters: DEFAULT_COUNTERS,
+    counterIdx: 0,
+    counterStep: 1,
+    activeCounterName: "通用计数",
+    activeCounterVal: 0
+  },
+  onInit() {
+    getJson("counters", DEFAULT_COUNTERS, (arr) => {
+      this.counters = Array.isArray(arr) && arr.length ? arr : DEFAULT_COUNTERS.slice()
+      this.syncCounterView()
+    })
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  syncCounterView() {
+    const cur = this.counters[this.counterIdx] || this.counters[0]
+    this.activeCounterName = cur.name
+    this.activeCounterVal = cur.val
+  },
+  selectCounter(idx) {
+    vibrateShort()
+    this.counterIdx = idx
+    this.syncCounterView()
+  },
+  cycleStep() {
+    vibrateShort()
+    const steps = [1, 5, 10]
+    this.counterStep = steps[(steps.indexOf(this.counterStep) + 1) % steps.length]
+  },
+  bumpCounter(delta) {
+    vibrateShort()
+    const list = this.counters.slice()
+    list[this.counterIdx].val = Math.max(0, list[this.counterIdx].val + delta)
+    this.counters = list
+    this.syncCounterView()
+    setJson("counters", list)
+  },
+  resetActiveCounter() {
+    vibrateShort()
+    const list = this.counters.slice()
+    list[this.counterIdx].val = 0
+    this.counters = list
+    this.syncCounterView()
+    setJson("counters", list)
+    showToast("当前计数已清零")
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.counter-hero {
+  padding-top: 22px;
+  padding-bottom: 22px;
+}
+
+.big-num {
+  font-size: 62px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .big-num {
+    font-size: 42px;
+  }
+}
+</style>

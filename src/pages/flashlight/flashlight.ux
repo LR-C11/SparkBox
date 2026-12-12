@@ -1,0 +1,158 @@
+<template>
+  <stack class="page-stack">
+    <div class="full-screen" style="background-color: {{flashBg}};" onclick="cycleFlashMode">
+      <text class="flash-label" style="color: {{flashTextColor}};">{{ flashName }}</text>
+      <text class="flash-sub" style="color: {{flashTextColor}};">点击切换模式 · 右滑退出</text>
+    </div>
+    <div class="flash-bar">
+      <div class="pill-mini" onclick="setFlashPreset(0)"><text class="pill-mini-txt">白光</text></div>
+      <div class="pill-mini" onclick="setFlashPreset(1)"><text class="pill-mini-txt">红光</text></div>
+      <div class="pill-mini" onclick="setFlashPreset(2)"><text class="pill-mini-txt">暖光</text></div>
+      <div class="pill-mini" onclick="setFlashPreset(3)"><text class="pill-mini-txt">SOS</text></div>
+    </div>
+  </stack>
+</template>
+
+<script>
+import {boostScreenBrightness, restoreScreenBrightness, vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    flashIdx: 0,
+    flashBg: "#ffffff",
+    flashName: "强光白灯",
+    flashTextColor: "#111111"
+  },
+  onInit() {
+    this.setFlashPreset(0, true)
+  },
+  onShow() {
+    boostScreenBrightness(true, 255)
+    if (this.flashIdx === 3 && !this._fxTimer) {
+      this.setFlashPreset(3, true)
+    }
+  },
+  onHide() {
+    this.cleanup()
+  },
+  onDestroy() {
+    this.cleanup()
+    triggerGC()
+  },
+  cleanup() {
+    if (this._fxTimer) {
+      clearInterval(this._fxTimer)
+      this._fxTimer = null
+    }
+    restoreScreenBrightness()
+  },
+  setFlashPreset(idx, silent) {
+    if (!silent) vibrateShort()
+    if (this._fxTimer) {
+      clearInterval(this._fxTimer)
+      this._fxTimer = null
+    }
+    this.flashIdx = idx
+    if (idx === 0) {
+      this.flashBg = "#ffffff"
+      this.flashName = "强光白灯"
+      this.flashTextColor = "#111111"
+    } else if (idx === 1) {
+      this.flashBg = "#ff1414"
+      this.flashName = "护眼红光手电"
+      this.flashTextColor = "#ffffff"
+    } else if (idx === 2) {
+      this.flashBg = "#ffd48a"
+      this.flashName = "柔和暖光"
+      this.flashTextColor = "#222222"
+    } else {
+      this.flashName = "SOS 闪烁求救"
+      this.flashTextColor = "#fe2626"
+      let on = true
+      this.flashBg = "#ffffff"
+      this._fxTimer = setInterval(() => {
+        on = !on
+        this.flashBg = on ? "#ffffff" : "#000000"
+      }, 260)
+    }
+  },
+  cycleFlashMode() {
+    this.setFlashPreset((this.flashIdx + 1) % 4)
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.full-screen {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.flash-label {
+  font-size: 32px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.flash-sub {
+  font-size: 20px;
+  margin-top: 8px;
+  text-align: center;
+}
+
+.flash-bar {
+  position: absolute;
+  bottom: 24px;
+  left: 12px;
+  right: 12px;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.pill-mini {
+  height: 44px;
+  border-radius: 22px;
+  background-color: rgba(16, 16, 20, 0.65);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  padding: 0 12px;
+  margin: 0 4px;
+  align-items: center;
+  justify-content: center;
+}
+
+.pill-mini-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: circle) {
+  .flash-bar {
+    bottom: 56px;
+    left: 48px;
+    right: 48px;
+  }
+}
+
+@media screen and (shape: pill-shaped) {
+  .flash-bar {
+    bottom: 34px;
+    left: 4px;
+    right: 4px;
+  }
+  .pill-mini {
+    height: 34px;
+    padding: 0 7px;
+    margin: 0 2px;
+  }
+  .pill-mini-txt {
+    font-size: 13px;
+  }
+}
+</style>

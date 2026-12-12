@@ -1,0 +1,100 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card col-center">
+          <text class="text-sm">今日已饮水 / 目标 {{ waterGoal }} ml</text>
+          <text class="big-num text-blue mt-6">{{ waterMl }}</text>
+          <text class="text-xs">ml ({{ waterPct }}%)</text>
+          <div class="bar-track mt-10">
+            <div class="bar-fill" style="width: {{waterPct}}%; background-color: #00c7be;"></div>
+          </div>
+        </div>
+
+        <div class="row-between mt-6">
+          <div class="btn-primary flex-1 mr-6" onclick="addWater(150)"><text class="btn-text">+150</text></div>
+          <div class="btn-primary flex-1 mr-6" onclick="addWater(250)"><text class="btn-text">+250</text></div>
+          <div class="btn-primary flex-1" onclick="addWater(500)"><text class="btn-text">+500</text></div>
+        </div>
+        <div class="btn-secondary mt-8" onclick="addWater(-150)">
+          <text class="btn-text">撤销 -150 ml</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="饮水记录" right-icon="refresh" onrightclick="resetWater"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getJson, setJson, loadSettings} from "../../common/utils/storage"
+import {formatDateStr} from "../../common/engines/lunar"
+import {vibrateShort, vibrateLong, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    waterMl: 0,
+    waterGoal: 2000,
+    waterPct: 0
+  },
+  onInit() {
+    this.loadTodayWater()
+  },
+  onShow() {
+    this.loadTodayWater()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  loadTodayWater() {
+    const now = new Date()
+    this._todayKey = formatDateStr(now.getFullYear(), now.getMonth() + 1, now.getDate())
+    loadSettings((cfg) => {
+      this.waterGoal = Number(cfg && cfg.waterGoal) || 2000
+      this.updateWaterPct()
+    })
+    getJson("water_log", {date: "", ml: 0}, (w) => {
+      this.waterMl = w && w.date === this._todayKey ? Number(w.ml) || 0 : 0
+      this.updateWaterPct()
+    })
+  },
+  addWater(ml) {
+    vibrateShort()
+    this.waterMl = Math.max(0, this.waterMl + ml)
+    this.updateWaterPct()
+    setJson("water_log", {date: this._todayKey, ml: this.waterMl})
+    if (ml > 0 && this.waterMl >= this.waterGoal && this.waterMl - ml < this.waterGoal) {
+      vibrateLong()
+      showToast("今日饮水目标已达成")
+    }
+  },
+  resetWater() {
+    vibrateShort()
+    this.waterMl = 0
+    this.updateWaterPct()
+    setJson("water_log", {date: this._todayKey, ml: 0})
+    showToast("已归零")
+  },
+  updateWaterPct() {
+    this.waterPct = Math.min(100, Math.round((this.waterMl / Math.max(1, this.waterGoal)) * 100))
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.big-num {
+  font-size: 62px;
+  font-weight: bold;
+}
+
+@media screen and (shape: pill-shaped) {
+  .big-num {
+    font-size: 42px;
+  }
+}
+</style>

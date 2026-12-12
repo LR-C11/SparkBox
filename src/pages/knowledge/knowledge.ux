@@ -1,0 +1,91 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card">
+          <text class="badge-blue">第 {{ curIdx + 1 }} / {{ total }} 条</text>
+          <text class="text-lg mt-8">{{ knowTitle }}</text>
+          <text class="text-md mt-12 body-line">{{ knowBody }}</text>
+        </div>
+
+        <div class="row-between mt-8">
+          <div class="btn-secondary flex-1 mr-8" onclick="prevItem">
+            <text class="btn-text">上一条</text>
+          </div>
+          <div class="btn-primary flex-1" onclick="nextItem">
+            <text class="btn-text">下一条</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="每日新知" right-icon="refresh" onrightclick="nextRandom"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {KNOWLEDGE} from "../../common/data/knowledge"
+import {getDailyIndex} from "../../common/data/quotes"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    curIdx: 0,
+    total: KNOWLEDGE.length,
+    knowTitle: "",
+    knowBody: ""
+  },
+  onInit() {
+    this.curIdx = getDailyIndex(KNOWLEDGE.length, new Date())
+    this.renderItem()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  renderItem() {
+    const k = KNOWLEDGE[this.curIdx % KNOWLEDGE.length]
+    this.knowTitle = k[0]
+    this.knowBody = k[1]
+  },
+  prevItem() {
+    vibrateShort()
+    this.curIdx = (this.curIdx - 1 + KNOWLEDGE.length) % KNOWLEDGE.length
+    this.renderItem()
+  },
+  nextItem() {
+    vibrateShort()
+    this.curIdx = (this.curIdx + 1) % KNOWLEDGE.length
+    this.renderItem()
+  },
+  nextRandom() {
+    vibrateShort()
+    let next = Math.floor(Math.random() * KNOWLEDGE.length)
+    if (next === this.curIdx && KNOWLEDGE.length > 1) next = (next + 1) % KNOWLEDGE.length
+    this.curIdx = next
+    this.renderItem()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.badge-blue {
+  font-size: 20px;
+  font-weight: bold;
+  color: #2b86ff;
+}
+
+.body-line {
+  line-height: 40px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .body-line {
+    line-height: 28px;
+  }
+}
+</style>

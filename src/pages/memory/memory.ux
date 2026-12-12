@@ -1,0 +1,264 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card-row stat-bar">
+          <text class="text-sm">步数 {{ moves }}</text>
+          <text class="text-sm text-green">配对 {{ matched }}/{{ totalPairs }}</text>
+        </div>
+
+        <div class="board-wrap">
+          <div class="board-row" for="{{row in rows}}">
+            <div
+              class="card-tile {{c.cls}}"
+              for="{{c in row}}"
+              style="width: {{tileW}}px; height: {{tileH}}px; background-color: {{c.bg}};"
+              onclick="flipCard(c.idx)"
+            >
+              <text class="tile-txt">{{ c.label }}</text>
+            </div>
+          </div>
+        </div>
+
+        <div class="row-wrap mt-8 full-w">
+          <div class="btn-sm flex-1 mr-4 mb-4 {{pairCount === 6 ? 'btn-sm-active' : ''}}" onclick="setPairs(6)">
+            <text class="btn-sm-text">4x3·6对</text>
+          </div>
+          <div class="btn-sm flex-1 mr-4 mb-4 {{pairCount === 8 ? 'btn-sm-active' : ''}}" onclick="setPairs(8)">
+            <text class="btn-sm-text">4x4·8对</text>
+          </div>
+          <div class="btn-primary flex-1 mb-4" onclick="newGame">
+            <text class="btn-text">洗牌</text>
+          </div>
+        </div>
+
+        <text class="text-xs text-center mt-8">最少步数纪录: {{ bestText }}</text>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="记忆翻牌" right-text="重开" onrightclick="newGame"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, vibrateLong, showToast, triggerGC} from "../../common/utils/hardware"
+
+const SYMBOLS = [
+  {ch: "A", bg: "#1d4ed8"},
+  {ch: "B", bg: "#047857"},
+  {ch: "C", bg: "#b45309"},
+  {ch: "D", bg: "#be123c"},
+  {ch: "E", bg: "#6d28d9"},
+  {ch: "F", bg: "#0e7490"},
+  {ch: "G", bg: "#a21caf"},
+  {ch: "H", bg: "#4d7c0f"}
+]
+
+export default {
+  private: {
+    pairCount: 6,
+    totalPairs: 6,
+    moves: 0,
+    matched: 0,
+    bestText: "--",
+    tileW: 60,
+    tileH: 60,
+    rows: []
+  },
+  onInit() {
+    this._cards = []
+    this._openIds = []
+    this._lock = false
+    this._hideTimer = null
+    this._records = {}
+    this.applyTileSize(getDeviceProfile())
+    initDeviceProfile((prof) => {
+      if (prof) this.applyTileSize(prof)
+    })
+    getJson("game_records", {}, (rec) => {
+      this._records = rec && typeof rec === "object" ? rec : {}
+      this.updateBest()
+    })
+    this.newGame()
+  },
+  applyTileSize(prof) {
+    const w = prof && prof.width ? Number(prof.width) : 336
+    const maxAvail = prof && prof.shape === "circle" ? 268 : 300
+    const avail = Math.max(150, Math.min(maxAvail, w - 36))
+    this.tileW = Math.floor((avail - 24) / 4)
+    this.tileH = this.tileW
+  },
+  onHide() {
+    if (this._hideTimer) {
+      clearTimeout(this._hideTimer)
+      this._hideTimer = null
+      for (let i = 0; i < this._openIds.length; i++) {
+        const c = this._cards[this._openIds[i]]
+        if (c && !c.done) c.open = false
+      }
+      this._openIds = []
+      this._lock = false
+      this.renderBoard()
+    }
+  },
+  onDestroy() {
+    if (this._hideTimer) {
+      clearTimeout(this._hideTimer)
+      this._hideTimer = null
+    }
+    triggerGC()
+  },
+  updateBest() {
+    const k = "mem_" + this.pairCount
+    this.bestText = this._records[k] ? `${this._records[k]} 步` : "--"
+  },
+  setPairs(n) {
+    vibrateShort()
+    this.pairCount = n
+    this.totalPairs = n
+    this.updateBest()
+    this.newGame()
+  },
+  newGame() {
+    if (this._hideTimer) {
+      clearTimeout(this._hideTimer)
+      this._hideTimer = null
+    }
+    this._lock = false
+    this._openIds = []
+    this.moves = 0
+    this.matched = 0
+    const deck = []
+    for (let i = 0; i < this.pairCount; i++) {
+      deck.push(i)
+      deck.push(i)
+    }
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      const t = deck[i]
+      deck[i] = deck[j]
+      deck[j] = t
+    }
+    this._cards = deck.map((symIdx, idx) => ({idx, symIdx, open: false, done: false}))
+    this.renderBoard()
+  },
+  flipCard(idx) {
+    if (this._lock) return
+    const card = this._cards[idx]
+    if (!card || card.open || card.done) return
+    vibrateShort()
+    card.open = true
+    this._openIds.push(idx)
+    this.renderBoard()
+
+    if (this._openIds.length === 2) {
+      this.moves++
+      const a = this._cards[this._openIds[0]]
+      const b = this._cards[this._openIds[1]]
+      if (a.symIdx === b.symIdx) {
+        a.done = true
+        b.done = true
+        this._openIds = []
+        this.matched++
+        this.renderBoard()
+        if (this.matched >= this.pairCount) {
+          vibrateLong()
+          const k = "mem_" + this.pairCount
+          if (!this._records[k] || this.moves < this._records[k]) {
+            this._records[k] = this.moves
+            setJson("game_records", this._records)
+            this.updateBest()
+          }
+          showToast(`全部配对完成！共 ${this.moves} 步`)
+        }
+      } else {
+        this._lock = true
+        this._hideTimer = setTimeout(() => {
+          a.open = false
+          b.open = false
+          this._openIds = []
+          this._lock = false
+          this.renderBoard()
+        }, 550)
+      }
+    }
+  },
+  renderBoard() {
+    const cols = 4
+    const rowCnt = Math.ceil(this._cards.length / cols)
+    const out = []
+    for (let r = 0; r < rowCnt; r++) {
+      const row = []
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c
+        const card = this._cards[idx]
+        if (!card) continue
+        const sym = SYMBOLS[card.symIdx] || SYMBOLS[0]
+        const shown = card.open || card.done
+        row.push({
+          idx: card.idx,
+          label: shown ? sym.ch : "?",
+          bg: card.done ? "#132a1e" : shown ? sym.bg : "#262d3d",
+          cls: card.done ? "tile-done" : ""
+        })
+      }
+      out.push(row)
+    }
+    this.rows = out
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.full-w {
+  width: 100%;
+}
+
+.stat-bar {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.board-wrap {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px;
+  border-radius: 18px;
+  background-color: #131722;
+}
+
+.board-row {
+  flex-direction: row;
+  justify-content: center;
+}
+
+.card-tile {
+  margin: 3px;
+  border-radius: 12px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.tile-done {
+  border-color: #19ce79;
+}
+
+.tile-txt {
+  font-size: 24px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.mr-4 {
+  margin-right: 4px;
+}
+</style>

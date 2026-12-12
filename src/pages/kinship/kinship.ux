@@ -1,0 +1,142 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card">
+          <text class="text-xs">我的性别：{{ isFemale ? "女" : "男" }}（点右上角切换）</text>
+          <text class="text-sm mt-6">{{ kinPath }}</text>
+          <text class="kin-result mt-8">{{ kinCall }}</text>
+          <text class="text-sm text-green mt-4">TA 叫我：{{ kinReverse }}</text>
+        </div>
+
+        <div class="kin-grid">
+          <div class="kin-btn" for="{{b in kinButtons}}" onclick="addKinToken(b.code)">
+            <text class="kin-btn-txt">{{ b.label }}</text>
+          </div>
+        </div>
+
+        <div class="row-between mt-6">
+          <div class="btn-secondary flex-1 mr-8" onclick="popKinToken">
+            <div class="row">
+              <image class="ic-22 mr-6" src="/common/icons/ic_backspace.png"></image>
+              <text class="btn-text">退格</text>
+            </div>
+          </div>
+          <div class="btn-danger flex-1" onclick="clearKinChain">
+            <text class="btn-text">清空</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="亲戚称呼"
+      right-text="{{isFemale ? '女' : '男'}}"
+      right-type="primary"
+      onrightclick="toggleGender"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import {KINSHIP_BUTTONS, resolveKinship} from "../../common/engines/kinship"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    isFemale: false,
+    kinButtons: KINSHIP_BUTTONS,
+    kinPath: "我",
+    kinCall: "我自己",
+    kinReverse: "我自己"
+  },
+  onInit() {
+    this._kinChain = []
+    this.updateKinship()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  toggleGender() {
+    this.isFemale = !this.isFemale
+    this.updateKinship()
+    showToast(`已切换为：${this.isFemale ? "女性视角" : "男性视角"}`)
+  },
+  addKinToken(code) {
+    vibrateShort()
+    if (this._kinChain.length >= 4) {
+      showToast("最多支持 4 级亲属关系")
+      return
+    }
+    this._kinChain.push(code)
+    this.updateKinship()
+  },
+  popKinToken() {
+    vibrateShort()
+    this._kinChain.pop()
+    this.updateKinship()
+  },
+  clearKinChain() {
+    vibrateShort()
+    this._kinChain = []
+    this.updateKinship()
+  },
+  updateKinship() {
+    const res = resolveKinship(this._kinChain, this.isFemale)
+    this.kinPath = res.pathText
+    this.kinCall = res.call
+    this.kinReverse = res.reverse
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.kin-result {
+  font-size: 36px;
+  font-weight: bold;
+  color: #2b86ff;
+}
+
+.kin-grid {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.kin-btn {
+  width: 19%;
+  height: 58px;
+  border-radius: 18px;
+  background-color: #24242a;
+  background-image: url("/common/icons/key_dark.png");
+  background-size: 100% 100%;
+  margin-bottom: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.kin-btn-txt {
+  font-size: 26px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .kin-result {
+    font-size: 24px;
+  }
+  .kin-btn {
+    height: 44px;
+    border-radius: 12px;
+  }
+  .kin-btn-txt {
+    font-size: 18px;
+  }
+}
+</style>

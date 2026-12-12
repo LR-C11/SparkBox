@@ -1,0 +1,119 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card" for="{{m in leftMetrics}}">
+          <div class="row-between mb-6">
+            <text class="text-md">{{ m.label }}</text>
+            <text class="text-md" style="color: {{m.color}};">余 {{ m.leftPct }}%</text>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width: {{m.usedPct}}%; background-color: {{m.color}};"></div>
+          </div>
+          <div class="row-between mt-6">
+            <text class="text-xs">已过 {{ m.usedPct }}%</text>
+            <text class="text-xs">{{ m.detail }}</text>
+          </div>
+        </div>
+
+        <div class="btn-secondary mt-6" onclick="openBirthSettings">
+          <text class="btn-text">修改出生年月 ({{ birthLabel }})</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="剩余时间" right-icon="refresh" onrightclick="refreshNow"></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {loadSettings} from "../../common/utils/storage"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    leftMetrics: [],
+    birthYear: 2000,
+    birthMonth: 1,
+    lifeSpan: 80,
+    birthLabel: "2000-01"
+  },
+  onInit() {
+    this.loadAndCalc()
+  },
+  onShow() {
+    this.loadAndCalc()
+    if (!this._tlTimer) {
+      this._tlTimer = setInterval(() => this.calcTimeLeft(), 30000)
+    }
+  },
+  onHide() {
+    if (this._tlTimer) {
+      clearInterval(this._tlTimer)
+      this._tlTimer = null
+    }
+  },
+  onDestroy() {
+    if (this._tlTimer) {
+      clearInterval(this._tlTimer)
+      this._tlTimer = null
+    }
+    triggerGC()
+  },
+  loadAndCalc() {
+    loadSettings((cfg) => {
+      this.birthYear = Number(cfg.birthYear) || 2000
+      this.birthMonth = Math.max(1, Math.min(12, Number(cfg.birthMonth) || 1))
+      this.lifeSpan = Number(cfg.lifeSpan) || 80
+      const mm = this.birthMonth < 10 ? "0" + this.birthMonth : String(this.birthMonth)
+      this.birthLabel = `${this.birthYear}-${mm}`
+      this.calcTimeLeft()
+    })
+  },
+  refreshNow() {
+    vibrateShort()
+    this.loadAndCalc()
+    showToast("已刷新")
+  },
+  openBirthSettings() {
+    vibrateShort()
+    router.replace({uri: "/pages/settings", params: {initialView: "birth"}})
+  },
+  calcTimeLeft() {
+    const now = new Date()
+    const y = now.getFullYear()
+    const m = now.getMonth() + 1
+    const d = now.getDate()
+    const secToday = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()
+    const dayUsed = Math.round((secToday / 86400) * 100)
+    const hoursLeft = ((86400 - secToday) / 3600).toFixed(1)
+    const dow = (now.getDay() + 6) % 7
+    const wkUsed = Math.round(((dow * 86400 + secToday) / (7 * 86400)) * 100)
+    const daysInMon = new Date(y, m, 0).getDate()
+    const monUsed = Math.round((((d - 1) * 86400 + secToday) / (daysInMon * 86400)) * 100)
+    const startYear = new Date(y, 0, 1).getTime()
+    const endYear = new Date(y + 1, 0, 1).getTime()
+    const yrUsed = Math.round(((now.getTime() - startYear) / (endYear - startYear)) * 100)
+    const yrDaysLeft = Math.max(0, Math.ceil((endYear - now.getTime()) / 86400000))
+    const ageMonths = Math.max(0, (y - this.birthYear) * 12 + (m - this.birthMonth))
+    const age = ageMonths / 12
+    const lifeUsed = Math.max(0, Math.min(100, Math.round((age / this.lifeSpan) * 100)))
+
+    this.leftMetrics = [
+      {label: "今日剩余", usedPct: dayUsed, leftPct: 100 - dayUsed, detail: `剩余 ${hoursLeft} 小时`, color: "#2b86ff"},
+      {label: "本周剩余", usedPct: wkUsed, leftPct: 100 - wkUsed, detail: `剩余 ${7 - dow - 1} 天`, color: "#19ce79"},
+      {label: "本月剩余", usedPct: monUsed, leftPct: 100 - monUsed, detail: `剩余 ${daysInMon - d} 天`, color: "#00c7be"},
+      {label: `${y} 年剩余`, usedPct: yrUsed, leftPct: 100 - yrUsed, detail: `剩余 ${yrDaysLeft} 天`, color: "#ff9f1a"},
+      {label: `人生进度(${this.lifeSpan}岁)`, usedPct: lifeUsed, leftPct: 100 - lifeUsed, detail: `约 ${age.toFixed(1)} 岁`, color: "#7c5cff"}
+    ]
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+</style>

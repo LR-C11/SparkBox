@@ -1,0 +1,178 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card-row schulte-status mb-6">
+          <text class="text-sm text-blue">目标 {{ schulteNext }}</text>
+          <text class="text-sm">{{ schulteTime }} s</text>
+        </div>
+        <div class="row-between mb-6">
+          <div class="btn-sm flex-1 mr-6 {{schulteSize === 3 ? 'btn-sm-active' : ''}}" onclick="setSchulteSize(3)"><text class="btn-sm-text">3x3</text></div>
+          <div class="btn-sm flex-1 mr-6 {{schulteSize === 4 ? 'btn-sm-active' : ''}}" onclick="setSchulteSize(4)"><text class="btn-sm-text">4x4</text></div>
+          <div class="btn-sm flex-1 {{schulteSize === 5 ? 'btn-sm-active' : ''}}" onclick="setSchulteSize(5)"><text class="btn-sm-text">5x5</text></div>
+        </div>
+
+        <div class="schulte-grid">
+          <div
+            class="schulte-cell {{n < schulteNext ? 'schulte-done' : ''}}"
+            for="{{n in schulteCells}}"
+            style="width: {{schulteCellW}};"
+            onclick="tapSchulte(n)"
+          >
+            <text class="schulte-num">{{ n }}</text>
+          </div>
+        </div>
+
+        <text if="{{schulteDoneMsg}}" class="text-md text-green text-center mt-8">{{ schulteDoneMsg }}</text>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="舒尔特方格" right-icon="refresh" onrightclick="resetSchulte"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {createSchulteGrid} from "../../common/engines/games"
+import {vibrateShort, vibrateLong, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    schulteSize: 4,
+    schulteCellW: "24%",
+    schulteCells: [],
+    schulteNext: 1,
+    schulteTime: "0.0",
+    schulteDoneMsg: ""
+  },
+  onInit() {
+    this.startSchulte(4)
+  },
+  onShow() {
+    if (this._running && !this._schulteTimer) {
+      this._schulteStart = Date.now()
+      this._schulteTimer = setInterval(() => {
+        const ms = this._elapsedMs + (Date.now() - this._schulteStart)
+        this.schulteTime = (ms / 1000).toFixed(1)
+      }, 100)
+    }
+  },
+  onHide() {
+    if (this._running && this._schulteStart > 0) {
+      this._elapsedMs += Date.now() - this._schulteStart
+      this._schulteStart = 0
+    }
+    this.stopTimer()
+  },
+  onDestroy() {
+    this._running = false
+    this.stopTimer()
+    triggerGC()
+  },
+  stopTimer() {
+    if (this._schulteTimer) {
+      clearInterval(this._schulteTimer)
+      this._schulteTimer = null
+    }
+  },
+  resetSchulte() {
+    vibrateShort()
+    this.startSchulte(this.schulteSize)
+  },
+  setSchulteSize(n) {
+    vibrateShort()
+    this.startSchulte(n)
+  },
+  startSchulte(n) {
+    this.stopTimer()
+    this._running = false
+    this._elapsedMs = 0
+    this.schulteSize = n
+    this.schulteCellW = n === 3 ? "32%" : n === 4 ? "24%" : "19%"
+    this.schulteCells = createSchulteGrid(n)
+    this.schulteNext = 1
+    this.schulteTime = "0.0"
+    this.schulteDoneMsg = ""
+    this._schulteStart = 0
+  },
+  tapSchulte(n) {
+    if (n !== this.schulteNext) return
+    vibrateShort()
+    if (n === 1) {
+      this._running = true
+      this._elapsedMs = 0
+      this._schulteStart = Date.now()
+      this._schulteTimer = setInterval(() => {
+        const ms = this._elapsedMs + (Date.now() - this._schulteStart)
+        this.schulteTime = (ms / 1000).toFixed(1)
+      }, 100)
+    }
+    const maxN = this.schulteSize * this.schulteSize
+    if (n >= maxN) {
+      this._running = false
+      this.stopTimer()
+      const totalMs = this._elapsedMs + (this._schulteStart > 0 ? Date.now() - this._schulteStart : 0)
+      const finalSec = (totalMs / 1000).toFixed(2)
+      this.schulteTime = finalSec
+      this.schulteNext = maxN + 1
+      this.schulteDoneMsg = `完成，用时 ${finalSec} 秒`
+      vibrateLong()
+    } else {
+      this.schulteNext = n + 1
+    }
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.schulte-status {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.schulte-grid {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.schulte-cell {
+  height: 58px;
+  border-radius: 16px;
+  background-color: #24242a;
+  background-image: url("/common/icons/key_dark.png");
+  background-size: 100% 100%;
+  margin-bottom: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.schulte-done {
+  opacity: 0.35;
+}
+
+.schulte-num {
+  font-size: 24px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.text-right {
+  text-align: right;
+}
+
+@media screen and (shape: pill-shaped) {
+  .schulte-cell {
+    height: 40px;
+    border-radius: 10px;
+  }
+  .schulte-num {
+    font-size: 16px;
+  }
+}
+</style>

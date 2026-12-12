@@ -1,0 +1,204 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-between mb-8">
+          <div class="btn-sm flex-1 mr-6 {{metroTab === 'play' ? 'btn-sm-active' : ''}}" onclick="setMetroTab('play')">
+            <text class="btn-sm-text">节拍器</text>
+          </div>
+          <div class="btn-sm flex-1 {{metroTab === 'tap' ? 'btn-sm-active' : ''}}" onclick="setMetroTab('tap')">
+            <text class="btn-sm-text">点击测 BPM</text>
+          </div>
+        </div>
+
+        <div if="{{metroTab === 'play'}}" class="col-full">
+          <div class="card col-center">
+            <div class="row-center mb-8">
+              <div
+                class="beat-dot {{idx === beatPos ? (idx === 0 ? 'beat-strong' : 'beat-on') : ''}}"
+                for="{{(idx, b) in beatDots}}"
+              ></div>
+            </div>
+            <text class="big-val">{{ bpm }}</text>
+            <text class="text-xs">BPM · {{ beatsPerBar }}/4 拍</text>
+          </div>
+
+          <div class="row-wrap metro-row mb-6">
+            <div class="btn-sm metro-btn" onclick="shiftBpm(-10)"><text class="btn-sm-text">-10</text></div>
+            <div class="btn-sm metro-btn" onclick="shiftBpm(-1)"><text class="btn-sm-text">-1</text></div>
+            <div class="btn-sm metro-btn" onclick="shiftBpm(1)"><text class="btn-sm-text">+1</text></div>
+            <div class="btn-sm metro-btn" onclick="shiftBpm(10)"><text class="btn-sm-text">+10</text></div>
+          </div>
+          <div class="btn-secondary mb-8" onclick="cycleTimeSig">
+            <text class="btn-text">拍号：{{ beatsPerBar }}/4 拍（点此切换）</text>
+          </div>
+
+          <div class="btn-primary" onclick="toggleMetronome">
+            <text class="btn-text">{{ metroRunning ? "停止节拍" : "开始震动节拍" }}</text>
+          </div>
+        </div>
+
+        <div if="{{metroTab === 'tap'}}" class="col-full">
+          <div class="card col-center tap-pad" onclick="tapBpm">
+            <text class="text-xs">按节拍连续点击此处</text>
+            <text class="big-val text-blue mt-8">{{ tappedBpm || "--" }}</text>
+            <text class="text-sm mt-4">BPM (已采样 {{ tapCount }} 次)</text>
+          </div>
+          <div class="btn-secondary mt-8" onclick="resetTapBpm">
+            <text class="btn-text">重置测定</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="节拍器BPM"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {vibrateShort, vibrateLong, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    metroTab: "play",
+    bpm: 120,
+    beatsPerBar: 4,
+    beatDots: [0, 1, 2, 3],
+    beatPos: -1,
+    metroRunning: false,
+    tappedBpm: 0,
+    tapCount: 0
+  },
+  onInit() {
+    this._tapTimes = []
+  },
+  onHide() {
+    this.stopMetronome()
+  },
+  onDestroy() {
+    this.stopMetronome()
+    triggerGC()
+  },
+  stopMetronome() {
+    if (this._metroTimer) {
+      clearInterval(this._metroTimer)
+      this._metroTimer = null
+    }
+    this.metroRunning = false
+    this.beatPos = -1
+    setKeepScreenOn(false)
+  },
+  setMetroTab(t) {
+    vibrateShort()
+    if (this.metroRunning) this.stopMetronome()
+    this.metroTab = t
+  },
+  shiftBpm(delta) {
+    vibrateShort()
+    this.bpm = Math.max(30, Math.min(240, this.bpm + delta))
+    if (this.metroRunning) {
+      this.stopMetronome()
+      this.toggleMetronome()
+    }
+  },
+  cycleTimeSig() {
+    vibrateShort()
+    const list = [2, 3, 4, 6]
+    const next = list[(list.indexOf(this.beatsPerBar) + 1) % list.length]
+    this.beatsPerBar = next
+    const dots = []
+    for (let i = 0; i < next; i++) dots.push(i)
+    this.beatDots = dots
+    this.beatPos = -1
+  },
+  toggleMetronome() {
+    if (this.metroRunning) {
+      this.stopMetronome()
+      return
+    }
+    this.metroRunning = true
+    setKeepScreenOn(true)
+    const intervalMs = Math.round(60000 / this.bpm)
+    const tick = () => {
+      this.beatPos = (this.beatPos + 1) % this.beatsPerBar
+      if (this.beatPos === 0) vibrateLong(true)
+      else vibrateShort(true)
+    }
+    tick()
+    this._metroTimer = setInterval(tick, intervalMs)
+  },
+  tapBpm() {
+    vibrateShort()
+    const now = Date.now()
+    if (this._tapTimes.length > 0 && now - this._tapTimes[this._tapTimes.length - 1] > 2500) {
+      this._tapTimes = []
+    }
+    this._tapTimes.push(now)
+    if (this._tapTimes.length > 10) this._tapTimes.shift()
+    this.tapCount = this._tapTimes.length
+    if (this._tapTimes.length >= 2) {
+      const span = this._tapTimes[this._tapTimes.length - 1] - this._tapTimes[0]
+      this.tappedBpm = Math.round(60000 / Math.max(100, span / (this._tapTimes.length - 1)))
+    }
+  },
+  resetTapBpm() {
+    vibrateShort()
+    this._tapTimes = []
+    this.tapCount = 0
+    this.tappedBpm = 0
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.big-val {
+  font-size: 56px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.beat-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background-color: #3a3a3c;
+  margin: 0 6px;
+}
+
+.beat-on {
+  background-color: #2b86ff;
+}
+
+.beat-strong {
+  background-color: #ff9f1a;
+}
+
+.metro-row {
+  justify-content: space-between;
+}
+
+.metro-btn {
+  width: 23.5%;
+  padding: 0 4px;
+  margin-bottom: 6px;
+}
+
+.tap-pad {
+  padding-top: 32px;
+  padding-bottom: 32px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .big-val {
+    font-size: 42px;
+  }
+  .metro-btn {
+    width: 48%;
+  }
+}
+</style>

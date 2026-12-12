@@ -1,0 +1,149 @@
+<template>
+  <stack class="page-stack">
+    <div class="full-screen" style="background-color: {{glowBg}};" onclick="nextGlowColor">
+      <text class="glow-title">{{ glowModeLabel }}</text>
+    </div>
+    <div class="flash-bar">
+      <div class="pill-mini" onclick="setGlowEffect('solid')"><text class="pill-mini-txt">常亮</text></div>
+      <div class="pill-mini" onclick="setGlowEffect('pulse')"><text class="pill-mini-txt">闪动</text></div>
+      <div class="pill-mini" onclick="setGlowEffect('rainbow')"><text class="pill-mini-txt">彩虹</text></div>
+    </div>
+  </stack>
+</template>
+
+<script>
+import {boostScreenBrightness, restoreScreenBrightness, vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+const GLOW_COLORS = ["#ff375f", "#0d6eff", "#19ce79", "#ff9500", "#7c5cff", "#00e5ff", "#ffe600", "#ffffff"]
+
+export default {
+  private: {
+    glowIdx: 0,
+    glowBg: "#ff375f",
+    glowModeLabel: "应援模式 · 点击换色"
+  },
+  onInit() {
+    this._curEffect = "solid"
+    this.glowBg = GLOW_COLORS[0]
+  },
+  onShow() {
+    boostScreenBrightness(true, 255)
+    if ((this._curEffect === "pulse" || this._curEffect === "rainbow") && !this._fxTimer) {
+      this.setGlowEffect(this._curEffect, true)
+    }
+  },
+  onHide() {
+    this.cleanup()
+  },
+  onDestroy() {
+    this.cleanup()
+    triggerGC()
+  },
+  cleanup() {
+    if (this._fxTimer) {
+      clearInterval(this._fxTimer)
+      this._fxTimer = null
+    }
+    restoreScreenBrightness()
+  },
+  nextGlowColor() {
+    vibrateShort()
+    this.glowIdx = (this.glowIdx + 1) % GLOW_COLORS.length
+    this.glowBg = GLOW_COLORS[this.glowIdx]
+  },
+  setGlowEffect(eff, silent) {
+    if (!silent) vibrateShort()
+    this._curEffect = eff || "solid"
+    if (this._fxTimer) {
+      clearInterval(this._fxTimer)
+      this._fxTimer = null
+    }
+    if (eff === "solid") {
+      this.glowModeLabel = "常亮应援 · 点击换色"
+      this.glowBg = GLOW_COLORS[this.glowIdx]
+    } else if (eff === "pulse") {
+      this.glowModeLabel = "节奏闪动"
+      let on = true
+      this._fxTimer = setInterval(() => {
+        on = !on
+        this.glowBg = on ? GLOW_COLORS[this.glowIdx] : "#000000"
+      }, 220)
+    } else {
+      this.glowModeLabel = "彩虹循环"
+      this._fxTimer = setInterval(() => {
+        this.glowIdx = (this.glowIdx + 1) % GLOW_COLORS.length
+        this.glowBg = GLOW_COLORS[this.glowIdx]
+      }, 350)
+    }
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.full-screen {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.glow-title {
+  font-size: 26px;
+  font-weight: bold;
+  color: rgba(0, 0, 0, 0.65);
+  text-align: center;
+}
+
+.flash-bar {
+  position: absolute;
+  bottom: 24px;
+  left: 12px;
+  right: 12px;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.pill-mini {
+  height: 44px;
+  border-radius: 22px;
+  background-color: rgba(16, 16, 20, 0.65);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  padding: 0 12px;
+  margin: 0 4px;
+  align-items: center;
+  justify-content: center;
+}
+
+.pill-mini-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: circle) {
+  .flash-bar {
+    bottom: 56px;
+    left: 48px;
+    right: 48px;
+  }
+}
+
+@media screen and (shape: pill-shaped) {
+  .flash-bar {
+    bottom: 34px;
+    left: 4px;
+    right: 4px;
+  }
+  .pill-mini {
+    height: 36px;
+    padding: 0 8px;
+  }
+  .pill-mini-txt {
+    font-size: 13px;
+  }
+}
+</style>

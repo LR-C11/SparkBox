@@ -1,0 +1,6 @@
+export {QUOTES, getDailyIndex} from "./quotes.js"
+export {KNOWLEDGE} from "./knowledge.js"
+export {getHistoryByDate} from "./history.js"
+export {RIDDLES} from "./riddles.js"
+export {ANSWERS_BOOK} from "./answers.js"
+export {ZODIACS, getDailyHoroscope} from "./horoscope.js"

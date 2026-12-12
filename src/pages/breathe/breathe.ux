@@ -1,0 +1,148 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-between mb-8">
+          <div class="btn-sm flex-1 mr-6 {{breatheMode === 'box' ? 'btn-sm-active' : ''}}" onclick="setBreatheMode('box')">
+            <text class="btn-sm-text">箱式 4-4-4-4</text>
+          </div>
+          <div class="btn-sm flex-1 {{breatheMode === 'sleep' ? 'btn-sm-active' : ''}}" onclick="setBreatheMode('sleep')">
+            <text class="btn-sm-text">助眠 4-7-8</text>
+          </div>
+        </div>
+
+        <div class="card col-center breathe-stage">
+          <div class="breathe-orb" style="background-color: {{breatheColor}};">
+            <text class="breathe-sec">{{ breatheSec }}</text>
+          </div>
+          <text class="text-lg mt-10">{{ breatheCue }}</text>
+          <text class="text-xs mt-4">已完成 {{ breatheCycles }} 轮 · 闭眼跟随震动节奏</text>
+        </div>
+
+        <div class="btn-primary mt-8" onclick="toggleBreathe">
+          <text class="btn-text">{{ breatheRunning ? "停止呼吸引导" : "开始呼吸引导" }}</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="呼吸引导"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {vibrateShort, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    breatheMode: "box",
+    breatheRunning: false,
+    breatheCue: "准备放松",
+    breatheSec: 4,
+    breatheColor: "#0d6eff",
+    breatheCycles: 0
+  },
+  onHide() {
+    this.stopTimer()
+  },
+  onDestroy() {
+    this.stopTimer()
+    triggerGC()
+  },
+  stopTimer() {
+    if (this._breatheTimer) {
+      clearInterval(this._breatheTimer)
+      this._breatheTimer = null
+    }
+    this.breatheRunning = false
+    setKeepScreenOn(false)
+  },
+  setBreatheMode(m) {
+    vibrateShort()
+    this.breatheMode = m
+    if (this.breatheRunning) this.stopTimer()
+    this.breatheCue = "准备放松"
+    this.breatheSec = 4
+  },
+  toggleBreathe() {
+    vibrateShort()
+    if (this.breatheRunning) {
+      this.stopTimer()
+      this.breatheCue = "已暂停"
+      return
+    }
+    const phases =
+      this.breatheMode === "box"
+        ? [
+            {cue: "缓慢吸气", sec: 4, color: "#0d6eff"},
+            {cue: "屏住呼吸", sec: 4, color: "#7c5cff"},
+            {cue: "平稳呼气", sec: 4, color: "#19ce79"},
+            {cue: "保持放松", sec: 4, color: "#00c7be"}
+          ]
+        : [
+            {cue: "鼻腔吸气", sec: 4, color: "#0d6eff"},
+            {cue: "静心屏气", sec: 7, color: "#7c5cff"},
+            {cue: "口部缓呼", sec: 8, color: "#19ce79"}
+          ]
+    this._bPhaseIdx = 0
+    this._bRemain = phases[0].sec
+    this.breatheCue = phases[0].cue
+    this.breatheSec = this._bRemain
+    this.breatheColor = phases[0].color
+    this.breatheRunning = true
+    setKeepScreenOn(true)
+    vibrateShort()
+
+    this._breatheTimer = setInterval(() => {
+      this._bRemain--
+      if (this._bRemain <= 0) {
+        this._bPhaseIdx = (this._bPhaseIdx + 1) % phases.length
+        if (this._bPhaseIdx === 0) this.breatheCycles++
+        const ph = phases[this._bPhaseIdx]
+        this._bRemain = ph.sec
+        this.breatheCue = ph.cue
+        this.breatheColor = ph.color
+        vibrateShort()
+      }
+      this.breatheSec = this._bRemain
+    }, 1000)
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.breathe-stage {
+  padding-top: 22px;
+  padding-bottom: 22px;
+}
+
+.breathe-orb {
+  width: 120px;
+  height: 120px;
+  border-radius: 60px;
+  border: 3px solid rgba(255, 255, 255, 0.36);
+  align-items: center;
+  justify-content: center;
+}
+
+.breathe-sec {
+  font-size: 46px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .breathe-orb {
+    width: 88px;
+    height: 88px;
+    border-radius: 44px;
+  }
+  .breathe-sec {
+    font-size: 32px;
+  }
+}
+</style>

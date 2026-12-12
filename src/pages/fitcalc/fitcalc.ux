@@ -1,0 +1,425 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- 4 合 1 速算切换 -->
+        <div class="row-wrap mb-6 full-w fit-tabs">
+          <div class="btn-sm fit-tab {{tab === 'bmi' ? 'btn-sm-active' : ''}}" onclick="setTab('bmi')">
+            <text class="btn-sm-text">BMI</text>
+          </div>
+          <div class="btn-sm fit-tab {{tab === 'pace' ? 'btn-sm-active' : ''}}" onclick="setTab('pace')">
+            <text class="btn-sm-text">配速</text>
+          </div>
+          <div class="btn-sm fit-tab {{tab === 'aa' ? 'btn-sm-active' : ''}}" onclick="setTab('aa')">
+            <text class="btn-sm-text">AA账</text>
+          </div>
+          <div class="btn-sm fit-tab {{tab === 'radix' ? 'btn-sm-active' : ''}}" onclick="setTab('radix')">
+            <text class="btn-sm-text">进制</text>
+          </div>
+        </div>
+
+        <!-- 1. BMI 与 BMR 基础代谢 -->
+        <div if="{{tab === 'bmi'}}" class="col-full">
+          <div class="card hero-card col-center">
+            <text class="text-xs">BMI 身体质量指数</text>
+            <text class="big-val mt-4">{{ bmiVal }}</text>
+            <text class="text-md text-green mt-4">{{ bmiLevel }}</text>
+            <text class="text-xs mt-6">基础代谢 BMR 约 {{ bmrVal }} kcal/天</text>
+          </div>
+
+          <div class="card">
+            <div class="row-between">
+              <text class="text-sm">身高</text>
+              <text class="text-md text-blue">{{ height }} cm</text>
+            </div>
+            <div class="row-between mt-4">
+              <div class="mini-btn flex-1 mr-4" onclick="adjHeight(-5)"><text class="mini-txt">-5</text></div>
+              <div class="mini-btn flex-1 mr-4" onclick="adjHeight(-1)"><text class="mini-txt">-1</text></div>
+              <div class="mini-btn flex-1 mr-4" onclick="adjHeight(1)"><text class="mini-txt">+1</text></div>
+              <div class="mini-btn flex-1" onclick="adjHeight(5)"><text class="mini-txt">+5</text></div>
+            </div>
+            <div class="row-between mt-8">
+              <text class="text-sm">体重</text>
+              <text class="text-md text-amber">{{ weight }} kg</text>
+            </div>
+            <div class="row-between mt-4">
+              <div class="mini-btn flex-1 mr-4" onclick="adjWeight(-5)"><text class="mini-txt">-5</text></div>
+              <div class="mini-btn flex-1 mr-4" onclick="adjWeight(-1)"><text class="mini-txt">-1</text></div>
+              <div class="mini-btn flex-1 mr-4" onclick="adjWeight(1)"><text class="mini-txt">+1</text></div>
+              <div class="mini-btn flex-1" onclick="adjWeight(5)"><text class="mini-txt">+5</text></div>
+            </div>
+            <div class="row-between mt-8">
+              <text class="text-sm">年龄 / 性别</text>
+              <text class="text-md">{{ age }}岁 · {{ isMale ? "男" : "女" }}</text>
+            </div>
+            <div class="row-between mt-4">
+              <div class="mini-btn flex-1 mr-4" onclick="adjAge(-5)"><text class="mini-txt">-5岁</text></div>
+              <div class="mini-btn flex-1 mr-4" onclick="adjAge(5)"><text class="mini-txt">+5岁</text></div>
+              <div class="mini-btn flex-1" onclick="toggleGender"><text class="mini-txt">切{{ isMale ? "女" : "男" }}</text></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 跑步配速 <-> 完赛时间 -->
+        <div if="{{tab === 'pace'}}" class="col-full">
+          <div class="card hero-card col-center">
+            <text class="text-xs">{{ distName }} 预计完赛时间</text>
+            <text class="big-val mt-4">{{ finishTime }}</text>
+            <text class="text-sm text-blue mt-4">配速 {{ paceStr }} /km · 时速 {{ speedKmh }} km/h</text>
+          </div>
+
+          <div class="row-wrap mt-6">
+            <div class="chip" for="{{d in distPresets}}" onclick="setDist(d)">
+              <text class="chip-text">{{ d.name }}</text>
+            </div>
+          </div>
+
+          <div class="card mt-6">
+            <div class="row-between">
+              <text class="text-sm">配速 (分)</text>
+              <div class="row">
+                <div class="mini-btn mr-6" onclick="adjPaceMin(-1)"><text class="mini-txt">-1分</text></div>
+                <text class="text-md text-blue">{{ paceMin }}分</text>
+                <div class="mini-btn ml-6" onclick="adjPaceMin(1)"><text class="mini-txt">+1分</text></div>
+              </div>
+            </div>
+            <div class="row-between mt-8">
+              <text class="text-sm">配速 (秒)</text>
+              <div class="row">
+                <div class="mini-btn mr-6" onclick="adjPaceSec(-10)"><text class="mini-txt">-10s</text></div>
+                <text class="text-md text-green">{{ paceSec }}秒</text>
+                <div class="mini-btn ml-6" onclick="adjPaceSec(10)"><text class="mini-txt">+10s</text></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 聚餐 AA 分账 -->
+        <div if="{{tab === 'aa'}}" class="col-full">
+          <div class="card hero-card col-center">
+            <text class="text-xs">每人应付 ({{ aaPeople }} 人均摊)</text>
+            <text class="big-val mt-4">{{ aaPerHead }} 元</text>
+            <text class="text-xs mt-4">总计 {{ aaTotal }} 元 · 服务费 {{ aaTipPct }}%</text>
+          </div>
+
+          <div class="card">
+            <div class="row-between">
+              <text class="text-sm">总金额</text>
+              <text class="text-md text-amber">{{ aaTotal }} 元</text>
+            </div>
+            <div class="row-between mt-4">
+              <div class="mini-btn flex-1 mr-4" onclick="adjTotal(-50)"><text class="mini-txt">-50</text></div>
+              <div class="mini-btn flex-1 mr-4" onclick="adjTotal(-10)"><text class="mini-txt">-10</text></div>
+              <div class="mini-btn flex-1 mr-4" onclick="adjTotal(10)"><text class="mini-txt">+10</text></div>
+              <div class="mini-btn flex-1" onclick="adjTotal(50)"><text class="mini-txt">+50</text></div>
+            </div>
+            <div class="row-between mt-8">
+              <text class="text-sm">聚餐人数</text>
+              <div class="row">
+                <div class="mini-btn mr-6" onclick="adjPeople(-1)"><text class="mini-txt">-1</text></div>
+                <text class="text-md text-blue">{{ aaPeople }}人</text>
+                <div class="mini-btn ml-6" onclick="adjPeople(1)"><text class="mini-txt">+1</text></div>
+              </div>
+            </div>
+            <div class="row-between mt-8">
+              <text class="text-sm">服务费</text>
+              <div class="mini-btn" onclick="cycleTip"><text class="mini-txt">{{ aaTipPct }}% 切换</text></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. 程序员进制转换 -->
+        <div if="{{tab === 'radix'}}" class="col-full">
+          <div class="card">
+            <div class="row-between">
+              <text class="text-xs">DEC (10)</text>
+              <text class="text-md text-blue">{{ decVal }}</text>
+            </div>
+            <div class="row-between mt-6">
+              <text class="text-xs">HEX (16)</text>
+              <text class="text-md text-green">0x{{ hexVal }}</text>
+            </div>
+            <div class="row-between mt-6">
+              <text class="text-xs">OCT (8)</text>
+              <text class="text-md text-amber">0o{{ octVal }}</text>
+            </div>
+            <text class="text-xs mt-6">BIN (2): {{ binVal }}</text>
+          </div>
+
+          <div class="card mt-6">
+            <div class="row-wrap fit-btn-row mb-4">
+              <div class="btn-sm fit-qbtn" onclick="adjRadix(-16)"><text class="btn-sm-text">-16</text></div>
+              <div class="btn-sm fit-qbtn" onclick="adjRadix(-1)"><text class="btn-sm-text">-1</text></div>
+              <div class="btn-sm fit-qbtn" onclick="adjRadix(1)"><text class="btn-sm-text">+1</text></div>
+              <div class="btn-sm fit-qbtn" onclick="adjRadix(16)"><text class="btn-sm-text">+16</text></div>
+            </div>
+            <div class="row-wrap fit-btn-row">
+              <div class="btn-sm fit-tbtn" onclick="shiftRadix('l')"><text class="btn-sm-text">左移x2</text></div>
+              <div class="btn-sm fit-tbtn" onclick="shiftRadix('r')"><text class="btn-sm-text">右移/2</text></div>
+              <div class="btn-sm fit-tbtn" onclick="resetRadix"><text class="btn-sm-text">重置</text></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="实用速算"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    tab: "bmi",
+    // BMI / BMR
+    height: 172,
+    weight: 65,
+    age: 25,
+    isMale: true,
+    bmiVal: "22.0",
+    bmiLevel: "正常标准",
+    bmrVal: "1605",
+    // Pace
+    distKm: 5,
+    distName: "5 公里",
+    paceMin: 5,
+    paceSec: 30,
+    paceStr: "05'30\"",
+    speedKmh: "10.9",
+    finishTime: "00:27:30",
+    distPresets: [
+      {name: "3K", km: 3},
+      {name: "5K", km: 5},
+      {name: "10K", km: 10},
+      {name: "半马", km: 21.0975},
+      {name: "全马", km: 42.195}
+    ],
+    // AA
+    aaTotal: 240,
+    aaPeople: 4,
+    aaTipPct: 0,
+    aaPerHead: "60.0",
+    // Radix
+    radixNum: 255,
+    decVal: "255",
+    hexVal: "FF",
+    octVal: "377",
+    binVal: "11111111"
+  },
+  onInit() {
+    this.calcBmi()
+    this.calcPace()
+    this.calcAa()
+    this.calcRadix()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  setTab(t) {
+    vibrateShort()
+    this.tab = t
+  },
+  calcBmi() {
+    const hm = this.height / 100
+    const bmi = this.weight / (hm * hm)
+    this.bmiVal = bmi.toFixed(1)
+    if (bmi < 18.5) this.bmiLevel = "偏瘦 · 建议增肌营养"
+    else if (bmi < 24.0) this.bmiLevel = "标准健康体型"
+    else if (bmi < 28.0) this.bmiLevel = "偏重 · 建议适度有氧"
+    else this.bmiLevel = "超重 · 建议控制饮食"
+    const bmr = 10 * this.weight + 6.25 * this.height - 5 * this.age + (this.isMale ? 5 : -161)
+    this.bmrVal = String(Math.max(800, Math.round(bmr)))
+  },
+  adjHeight(d) {
+    vibrateShort()
+    this.height = Math.max(120, Math.min(220, this.height + d))
+    this.calcBmi()
+  },
+  adjWeight(d) {
+    vibrateShort()
+    this.weight = Math.max(30, Math.min(180, this.weight + d))
+    this.calcBmi()
+  },
+  adjAge(d) {
+    vibrateShort()
+    this.age = Math.max(10, Math.min(95, this.age + d))
+    this.calcBmi()
+  },
+  toggleGender() {
+    vibrateShort()
+    this.isMale = !this.isMale
+    this.calcBmi()
+  },
+  calcPace() {
+    const secPerKm = this.paceMin * 60 + this.paceSec
+    const totalSec = Math.round(secPerKm * this.distKm)
+    const hh = Math.floor(totalSec / 3600)
+    const mm = Math.floor((totalSec % 3600) / 60)
+    const ss = totalSec % 60
+    const pad = (n) => (n < 10 ? "0" + n : String(n))
+    this.finishTime = `${pad(hh)}:${pad(mm)}:${pad(ss)}`
+    this.paceStr = `${pad(this.paceMin)}'${pad(this.paceSec)}"`
+    this.speedKmh = (3600 / Math.max(1, secPerKm)).toFixed(1)
+  },
+  setDist(d) {
+    vibrateShort()
+    this.distKm = d.km
+    this.distName = d.name
+    this.calcPace()
+  },
+  adjPaceMin(d) {
+    vibrateShort()
+    this.paceMin = Math.max(2, Math.min(15, this.paceMin + d))
+    this.calcPace()
+  },
+  adjPaceSec(d) {
+    vibrateShort()
+    let s = this.paceSec + d
+    if (s < 0) {
+      if (this.paceMin > 2) {
+        this.paceMin--
+        s = 50
+      } else s = 0
+    } else if (s >= 60) {
+      if (this.paceMin < 15) {
+        this.paceMin++
+        s = 0
+      } else s = 50
+    }
+    this.paceSec = s
+    this.calcPace()
+  },
+  calcAa() {
+    const grand = this.aaTotal * (1 + this.aaTipPct / 100)
+    this.aaPerHead = (grand / Math.max(1, this.aaPeople)).toFixed(1)
+  },
+  adjTotal(d) {
+    vibrateShort()
+    this.aaTotal = Math.max(10, Math.min(50000, this.aaTotal + d))
+    this.calcAa()
+  },
+  adjPeople(d) {
+    vibrateShort()
+    this.aaPeople = Math.max(1, Math.min(30, this.aaPeople + d))
+    this.calcAa()
+  },
+  cycleTip() {
+    vibrateShort()
+    const opts = [0, 5, 10, 15]
+    const idx = opts.indexOf(this.aaTipPct)
+    this.aaTipPct = opts[(idx + 1) % opts.length]
+    this.calcAa()
+  },
+  calcRadix() {
+    const n = Math.max(0, Math.min(65535, Math.floor(this.radixNum)))
+    this.radixNum = n
+    this.decVal = String(n)
+    this.hexVal = n.toString(16).toUpperCase()
+    this.octVal = n.toString(8)
+    this.binVal = n.toString(2)
+  },
+  adjRadix(d) {
+    vibrateShort()
+    this.radixNum = Math.max(0, Math.min(65535, this.radixNum + d))
+    this.calcRadix()
+  },
+  shiftRadix(dir) {
+    vibrateShort()
+    this.radixNum = dir === "l" ? Math.min(65535, Math.max(1, this.radixNum) * 2) : Math.floor(this.radixNum / 2)
+    this.calcRadix()
+  },
+  resetRadix() {
+    vibrateShort()
+    this.radixNum = 255
+    this.calcRadix()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.full-w {
+  width: 100%;
+}
+
+.big-val {
+  font-size: 40px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.fit-tabs,
+.fit-btn-row {
+  justify-content: space-between;
+}
+
+.fit-tab {
+  width: 23.5%;
+  padding: 0 4px;
+  margin-bottom: 4px;
+}
+
+.fit-qbtn {
+  width: 23.5%;
+  padding: 0 4px;
+  margin-bottom: 6px;
+}
+
+.fit-tbtn {
+  width: 31.5%;
+  padding: 0 4px;
+}
+
+.mini-btn {
+  padding: 6px 8px;
+  border-radius: 12px;
+  background-color: #2c2c34;
+  align-items: center;
+  justify-content: center;
+}
+
+.mini-txt {
+  font-size: 14px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.mr-4 {
+  margin-right: 4px;
+}
+
+.ml-4 {
+  margin-left: 4px;
+}
+
+.ml-6 {
+  margin-left: 6px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .big-val {
+    font-size: 28px;
+  }
+  .fit-tab {
+    width: 48%;
+  }
+  .fit-qbtn {
+    width: 48%;
+  }
+  .fit-tbtn {
+    width: 31%;
+  }
+  .mini-btn {
+    padding: 5px 4px;
+  }
+  .mini-txt {
+    font-size: 12px;
+  }
+}
+</style>

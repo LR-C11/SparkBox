@@ -1,0 +1,190 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-between mb-8">
+          <div class="btn-sm flex-1 mr-8 {{refTab === 'elem' ? 'btn-sm-active' : ''}}" onclick="setRefTab('elem')">
+            <text class="btn-sm-text">元素表(118)</text>
+          </div>
+          <div class="btn-sm flex-1 {{refTab === 'aid' ? 'btn-sm-active' : ''}}" onclick="setRefTab('aid')">
+            <text class="btn-sm-text">急救与常数</text>
+          </div>
+        </div>
+
+        <div if="{{refTab === 'elem'}}" class="col-full">
+          <div class="card elem-hero">
+            <div class="row-between">
+              <text class="text-sm">原子序数 #{{ selElem.z }}</text>
+              <text class="text-sm text-amber">{{ selElem.group }}</text>
+            </div>
+            <div class="row-center mt-8">
+              <text class="elem-sym">{{ selElem.sym }}</text>
+              <text class="elem-name">{{ selElem.name }}</text>
+            </div>
+            <text class="text-sm text-center mt-6">相对原子质量：{{ selElem.mass }}</text>
+          </div>
+
+          <div class="row-between mb-8">
+            <div class="btn-icon-circle" onclick="shiftElemPage(-1)">
+              <image class="ic-22" src="/common/icons/ic_back.png"></image>
+            </div>
+            <text class="text-sm">{{ elemRangeLabel }}</text>
+            <div class="btn-icon-circle" onclick="shiftElemPage(1)">
+              <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+            </div>
+          </div>
+
+          <div class="elem-grid">
+            <div
+              class="elem-cell {{e.z === selElem.z ? 'elem-cell-on' : ''}}"
+              for="{{e in elemSlice}}"
+              onclick="selectElem(e)"
+            >
+              <text class="elem-z">{{ e.z }}</text>
+              <text class="elem-s">{{ e.sym }}</text>
+              <text class="elem-cn">{{ e.name }}</text>
+            </div>
+          </div>
+        </div>
+
+        <div if="{{refTab === 'aid'}}" class="col-full">
+          <div class="card" for="{{g in aidGuides}}">
+            <text class="text-md text-amber">{{ g.title }}</text>
+            <text class="text-sm mt-6 aid-body">{{ g.body }}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="元素与急救"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getPeriodicElements, EMERGENCY_GUIDES} from "../../common/data/reference"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    refTab: "elem",
+    elemPage: 0,
+    elemRangeLabel: "1 - 24",
+    elemSlice: [],
+    selElem: {z: 1, sym: "H", name: "氢", mass: "1.008", group: "非金属"},
+    aidGuides: EMERGENCY_GUIDES
+  },
+  onInit() {
+    this.renderElemPage()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  setRefTab(tab) {
+    vibrateShort()
+    this.refTab = tab
+  },
+  renderElemPage() {
+    const all = getPeriodicElements()
+    const pageSize = 24
+    const maxPage = Math.ceil(all.length / pageSize) - 1
+    if (this.elemPage < 0) this.elemPage = maxPage
+    if (this.elemPage > maxPage) this.elemPage = 0
+    const start = this.elemPage * pageSize
+    const end = Math.min(all.length, start + pageSize)
+    this.elemSlice = all.slice(start, end)
+    this.elemRangeLabel = `${start + 1} - ${end}`
+    if (this.elemSlice.length > 0 && (this.selElem.z < start + 1 || this.selElem.z > end)) {
+      this.selElem = this.elemSlice[0]
+    }
+  },
+  shiftElemPage(delta) {
+    vibrateShort()
+    this.elemPage += delta
+    this.renderElemPage()
+  },
+  selectElem(e) {
+    vibrateShort()
+    this.selElem = e
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.elem-hero {
+  align-items: center;
+}
+
+.elem-sym {
+  font-size: 46px;
+  font-weight: bold;
+  color: #2b86ff;
+  margin-right: 12px;
+}
+
+.elem-name {
+  font-size: 36px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.elem-grid {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.elem-cell {
+  width: 24%;
+  height: 76px;
+  border-radius: 16px;
+  background-color: #222227;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  margin-bottom: 6px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.elem-cell-on {
+  background-color: #0d6eff;
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.elem-z {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.elem-s {
+  font-size: 21px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.elem-cn {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.85);
+  lines: 1;
+}
+
+.aid-body {
+  line-height: 32px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .elem-cell {
+    width: 32%;
+    height: 62px;
+    border-radius: 12px;
+  }
+  .elem-s {
+    font-size: 17px;
+  }
+}
+</style>

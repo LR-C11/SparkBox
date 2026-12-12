@@ -1,0 +1,533 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- ==================== 1. Main Settings List ==================== -->
+        <div if="{{view === 'main'}}" class="col-full">
+          <div class="card-row" onclick="openSyncMode">
+            <div class="col flex-1">
+              <text class="text-md">数据同步方式</text>
+              <text class="text-xs mt-4">{{ syncModeSummary }}</text>
+            </div>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+
+          <div class="card-row" onclick="toggleHaptic">
+            <div class="col flex-1">
+              <text class="text-md">触控震动反馈</text>
+              <text class="text-xs mt-4">操作按钮时提供轻量触感</text>
+            </div>
+            <text class="text-md {{haptic ? 'text-blue' : 'text-sm'}}">{{ haptic ? "开启" : "关闭" }}</text>
+          </div>
+
+          <div class="card-row" onclick="toggleShowRecent">
+            <div class="col flex-1">
+              <text class="text-md">首页最近浏览</text>
+              <text class="text-xs mt-4">在首页顶部显示最近打开的工具</text>
+            </div>
+            <text class="text-md {{showRecent ? 'text-blue' : 'text-sm'}}">{{ showRecent ? "开启" : "关闭" }}</text>
+          </div>
+
+          <div class="card-row" onclick="cycleWaterGoal">
+            <div class="col flex-1">
+              <text class="text-md">每日饮水目标</text>
+              <text class="text-xs mt-4">用于饮水记录目标进度</text>
+            </div>
+            <text class="text-md text-blue">{{ waterGoal }} ml</text>
+          </div>
+
+          <div class="card-row" onclick="openBirth">
+            <div class="col flex-1">
+              <text class="text-md">出生年月</text>
+              <text class="text-xs mt-4">用于「日程与记录 - 剩余时间」</text>
+            </div>
+            <div class="row">
+              <text class="text-md text-blue mr-6">{{ birthYear }}-{{ birthMonthText }}</text>
+              <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+            </div>
+          </div>
+
+          <div class="card-row" onclick="openConfig">
+            <div class="col flex-1">
+              <text class="text-md">功能配置</text>
+              <text class="text-xs mt-4">自由隐藏或显示工具 ({{ visibleCount }}/{{ totalCount }})</text>
+            </div>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+
+          <div class="card-row" onclick="openAbout">
+            <div class="col flex-1">
+              <text class="text-md">关于 SuperBox</text>
+              <text class="text-xs mt-4">版本 {{ appVersion }} · AGPL-3.0 开源协议</text>
+            </div>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+        </div>
+
+        <!-- ==================== 2. Sync Mode Settings (插件同步 / Fetch直连) ==================== -->
+        <div if="{{view === 'sync_mode'}}" class="col-full">
+          <div class="row-between mb-8">
+            <div class="btn-sm flex-1 mr-6 {{allPlugin ? 'btn-sm-active' : ''}}" onclick="setAllSyncMode('plugin')">
+              <text class="btn-sm-text">全部插件</text>
+            </div>
+            <div class="btn-sm flex-1 {{allFetch ? 'btn-sm-active' : ''}}" onclick="setAllSyncMode('fetch')">
+              <text class="btn-sm-text">全部Fetch</text>
+            </div>
+          </div>
+
+          <div class="card-row" onclick="toggleMode('weatherSyncMode', '天气')">
+            <div class="col flex-1">
+              <text class="text-md">天气同步方式</text>
+              <text class="text-xs mt-4">Open-Meteo 实时天气与多日预报</text>
+            </div>
+            <text class="text-md {{weatherSyncMode === 'fetch' ? 'text-green' : 'text-blue'}}">
+              {{ weatherSyncMode === "fetch" ? "Fetch直连" : "插件同步" }}
+            </text>
+          </div>
+
+          <div class="card-row" onclick="toggleMode('newsSyncMode', '新闻')">
+            <div class="col flex-1">
+              <text class="text-md">新闻同步方式</text>
+              <text class="text-xs mt-4">实时热点新闻与正文摘要</text>
+            </div>
+            <text class="text-md {{newsSyncMode === 'fetch' ? 'text-green' : 'text-blue'}}">
+              {{ newsSyncMode === "fetch" ? "Fetch直连" : "插件同步" }}
+            </text>
+          </div>
+
+          <div class="card-row" onclick="toggleMode('stockSyncMode', '股市')">
+            <div class="col flex-1">
+              <text class="text-md">股市同步方式</text>
+              <text class="text-xs mt-4">东方财富实时行情与完整盘口</text>
+            </div>
+            <text class="text-md {{stockSyncMode === 'fetch' ? 'text-green' : 'text-blue'}}">
+              {{ stockSyncMode === "fetch" ? "Fetch直连" : "插件同步" }}
+            </text>
+          </div>
+
+          <text class="section-tip">Fetch 直连参数（直连模式生效）</text>
+
+          <div class="card-row" onclick="cycleFetchCity">
+            <div class="col flex-1">
+              <text class="text-md">直连天气城市</text>
+              <text class="text-xs mt-4">点击切换常用城市</text>
+            </div>
+            <text class="text-md text-blue">{{ fetchCity }}</text>
+          </div>
+
+          <div class="card-row" onclick="toggleFetchDays">
+            <div class="col flex-1">
+              <text class="text-md">直连预报天数</text>
+              <text class="text-xs mt-4">点击切换 7 天 / 14 天</text>
+            </div>
+            <text class="text-md text-blue">{{ fetchWeatherDays }} 天</text>
+          </div>
+
+          <div class="card-row" onclick="cycleFetchStocks">
+            <div class="col flex-1">
+              <text class="text-md">直连自选股市</text>
+              <text class="text-xs mt-4">{{ fetchStocks }}</text>
+            </div>
+            <text class="text-sm text-blue">{{ fetchStockLabel }}</text>
+          </div>
+
+          <div class="card mt-6">
+            <text class="text-sm text-blue">方式说明</text>
+            <text class="text-xs mt-6 about-line">1. 插件同步：经手机 AstroBox V4 插件蓝牙中转，适合无 Wi-Fi 手环或自定义任意城市/股票。</text>
+            <text class="text-xs mt-4 about-line">2. Fetch 直连：手表通过 @system.fetch 直接联网拉取，无需打开手机插件。</text>
+          </div>
+        </div>
+
+        <!-- ==================== 3. Tool Visibility Config (JSDesign 功能选单) ==================== -->
+        <div if="{{view === 'config'}}" class="col-full">
+          <text class="text-xs text-center mb-8">蓝色表示显示，点击即可隐藏或恢复</text>
+          <div
+            class="card-row {{!t.hidden ? 'card-active' : ''}}"
+            for="{{t in toolItems}}"
+            tid="id"
+            onclick="toggleToolHidden(t)"
+          >
+            <div class="col flex-1">
+              <text class="text-md">{{ t.name }}</text>
+              <text class="text-xs mt-4">{{ t.desc }}</text>
+            </div>
+            <div class="cfg-check {{!t.hidden ? 'cfg-check-on' : ''}}">
+              <image if="{{!t.hidden}}" class="ic-22" src="/common/icons/ic_check.png"></image>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 4. Birth Year & Month Picker ==================== -->
+        <div if="{{view === 'birth'}}" class="col-full">
+          <div class="card">
+            <text class="text-xs text-center">出生年份（逐年调节）</text>
+            <text class="birth-big mt-6">{{ birthYear }} 年</text>
+            <div class="row-between mt-10">
+              <div class="btn-secondary flex-1 mr-6" onclick="stepBirthYear(-1)">
+                <text class="btn-text">-1 年</text>
+              </div>
+              <div class="btn-primary flex-1" onclick="stepBirthYear(1)">
+                <text class="btn-text">+1 年</text>
+              </div>
+            </div>
+            <div class="row-between mt-8">
+              <div class="btn-sm flex-1 mr-6" onclick="stepBirthYear(-10)">
+                <text class="btn-sm-text">-10 年</text>
+              </div>
+              <div class="btn-sm flex-1" onclick="stepBirthYear(10)">
+                <text class="btn-sm-text">+10 年</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <text class="text-xs text-center">出生月份</text>
+            <text class="birth-big mt-6">{{ birthMonth }} 月</text>
+            <div class="row-between mt-10">
+              <div class="btn-secondary flex-1 mr-6" onclick="stepBirthMonth(-1)">
+                <text class="btn-text">-1 月</text>
+              </div>
+              <div class="btn-primary flex-1" onclick="stepBirthMonth(1)">
+                <text class="btn-text">+1 月</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="btn-primary mt-8" onclick="openTimeleft">
+            <text class="btn-text">查看「剩余时间」</text>
+          </div>
+          <div class="btn-secondary mt-8" onclick="backMain">
+            <text class="btn-text">返回设置</text>
+          </div>
+        </div>
+
+        <!-- ==================== 5. About Page ==================== -->
+        <div if="{{view === 'about'}}" class="col-full">
+          <div class="card-row about-hero">
+            <div class="col flex-1">
+              <text class="text-lg">SuperBox</text>
+              <text class="text-sm mt-4">v{{ appVersion }} · AGPL-3.0</text>
+              <text class="text-xs mt-4">{{ deviceSummary }}</text>
+            </div>
+            <image class="about-logo" src="/common/icons/sq_app_logo.png"></image>
+          </div>
+
+          <div class="card">
+            <text class="text-sm text-blue">开发者</text>
+            <text class="text-lg mt-6">LRC</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="{{headerTitle}}"
+      custom-back="{{view !== 'main'}}"
+      onbackclick="backMain"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import app from "@system.app"
+import router from "@system.router"
+import {TOOLS} from "../../common/registry"
+import {loadSettings, saveSettings} from "../../common/utils/storage"
+import {initDeviceProfile, getDeviceProfile} from "../../common/utils/device"
+import {FETCH_CITY_PRESETS, FETCH_STOCK_PRESETS} from "../../common/utils/live-fetch"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  protected: {
+    initialView: ""
+  },
+  private: {
+    view: "main",
+    headerTitle: "设置",
+    haptic: true,
+    showRecent: true,
+    waterGoal: 2000,
+    birthYear: 2000,
+    birthMonth: 1,
+    birthMonthText: "01",
+    weatherSyncMode: "plugin",
+    newsSyncMode: "plugin",
+    stockSyncMode: "plugin",
+    fetchCity: "北京",
+    fetchWeatherDays: 7,
+    fetchStocks: "01810.HK,000001.SH,399001.SZ",
+    fetchStockLabel: "小米+A股指数",
+    syncModeSummary: "天气:插件 · 新闻:插件 · 股市:插件",
+    allPlugin: true,
+    allFetch: false,
+    totalCount: TOOLS.length,
+    visibleCount: TOOLS.length,
+    toolItems: [],
+    deviceSummary: "",
+    appVersion: "1.0.18"
+  },
+  onInit() {
+    try {
+      const info = app && typeof app.getInfo === "function" ? app.getInfo() : null
+      if (info && info.versionName) this.appVersion = String(info.versionName)
+    } catch (e) {
+      // ignore
+    }
+    if (this.initialView === "sync_mode") {
+      this.view = "sync_mode"
+      this.headerTitle = "数据同步方式"
+    } else if (this.initialView === "birth") {
+      this.view = "birth"
+      this.headerTitle = "出生年月"
+    }
+  },
+  onShow() {
+    this.refreshSettings()
+    const p = getDeviceProfile()
+    this.deviceSummary = `${p.info.model} · ${p.width}x${p.height} (${p.shape})`
+    initDeviceProfile((realProf) => {
+      this.deviceSummary = `${realProf.info.model} · ${realProf.width}x${realProf.height} (${realProf.shape})`
+    })
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  onBackPress() {
+    if (this.view !== "main") {
+      this.backMain()
+      return true
+    }
+    return false
+  },
+  backMain() {
+    vibrateShort()
+    this.view = "main"
+    this.headerTitle = "设置"
+  },
+  updateSyncLabels() {
+    const m = (v) => (v === "fetch" ? "Fetch" : "插件")
+    this.syncModeSummary = `天气:${m(this.weatherSyncMode)} · 新闻:${m(this.newsSyncMode)} · 股市:${m(this.stockSyncMode)}`
+    this.allPlugin =
+      this.weatherSyncMode === "plugin" && this.newsSyncMode === "plugin" && this.stockSyncMode === "plugin"
+    this.allFetch =
+      this.weatherSyncMode === "fetch" && this.newsSyncMode === "fetch" && this.stockSyncMode === "fetch"
+    let lbl = "自定义"
+    for (let i = 0; i < FETCH_STOCK_PRESETS.length; i++) {
+      if (FETCH_STOCK_PRESETS[i].tickers === this.fetchStocks) {
+        lbl = FETCH_STOCK_PRESETS[i].label
+        break
+      }
+    }
+    this.fetchStockLabel = lbl
+  },
+  refreshSettings() {
+    loadSettings((cfg) => {
+      this.haptic = cfg.haptic !== false
+      this.showRecent = cfg.showRecent !== false
+      this.waterGoal = Number(cfg.waterGoal) || 2000
+      this.birthYear = Number(cfg.birthYear) || 2000
+      this.birthMonth = Math.max(1, Math.min(12, Number(cfg.birthMonth) || 1))
+      this.birthMonthText = this.birthMonth < 10 ? "0" + this.birthMonth : String(this.birthMonth)
+      this.weatherSyncMode = cfg.weatherSyncMode === "fetch" ? "fetch" : "plugin"
+      this.newsSyncMode = cfg.newsSyncMode === "fetch" ? "fetch" : "plugin"
+      this.stockSyncMode = cfg.stockSyncMode === "fetch" ? "fetch" : "plugin"
+      this.fetchCity = cfg.fetchCity || "北京"
+      this.fetchWeatherDays = Number(cfg.fetchWeatherDays) === 14 ? 14 : 7
+      this.fetchStocks = cfg.fetchStocks || FETCH_STOCK_PRESETS[0].tickers
+      this.updateSyncLabels()
+
+      const hidden = cfg.hiddenTools || []
+      this.visibleCount = TOOLS.length - hidden.length
+      this.toolItems = TOOLS.map((t) => ({
+        id: t.id,
+        name: t.name,
+        desc: t.desc,
+        hidden: hidden.indexOf(t.id) >= 0
+      }))
+    })
+  },
+  openSyncMode() {
+    vibrateShort()
+    this.view = "sync_mode"
+    this.headerTitle = "数据同步方式"
+  },
+  setAllSyncMode(mode) {
+    vibrateShort()
+    const target = mode === "fetch" ? "fetch" : "plugin"
+    this.weatherSyncMode = target
+    this.newsSyncMode = target
+    this.stockSyncMode = target
+    this.updateSyncLabels()
+    saveSettings({
+      weatherSyncMode: target,
+      newsSyncMode: target,
+      stockSyncMode: target
+    })
+    showToast(target === "fetch" ? "已全部切换为 Fetch 直连" : "已全部切换为插件同步")
+  },
+  toggleMode(key, label) {
+    vibrateShort()
+    const next = this[key] === "fetch" ? "plugin" : "fetch"
+    this[key] = next
+    this.updateSyncLabels()
+    const patch = {}
+    patch[key] = next
+    saveSettings(patch)
+    showToast(`${label}：${next === "fetch" ? "Fetch 直连" : "插件同步"}`)
+  },
+  cycleFetchCity() {
+    vibrateShort()
+    const idx = FETCH_CITY_PRESETS.indexOf(this.fetchCity)
+    this.fetchCity = FETCH_CITY_PRESETS[(idx + 1) % FETCH_CITY_PRESETS.length]
+    saveSettings({fetchCity: this.fetchCity})
+    showToast(`直连城市：${this.fetchCity}`)
+  },
+  toggleFetchDays() {
+    vibrateShort()
+    this.fetchWeatherDays = this.fetchWeatherDays === 7 ? 14 : 7
+    saveSettings({fetchWeatherDays: this.fetchWeatherDays})
+    showToast(`直连预报：${this.fetchWeatherDays} 天`)
+  },
+  cycleFetchStocks() {
+    vibrateShort()
+    let idx = 0
+    for (let i = 0; i < FETCH_STOCK_PRESETS.length; i++) {
+      if (FETCH_STOCK_PRESETS[i].tickers === this.fetchStocks) {
+        idx = (i + 1) % FETCH_STOCK_PRESETS.length
+        break
+      }
+    }
+    this.fetchStocks = FETCH_STOCK_PRESETS[idx].tickers
+    this.updateSyncLabels()
+    saveSettings({fetchStocks: this.fetchStocks})
+    showToast(`自选组：${FETCH_STOCK_PRESETS[idx].label}`)
+  },
+  toggleHaptic() {
+    this.haptic = !this.haptic
+    saveSettings({haptic: this.haptic})
+    if (this.haptic) vibrateShort(true)
+    showToast(this.haptic ? "震动反馈已开启" : "震动反馈已关闭")
+  },
+  toggleShowRecent() {
+    vibrateShort()
+    this.showRecent = !this.showRecent
+    saveSettings({showRecent: this.showRecent})
+    showToast(this.showRecent ? "已开启首页最近浏览" : "已关闭首页最近浏览")
+  },
+  cycleWaterGoal() {
+    vibrateShort()
+    const goals = [1500, 2000, 2500, 3000]
+    this.waterGoal = goals[(goals.indexOf(this.waterGoal) + 1) % goals.length]
+    saveSettings({waterGoal: this.waterGoal})
+  },
+  openBirth() {
+    vibrateShort()
+    this.view = "birth"
+    this.headerTitle = "出生年月"
+  },
+  stepBirthYear(delta) {
+    vibrateShort()
+    const maxYear = new Date().getFullYear()
+    const next = Math.max(1940, Math.min(maxYear, this.birthYear + Number(delta || 0)))
+    this.birthYear = next
+    saveSettings({birthYear: this.birthYear})
+  },
+  stepBirthMonth(delta) {
+    vibrateShort()
+    const raw = this.birthMonth + Number(delta || 0)
+    const next = raw < 1 ? 12 : raw > 12 ? 1 : raw
+    this.birthMonth = next
+    this.birthMonthText = next < 10 ? "0" + next : String(next)
+    saveSettings({birthMonth: this.birthMonth})
+  },
+  openTimeleft() {
+    vibrateShort()
+    router.replace({uri: "/pages/timeleft"})
+  },
+  openConfig() {
+    vibrateShort()
+    this.view = "config"
+    this.headerTitle = "功能配置"
+  },
+  openAbout() {
+    vibrateShort()
+    this.view = "about"
+    this.headerTitle = "关于"
+  },
+  toggleToolHidden(t) {
+    vibrateShort()
+    loadSettings((cfg) => {
+      const hidden = (cfg.hiddenTools || []).slice()
+      const idx = hidden.indexOf(t.id)
+      if (idx >= 0) hidden.splice(idx, 1)
+      else hidden.push(t.id)
+      saveSettings({hiddenTools: hidden}, () => this.refreshSettings())
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.section-tip {
+  font-size: 22px;
+  color: rgba(255, 255, 255, 0.56);
+  margin-top: 8px;
+  margin-bottom: 8px;
+  padding-left: 4px;
+}
+
+.about-hero {
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.about-logo {
+  width: 64px;
+  height: 64px;
+  margin-left: 10px;
+}
+
+.cfg-check {
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  align-items: center;
+  justify-content: center;
+  margin-left: 10px;
+}
+
+.cfg-check-on {
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.birth-big {
+  font-size: 46px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+.about-line {
+  line-height: 28px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .section-tip {
+    font-size: 16px;
+  }
+  .birth-big {
+    font-size: 32px;
+  }
+}
+</style>

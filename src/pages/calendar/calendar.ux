@@ -1,0 +1,436 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- Month Switcher -->
+        <div class="card-row month-bar">
+          <div class="month-nav-btn" onclick="shiftMonth(-1)">
+            <image class="month-nav-ic" src="/common/icons/ic_back.png"></image>
+          </div>
+          <div class="col-center flex-1">
+            <text class="month-title">{{ viewYear }}年{{ viewMonth }}月</text>
+            <text class="month-sub">第{{ weekNum }}周 · {{ ganZhiYear }}</text>
+          </div>
+          <div class="month-nav-btn" onclick="shiftMonth(1)">
+            <image class="month-nav-ic" src="/common/icons/ic_chevron.png"></image>
+          </div>
+        </div>
+
+        <!-- 7-Column Frosted Glass Month Grid -->
+        <div class="card cal-card">
+          <div class="week-row">
+            <text class="wk-cell wk-sun">日</text>
+            <text class="wk-cell">一</text>
+            <text class="wk-cell">二</text>
+            <text class="wk-cell">三</text>
+            <text class="wk-cell">四</text>
+            <text class="wk-cell">五</text>
+            <text class="wk-cell wk-sat">六</text>
+          </div>
+
+          <div class="cal-grid">
+            <div
+              class="cal-cell {{cell.day === selectedDay && !cell.empty ? 'cal-sel' : cell.isToday ? 'cal-today' : ''}}"
+              for="{{cell in cells}}"
+              onclick="selectCell(cell)"
+            >
+              <text if="{{!cell.empty}}" class="cal-day">{{ cell.day }}</text>
+              <text
+                if="{{!cell.empty}}"
+                class="cal-sub {{cell.isHighlight && cell.day !== selectedDay ? 'cal-hl' : ''}}"
+              >{{ cell.sub }}</text>
+            </div>
+          </div>
+        </div>
+
+        <!-- Selected Day Lunar Details -->
+        <div class="card detail-card">
+          <div class="row-between">
+            <text class="detail-date">{{ viewYear }}-{{ viewMonth }}-{{ selectedDay }}</text>
+            <text class="detail-wk">{{ selWeekday }}</text>
+          </div>
+          <text class="detail-lunar">{{ selLunarFull }}</text>
+          <text if="{{selFestival}}" class="detail-fest">节日/节气：{{ selFestival }}</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="万年历" right-text="今" right-type="primary" onrightclick="goToday"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {
+  buildMonthCells,
+  solarToLunar,
+  getIsoWeekNumber,
+  getWeekdayText,
+  getDaysInMonth
+} from "../../common/engines/lunar"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    viewYear: 2026,
+    viewMonth: 1,
+    selectedDay: 1,
+    weekNum: 1,
+    ganZhiYear: "",
+    cells: [],
+    selWeekday: "",
+    selLunarFull: "",
+    selFestival: ""
+  },
+  onInit() {
+    this.goToday()
+  },
+  onShow() {
+    const now = new Date()
+    const y = now.getFullYear()
+    const m = now.getMonth() + 1
+    const d = now.getDate()
+    if (y !== this._todayY || m !== this._todayM || d !== this._todayD) {
+      this._todayY = y
+      this._todayM = m
+      this._todayD = d
+      this.renderMonth()
+    }
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  goToday() {
+    const now = new Date()
+    this._todayY = now.getFullYear()
+    this._todayM = now.getMonth() + 1
+    this._todayD = now.getDate()
+    this.viewYear = this._todayY
+    this.viewMonth = this._todayM
+    this.selectedDay = this._todayD
+    this.renderMonth()
+  },
+  shiftMonth(delta) {
+    vibrateShort()
+    let m = this.viewMonth + delta
+    let y = this.viewYear
+    if (m < 1) {
+      if (y <= 1900) {
+        y = 1900
+        m = 1
+      } else {
+        m = 12
+        y--
+      }
+    } else if (m > 12) {
+      if (y >= 2100) {
+        y = 2100
+        m = 12
+      } else {
+        m = 1
+        y++
+      }
+    }
+    this.viewYear = y
+    this.viewMonth = m
+    const maxD = getDaysInMonth(y, m)
+    if (this.selectedDay > maxD) this.selectedDay = maxD
+    this.renderMonth()
+  },
+  renderMonth() {
+    this.cells = buildMonthCells(this.viewYear, this.viewMonth, this._todayY, this._todayM, this._todayD)
+    this.updateDetail()
+  },
+  selectCell(cell) {
+    if (!cell || cell.empty) return
+    vibrateShort()
+    this.selectedDay = cell.day
+    this.updateDetail()
+  },
+  updateDetail() {
+    const l = solarToLunar(this.viewYear, this.viewMonth, this.selectedDay)
+    this.ganZhiYear = `${l.ganZhi}${l.animal}年`
+    this.weekNum = getIsoWeekNumber(new Date(this.viewYear, this.viewMonth - 1, this.selectedDay))
+    this.selWeekday = getWeekdayText(this.viewYear, this.viewMonth, this.selectedDay)
+    this.selLunarFull = `农历 ${l.monthText}${l.dayText}`
+    const tags = []
+    if (l.festival) tags.push(l.festival)
+    if (l.solarTerm) tags.push(l.solarTerm)
+    this.selFestival = tags.join(" · ")
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.month-bar {
+  padding: 12px 12px;
+}
+
+.month-nav-btn {
+  width: 58px;
+  height: 58px;
+  border-radius: 29px;
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  align-items: center;
+  justify-content: center;
+}
+
+.month-nav-ic {
+  width: 28px;
+  height: 28px;
+}
+
+.month-title {
+  font-size: 30px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.month-sub {
+  font-size: 21px;
+  color: rgba(255, 255, 255, 0.62);
+  margin-top: 4px;
+  text-align: center;
+}
+
+.cal-card {
+  padding: 12px 6px;
+}
+
+.week-row {
+  width: 100%;
+  flex-direction: row;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.wk-cell {
+  width: 14.2%;
+  font-size: 22px;
+  font-weight: bold;
+  color: rgba(255, 255, 255, 0.65);
+  text-align: center;
+}
+
+.wk-sun,
+.wk-sat {
+  color: #ff9f1a;
+}
+
+.cal-grid {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.cal-cell {
+  width: 14.2%;
+  height: 68px;
+  border-radius: 16px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.cal-today {
+  border: 2px solid #2b86ff;
+}
+
+.cal-sel {
+  background-color: #0d6eff;
+}
+
+.cal-day {
+  font-size: 28px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.cal-sub {
+  font-size: 17px;
+  color: rgba(255, 255, 255, 0.72);
+  text-align: center;
+  lines: 1;
+  margin-top: 2px;
+}
+
+.cal-hl {
+  color: #ff9f1a;
+}
+
+.detail-card {
+  padding: 16px 18px;
+}
+
+.detail-date {
+  font-size: 30px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.detail-wk {
+  font-size: 26px;
+  font-weight: bold;
+  color: #4ea1ff;
+}
+
+.detail-lunar {
+  font-size: 28px;
+  font-weight: bold;
+  color: #ffffff;
+  margin-top: 8px;
+}
+
+.detail-fest {
+  font-size: 24px;
+  color: #ff9f1a;
+  margin-top: 6px;
+}
+
+@media screen and (shape: circle) {
+  .month-nav-btn {
+    width: 62px;
+    height: 62px;
+    border-radius: 31px;
+  }
+  .month-nav-ic {
+    width: 30px;
+    height: 30px;
+  }
+  .month-title {
+    font-size: 32px;
+  }
+  .month-sub {
+    font-size: 23px;
+  }
+  .wk-cell {
+    font-size: 24px;
+  }
+  .cal-cell {
+    height: 72px;
+    border-radius: 18px;
+  }
+  .cal-day {
+    font-size: 30px;
+  }
+  .cal-sub {
+    font-size: 18px;
+  }
+  .detail-date {
+    font-size: 32px;
+  }
+  .detail-wk {
+    font-size: 28px;
+  }
+  .detail-lunar {
+    font-size: 30px;
+  }
+  .detail-fest {
+    font-size: 26px;
+  }
+}
+
+@media screen and (shape: pill-shaped) {
+  .month-bar {
+    padding: 8px 6px;
+  }
+  .month-nav-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 21px;
+  }
+  .month-nav-ic {
+    width: 22px;
+    height: 22px;
+  }
+  .month-title {
+    font-size: 22px;
+  }
+  .month-sub {
+    font-size: 15px;
+  }
+  .cal-card {
+    padding: 8px 3px;
+  }
+  .wk-cell {
+    font-size: 16px;
+  }
+  .cal-cell {
+    height: 48px;
+    border-radius: 10px;
+    margin-bottom: 3px;
+  }
+  .cal-day {
+    font-size: 19px;
+  }
+  .cal-sub {
+    font-size: 12px;
+  }
+  .detail-card {
+    padding: 12px;
+  }
+  .detail-date {
+    font-size: 22px;
+  }
+  .detail-wk {
+    font-size: 18px;
+  }
+  .detail-lunar {
+    font-size: 20px;
+  }
+  .detail-fest {
+    font-size: 18px;
+  }
+}
+
+@media screen and (max-width: 240) {
+  .month-nav-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 21px;
+  }
+  .month-title {
+    font-size: 22px;
+  }
+  .month-sub {
+    font-size: 15px;
+  }
+  .cal-card {
+    padding: 8px 3px;
+  }
+  .wk-cell {
+    font-size: 16px;
+  }
+  .cal-cell {
+    height: 48px;
+    border-radius: 10px;
+  }
+  .cal-day {
+    font-size: 19px;
+  }
+  .cal-sub {
+    font-size: 12px;
+  }
+  .detail-date {
+    font-size: 22px;
+  }
+  .detail-wk {
+    font-size: 18px;
+  }
+  .detail-lunar {
+    font-size: 20px;
+  }
+  .detail-fest {
+    font-size: 18px;
+  }
+}
+</style>

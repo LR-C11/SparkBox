@@ -1,0 +1,112 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-wrap">
+          <div
+            class="chip {{mealSlot === s.id ? 'chip-active' : ''}}"
+            for="{{s in mealSlots}}"
+            onclick="setMealSlot(s.id)"
+          >
+            <text class="chip-text">{{ s.name }}</text>
+          </div>
+        </div>
+
+        <div class="card food-box">
+          <text class="text-sm">今天{{ mealSlotName }}吃什么？</text>
+          <text class="food-pick mt-12">{{ pickedFood }}</text>
+          <text class="text-xs mt-8">点击按钮随机抽取</text>
+        </div>
+
+        <div class="btn-primary mt-8" onclick="spinFood">
+          <text class="btn-text">随机决定</text>
+        </div>
+
+        <text class="section-label">当前菜单池 ({{ currentMenu.length }})</text>
+        <div class="row-wrap">
+          <div class="chip" for="{{f in currentMenu}}" onclick="chooseFoodDirect(f)">
+            <text class="chip-text">{{ f }}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="今日饮食" right-icon="refresh" onrightclick="spinFood"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {FOOD_MENUS} from "../../common/data/food"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+const MEAL_SLOTS = [
+  {id: "breakfast", name: "早餐"},
+  {id: "lunch", name: "午餐"},
+  {id: "dinner", name: "晚餐"},
+  {id: "supper", name: "夜宵"},
+  {id: "drink", name: "饮品"}
+]
+
+export default {
+  private: {
+    mealSlots: MEAL_SLOTS,
+    mealSlot: "lunch",
+    mealSlotName: "午餐",
+    pickedFood: "点击抽取",
+    currentMenu: []
+  },
+  onInit() {
+    const h = new Date().getHours()
+    const slot = h < 10 ? "breakfast" : h < 15 ? "lunch" : h < 21 ? "dinner" : "supper"
+    this.setMealSlot(slot, true)
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  setMealSlot(id, silent) {
+    if (!silent) vibrateShort()
+    this.mealSlot = id
+    for (let i = 0; i < MEAL_SLOTS.length; i++) {
+      if (MEAL_SLOTS[i].id === id) this.mealSlotName = MEAL_SLOTS[i].name
+    }
+    this.currentMenu = FOOD_MENUS[id] || FOOD_MENUS.lunch
+    this.spinFood(true)
+  },
+  spinFood(silent) {
+    if (!silent) vibrateShort()
+    const list = this.currentMenu
+    if (!list.length) return
+    this.pickedFood = list[Math.floor(Math.random() * list.length)]
+  },
+  chooseFoodDirect(name) {
+    vibrateShort()
+    this.pickedFood = name
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.food-box {
+  align-items: center;
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+
+.food-pick {
+  font-size: 34px;
+  font-weight: bold;
+  color: #ff9f1a;
+  text-align: center;
+}
+
+@media screen and (shape: pill-shaped) {
+  .food-pick {
+    font-size: 24px;
+  }
+}
+</style>

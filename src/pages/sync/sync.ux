@@ -1,0 +1,176 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap col-center">
+        <!-- Studio AI-Generated Liquid-Glass Status Emblems (Matches JSDesign Row 3) -->
+        <image class="status-icon-lg mt-12" src="{{badgeSrc}}"></image>
+
+        <text class="text-lg mt-12 text-center">{{ st.label }}</text>
+        <text class="text-sm mt-6 text-center sub-wrap">{{ st.subLabel }}</text>
+
+        <!-- Progress Card (正在同步 / 同步成功 / 同步失败) -->
+        <div
+          if="{{st.phase === 'syncing' || st.phase === 'success' || st.phase === 'failed'}}"
+          class="card-row mt-14"
+        >
+          <text class="text-md {{st.phase === 'success' ? 'text-green' : st.phase === 'failed' ? 'text-red' : ''}}">
+            {{ st.itemName }}
+          </text>
+          <text class="text-md {{st.phase === 'success' ? 'text-green' : st.phase === 'failed' ? 'text-red' : 'text-blue'}}">
+            {{ st.progress }}%
+          </text>
+        </div>
+
+        <div class="card mt-14">
+          <text class="text-sm text-blue">AstroBox V4 互联协议</text>
+          <text class="text-xs mt-6 guide-line">1. 在手机或电脑端 AstroBox 导入 SuperBox V4 插件 (.abp)</text>
+          <text class="text-xs mt-4 guide-line">2. 确认包名 com.lrc.superbox 已连接</text>
+          <text class="text-xs mt-4 guide-line">3. 支持推送：便签、歌词长文、电子书、课表、打卡、目标日、生码、TOTP、资讯</text>
+        </div>
+
+        <div class="row-between mt-8 full-w">
+          <div class="btn-secondary flex-1 mr-6" onclick="checkConn">
+            <text class="btn-text">检测连接</text>
+          </div>
+          <div class="btn-primary flex-1" onclick="sendPing">
+            <text class="btn-text">发送握手</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="同步内容" right-icon="refresh" onrightclick="checkConn"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {
+  initInterconnect,
+  registerEbookHandler,
+  dispatchEbookMsg,
+  dispatchPendingMsg,
+  cancelAwakeTimer,
+  subscribeSyncState,
+  probeConnection,
+  sendHandshakePing,
+  resetSyncPhase,
+  hydrateLiveSync
+} from "../../common/utils/interconnect"
+import {handleEbookMessage} from "../../common/utils/ebook-sync"
+import {getJson, removeKey} from "../../common/utils/storage"
+import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    st: {
+      connected: false,
+      phase: "waiting_conn",
+      label: "等待客户端连接",
+      subLabel: "请打开手机 AstroBox 插件连接设备",
+      itemName: "内容",
+      progress: 0
+    },
+    badgeSrc: "/common/icons/sq_wait_conn.png"
+  },
+  onInit() {
+    registerEbookHandler(handleEbookMessage)
+    initInterconnect(true)
+    this._unsub = subscribeSyncState((snapshot) => {
+      this.st = snapshot
+      this.updateBadge(snapshot.phase)
+      if (snapshot.phase === "syncing") {
+        setKeepScreenOn(true)
+      } else if (snapshot.phase === "success" || snapshot.phase === "failed") {
+        setKeepScreenOn(false)
+      }
+    })
+    this.replayPending()
+  },
+  replayPending() {
+    getJson("pending_eb_init", null, (saved) => {
+      if (saved && saved.msg && Date.now() - (Number(saved.ts) || 0) < 8000) {
+        removeKey("pending_eb_init")
+        if (this.st.phase !== "syncing") dispatchEbookMsg(saved.msg)
+      }
+    })
+    getJson("pending_ic_msg", null, (saved) => {
+      if (saved && saved.msg && Date.now() - (Number(saved.ts) || 0) < 8000) {
+        removeKey("pending_ic_msg")
+        dispatchPendingMsg(saved.msg)
+      }
+    })
+  },
+  onShow() {
+    initInterconnect(true)
+    hydrateLiveSync()
+    this.replayPending()
+    if (!this.st.connected && this.st.phase !== "syncing") {
+      probeConnection()
+    }
+  },
+  onHide() {
+    cancelAwakeTimer()
+    setKeepScreenOn(false)
+  },
+  onDestroy() {
+    cancelAwakeTimer()
+    setKeepScreenOn(false)
+    if (this._unsub) {
+      this._unsub()
+      this._unsub = null
+    }
+    triggerGC()
+  },
+  updateBadge(phase) {
+    const map = {
+      waiting_conn: "/common/icons/sq_wait_conn.png",
+      waiting_file: "/common/icons/sq_wait_file.png",
+      syncing: "/common/icons/sq_syncing.png",
+      success: "/common/icons/sq_success.png",
+      failed: "/common/icons/sq_fail.png"
+    }
+    this.badgeSrc = map[phase] || map.waiting_conn
+  },
+  checkConn() {
+    vibrateShort()
+    if (this.st.phase === "success" || this.st.phase === "failed") {
+      resetSyncPhase()
+    }
+    probeConnection((ok) => {
+      showToast(ok ? "已连接 AstroBox" : "暂未检测到连接，请确认手机插件已打开")
+    }, true)
+  },
+  sendPing() {
+    vibrateShort()
+    initInterconnect(true)
+    sendHandshakePing((ok) => {
+      showToast(ok ? "已发送握手包，连接正常" : "发送失败，请检查 AstroBox 连接")
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.sub-wrap {
+  padding-left: 12px;
+  padding-right: 12px;
+  line-height: 32px;
+}
+
+.guide-line {
+  line-height: 28px;
+}
+
+.full-w {
+  width: 100%;
+}
+
+.mt-14 {
+  margin-top: 14px;
+}
+</style>

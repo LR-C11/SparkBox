@@ -1,0 +1,357 @@
+/* SuperBox HyperOS Liquid-Glass OLED Design System (Memory-Optimized for Vela) */
+
+.page {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  background-color: #000000;
+}
+
+.page-stack {
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+}
+
+.scroll-body {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+}
+
+.content-wrap {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 108px 8px 56px 8px;
+}
+
+.content-wrap-fab {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 108px 8px 112px 8px;
+}
+
+.fade-bottom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 36px;
+}
+
+.card {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  background-color: #1f1f24;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-radius: 34px;
+  padding: 18px 20px;
+  margin-bottom: 8px;
+}
+
+.card-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #1f1f24;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-radius: 34px;
+  padding: 16px 18px;
+  margin-bottom: 8px;
+}
+
+.card-active {
+  background-color: #0d6eff;
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.card-success {
+  background-color: #103524;
+  border-color: rgba(25, 206, 121, 0.52);
+}
+
+.card-danger {
+  background-color: #381416;
+  border-color: rgba(254, 38, 38, 0.52);
+}
+
+.text-xl {
+  font-size: 40px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.text-lg {
+  font-size: 32px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.text-md {
+  font-size: 27px;
+  color: #ffffff;
+}
+
+.text-sm {
+  font-size: 23px;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.text-xs {
+  font-size: 19px;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.text-blue { color: #2b86ff; }
+.text-green { color: #19ce79; }
+.text-red { color: #ff4545; }
+.text-amber { color: #ff9f1a; }
+.text-center { text-align: center; }
+
+.section-label {
+  font-size: 21px;
+  color: rgba(255, 255, 255, 0.54);
+  margin: 12px 0 8px 14px;
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-success,
+.btn-danger {
+  height: 68px;
+  border-radius: 34px;
+  background-size: 100% 100%;
+  justify-content: center;
+  align-items: center;
+  padding: 0 20px;
+}
+
+.btn-primary {
+  background-color: #0d6eff;
+  background-image: url("/common/icons/btn_pill_blue.png");
+}
+
+.btn-secondary {
+  background-color: #28282e;
+  background-image: url("/common/icons/btn_pill_dark.png");
+}
+
+.btn-success {
+  background-color: #19ce79;
+  background-image: url("/common/icons/btn_pill_green.png");
+}
+
+.btn-danger {
+  background-color: #fe2626;
+  background-image: url("/common/icons/btn_pill_red.png");
+}
+
+.btn-text {
+  font-size: 24px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.btn-sm {
+  height: 50px;
+  border-radius: 25px;
+  background-color: #27272d;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  justify-content: center;
+  align-items: center;
+  padding: 0 14px;
+}
+
+.btn-sm-active {
+  background-color: #0d6eff;
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.btn-sm-text {
+  font-size: 21px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.btn-icon-circle {
+  width: 56px;
+  height: 56px;
+  border-radius: 28px;
+  background-color: #28282e;
+  background-image: url("/common/icons/btn_circle_dark.png");
+  background-size: 100% 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.ic-22 { width: 22px; height: 22px; }
+.ic-26 { width: 26px; height: 26px; }
+.ic-30 { width: 30px; height: 30px; }
+
+.tool-icon {
+  width: 50px;
+  height: 50px;
+  margin-right: 14px;
+}
+
+.status-icon-lg {
+  width: 116px;
+  height: 116px;
+}
+
+.row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.row-between {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.row-center {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+}
+
+.row-wrap {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.col {
+  flex-direction: column;
+}
+
+.col-full {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.col-center {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.flex-1 { flex: 1; }
+
+.mt-4 { margin-top: 4px; }
+.mt-6 { margin-top: 6px; }
+.mt-8 { margin-top: 8px; }
+.mt-10 { margin-top: 10px; }
+.mt-12 { margin-top: 12px; }
+.mb-4 { margin-bottom: 4px; }
+.mb-6 { margin-bottom: 6px; }
+.mb-8 { margin-bottom: 8px; }
+.mb-10 { margin-bottom: 10px; }
+.ml-4 { margin-left: 4px; }
+.ml-6 { margin-left: 6px; }
+.mr-6 { margin-right: 6px; }
+.mr-8 { margin-right: 8px; }
+
+.fab-wrap {
+  position: absolute;
+  right: 14px;
+  bottom: 18px;
+}
+
+.fab-btn {
+  width: 68px;
+  height: 68px;
+  border-radius: 34px;
+  background-color: #0d6eff;
+  background-image: url("/common/icons/btn_circle_blue.png");
+  background-size: 100% 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.chip {
+  height: 44px;
+  border-radius: 22px;
+  background-color: #24242a;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  padding: 0 14px;
+  margin: 0 8px 8px 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.chip-active {
+  background-color: #0d6eff;
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.chip-text {
+  font-size: 20px;
+  color: #ffffff;
+}
+
+.bar-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 6px;
+  background-color: #34343a;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 12px;
+  border-radius: 6px;
+  background-color: #0d6eff;
+}
+
+.qr-card {
+  background-color: #ffffff;
+  border-radius: 28px;
+  padding: 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+@media screen and (shape: pill-shaped) {
+  .content-wrap { padding: 94px 4px 56px 4px; }
+  .content-wrap-fab { padding: 94px 4px 92px 4px; }
+  .card { border-radius: 24px; padding: 12px; margin-bottom: 6px; }
+  .card-row { border-radius: 24px; padding: 12px 10px; margin-bottom: 6px; }
+  .tool-icon { width: 38px; height: 38px; margin-right: 8px; }
+  .status-icon-lg { width: 84px; height: 84px; }
+  .text-xl { font-size: 28px; }
+  .text-lg { font-size: 22px; }
+  .text-md { font-size: 19px; }
+  .text-sm { font-size: 16px; }
+  .text-xs { font-size: 14px; }
+  .section-label { font-size: 15px; margin-left: 8px; }
+  .btn-primary, .btn-secondary, .btn-success, .btn-danger { height: 50px; border-radius: 25px; padding: 0 12px; }
+  .btn-text { font-size: 18px; }
+  .btn-sm { height: 40px; border-radius: 20px; padding: 0 9px; }
+  .btn-sm-text { font-size: 15px; }
+  .btn-icon-circle { width: 44px; height: 44px; border-radius: 22px; }
+  .ic-22 { width: 16px; height: 16px; }
+  .ic-26 { width: 20px; height: 20px; }
+  .fab-wrap { right: 66px; bottom: 22px; }
+  .fab-btn { width: 56px; height: 56px; border-radius: 28px; }
+  .chip { height: 36px; border-radius: 18px; padding: 0 10px; margin: 0 5px 6px 0; }
+  .chip-text { font-size: 15px; }
+  .qr-card { border-radius: 22px; padding: 10px; }
+}
+
+@media screen and (shape: circle) {
+  .content-wrap { padding: 120px 44px 86px 44px; }
+  .content-wrap-fab { padding: 120px 44px 118px 44px; }
+  .fab-wrap { right: 196px; bottom: 22px; }
+  .fab-btn { width: 70px; height: 70px; border-radius: 35px; }
+}

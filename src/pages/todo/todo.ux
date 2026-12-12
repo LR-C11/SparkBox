@@ -1,0 +1,213 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card hero-card">
+          <div class="row-between">
+            <text class="text-sm">待办进度</text>
+            <text class="text-md text-blue">{{ doneCount }}/{{ items.length }}</text>
+          </div>
+          <div class="row-between mt-8">
+            <div class="btn-sm flex-1 mr-4 {{filter === 'all' ? 'btn-sm-active' : ''}}" onclick="setFilter('all')">
+              <text class="btn-sm-text">全部</text>
+            </div>
+            <div class="btn-sm flex-1 mr-4 {{filter === 'open' ? 'btn-sm-active' : ''}}" onclick="setFilter('open')">
+              <text class="btn-sm-text">未完</text>
+            </div>
+            <div class="btn-sm flex-1 {{filter === 'done' ? 'btn-sm-active' : ''}}" onclick="setFilter('done')">
+              <text class="btn-sm-text">已勾</text>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="card-row todo-row {{item.done ? 'todo-done' : ''}}"
+          for="{{item in visibleItems}}"
+          tid="id"
+          onclick="toggleTodo(item)"
+          onlongpress="deleteTodo(item)"
+        >
+          <div class="chk-box {{item.done ? 'chk-on' : ''}}">
+            <text class="chk-mark">{{ item.done ? "OK" : "" }}</text>
+          </div>
+          <text class="text-md flex-1 {{item.done ? 'todo-txt-done' : ''}}">{{ item.text }}</text>
+        </div>
+
+        <div if="{{visibleItems.length === 0}}" class="card col-center empty-box">
+          <text class="text-md">清单暂无条目</text>
+          <text class="text-xs text-center mt-6">可点下方快捷项添加，或从 AstroBox 插件批量导入清单</text>
+        </div>
+
+        <text class="section-label">快捷添加常见事项</text>
+        <div class="row-wrap">
+          <div class="chip" for="{{p in presets}}" onclick="quickAdd(p)">
+            <text class="chip-text">+ {{ p }}</text>
+          </div>
+        </div>
+
+        <div if="{{doneCount > 0}}" class="btn-danger mt-8" onclick="clearDone">
+          <text class="btn-text">清除已完成 ({{ doneCount }})</text>
+        </div>
+
+        <div class="btn-secondary mt-8" onclick="openSync">
+          <text class="btn-text">前往 AstroBox 批量同步</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="待办清单" right-icon="sync" right-type="primary" onrightclick="openSync"></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, setJson} from "../../common/utils/storage"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    filter: "all",
+    items: [],
+    visibleItems: [],
+    doneCount: 0,
+    presets: ["带钥匙与门禁", "带充电线", "取快递", "买牛奶鸡蛋", "倒垃圾", "回复重要消息"]
+  },
+  onInit() {
+    initInterconnect(true)
+    this._unsub = subscribeSyncState((st) => {
+      if (st && st.phase === "success") this.loadTodos()
+    })
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadTodos()
+  },
+  onDestroy() {
+    if (this._unsub) {
+      this._unsub()
+      this._unsub = null
+    }
+    triggerGC()
+  },
+  loadTodos() {
+    getJson("todos", [], (arr) => {
+      this.items = Array.isArray(arr) ? arr : []
+      this.refreshView()
+    })
+  },
+  refreshView() {
+    let dn = 0
+    const vis = []
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i]
+      if (it.done) dn++
+      if (this.filter === "all" || (this.filter === "done" && it.done) || (this.filter === "open" && !it.done)) {
+        vis.push(it)
+      }
+    }
+    this.doneCount = dn
+    this.visibleItems = vis
+  },
+  setFilter(f) {
+    vibrateShort()
+    this.filter = f
+    this.refreshView()
+  },
+  saveTodos(next) {
+    this.items = next.slice(0, 40)
+    setJson("todos", this.items)
+    this.refreshView()
+  },
+  toggleTodo(item) {
+    vibrateShort()
+    const next = this.items.map((x) => (x.id === item.id ? Object.assign({}, x, {done: !x.done}) : x))
+    this.saveTodos(next)
+  },
+  quickAdd(txt) {
+    vibrateShort()
+    if (this.items.length >= 40) {
+      showToast("清单已满 40 项，请先长按或清理已完成")
+      return
+    }
+    const next = [{id: "td_" + Date.now(), text: txt, done: false}].concat(this.items)
+    this.saveTodos(next)
+    showToast("已添加: " + txt)
+  },
+  deleteTodo(item) {
+    vibrateShort()
+    if (!item || !item.id) return
+    const now = Date.now()
+    if (this._delId !== item.id || now - (this._delAt || 0) > 3000) {
+      this._delId = item.id
+      this._delAt = now
+      showToast(`再长按一次删除「${item.text}」`)
+      return
+    }
+    this._delId = ""
+    const next = this.items.filter((x) => x.id !== item.id)
+    this.saveTodos(next)
+    showToast("已删除该事项")
+  },
+  clearDone() {
+    vibrateShort()
+    const next = this.items.filter((x) => !x.done)
+    this.saveTodos(next)
+    showToast("已清除已完成项")
+  },
+  openSync() {
+    vibrateShort()
+    router.push({uri: "/pages/sync", params: {}})
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.todo-row {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.todo-done {
+  opacity: 0.52;
+}
+
+.chk-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  align-items: center;
+  justify-content: center;
+  margin-right: 12px;
+}
+
+.chk-on {
+  background-color: #19ce79;
+  border-color: #19ce79;
+}
+
+.chk-mark {
+  font-size: 13px;
+  font-weight: bold;
+  color: #052e16;
+}
+
+.todo-txt-done {
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.mr-4 {
+  margin-right: 4px;
+}
+
+.empty-box {
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+</style>

@@ -1,0 +1,151 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+<import name="sb-keypad" src="../../components/sb-keypad.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-wrap">
+          <div
+            class="chip {{idx === unitCatIdx ? 'chip-active' : ''}}"
+            for="{{(idx, c) in unitCats}}"
+            onclick="selectUnitCat(idx)"
+          >
+            <text class="chip-text">{{ c.name }}</text>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between" onclick="cycleFromUnit">
+            <div class="row">
+              <text class="text-sm text-blue">{{ fromUnitName }} ({{ fromUnitSym }})</text>
+              <image class="ic-22 ml-4" src="/common/icons/ic_chevron.png"></image>
+            </div>
+            <text class="text-lg">{{ unitInput || "0" }}</text>
+          </div>
+          <div class="row-center mt-8 mb-8">
+            <div class="btn-sm row" onclick="swapUnits">
+              <image class="ic-22 mr-6" src="/common/icons/ic_swap.png"></image>
+              <text class="btn-sm-text">互换单位</text>
+            </div>
+          </div>
+          <div class="row-between" onclick="cycleToUnit">
+            <div class="row">
+              <text class="text-sm text-green">{{ toUnitName }} ({{ toUnitSym }})</text>
+              <image class="ic-22 ml-4" src="/common/icons/ic_chevron.png"></image>
+            </div>
+            <text class="text-lg text-green">{{ unitOutput }}</text>
+          </div>
+        </div>
+
+        <sb-keypad
+          mode="num"
+          allow-dot="{{true}}"
+          allow-neg="{{true}}"
+          show-confirm="{{false}}"
+          onkey="onUnitKey"
+          onbackspace="onUnitBack"
+          onclear="onUnitClear"
+        ></sb-keypad>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="单位换算"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {UNIT_CATEGORIES, convertUnit} from "../../common/engines/units"
+import {formatNumber} from "../../common/engines/expr"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    unitCats: [],
+    unitCatIdx: 0,
+    fromIdx: 0,
+    toIdx: 1,
+    fromUnitName: "",
+    fromUnitSym: "",
+    toUnitName: "",
+    toUnitSym: "",
+    unitInput: "1",
+    unitOutput: "1000"
+  },
+  onInit() {
+    this.unitCats = UNIT_CATEGORIES.map((c) => ({id: c.id, name: c.name}))
+    this.syncUnit()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  selectUnitCat(idx) {
+    vibrateShort()
+    this.unitCatIdx = idx
+    this.fromIdx = 0
+    this.toIdx = 1
+    this.syncUnit()
+  },
+  cycleFromUnit() {
+    vibrateShort()
+    const units = UNIT_CATEGORIES[this.unitCatIdx].units
+    this.fromIdx = (this.fromIdx + 1) % units.length
+    this.syncUnit()
+  },
+  cycleToUnit() {
+    vibrateShort()
+    const units = UNIT_CATEGORIES[this.unitCatIdx].units
+    this.toIdx = (this.toIdx + 1) % units.length
+    this.syncUnit()
+  },
+  swapUnits() {
+    vibrateShort()
+    const t = this.fromIdx
+    this.fromIdx = this.toIdx
+    this.toIdx = t
+    this.syncUnit()
+  },
+  syncUnit() {
+    const cat = UNIT_CATEGORIES[this.unitCatIdx]
+    const f = cat.units[this.fromIdx] || cat.units[0]
+    const t = cat.units[this.toIdx] || cat.units[0]
+    this.fromUnitName = f.name
+    this.fromUnitSym = f.sym
+    this.toUnitName = t.name
+    this.toUnitSym = t.sym
+    const num = parseFloat(this.unitInput || "0")
+    const out = convertUnit(cat.id, f.id, t.id, isNaN(num) ? 0 : num)
+    this.unitOutput = formatNumber(out)
+  },
+  onUnitKey(e) {
+    const k = e && e.detail ? e.detail.key : ""
+    if (!k) return
+    if (k === "-") {
+      if (this.unitInput === "0" || this.unitInput === "") this.unitInput = "-"
+      else if (this.unitInput === "-") this.unitInput = "0"
+      else if (this.unitInput.charAt(0) === "-") this.unitInput = this.unitInput.slice(1)
+      else if (this.unitInput.length < 14) this.unitInput = "-" + this.unitInput
+      this.syncUnit()
+      return
+    }
+    if (k === "." && this.unitInput.indexOf(".") >= 0) return
+    if (this.unitInput === "-" && k === ".") this.unitInput = "-0."
+    else if (this.unitInput === "0" && k !== ".") this.unitInput = k
+    else if (this.unitInput.length < 14) this.unitInput += k
+    this.syncUnit()
+  },
+  onUnitBack() {
+    this.unitInput = this.unitInput.length > 1 ? this.unitInput.slice(0, -1) : "0"
+    this.syncUnit()
+  },
+  onUnitClear() {
+    this.unitInput = "0"
+    this.syncUnit()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+</style>

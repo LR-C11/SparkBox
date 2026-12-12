@@ -1,0 +1,99 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card col-center answer-card" onclick="revealAnswer">
+          <text class="text-xs text-amber">默念心中所想，点击或轻摇手腕</text>
+          <text class="answer-txt mt-12">{{ answerText }}</text>
+          <text class="text-xs mt-12">SuperBox 答案之书</text>
+        </div>
+
+        <div class="btn-primary mt-8" onclick="revealAnswer">
+          <text class="btn-text">翻开答案</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="答案之书" right-icon="refresh" onrightclick="revealAnswer"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {ANSWERS_BOOK} from "../../common/data/answers"
+import {vibrateShort, subscribeAccel, unsubscribeAccel, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    answerText: "点击翻开你的今日指引"
+  },
+  onInit() {
+    this._lastMotionAt = 0
+  },
+  onShow() {
+    this.startSensor()
+  },
+  onHide() {
+    this.stopSensor()
+  },
+  onDestroy() {
+    this.stopSensor()
+    triggerGC()
+  },
+  startSensor() {
+    if (this._sensing) return
+    this._sensing = true
+    subscribeAccel(
+      "game",
+      (ret) => {
+        if (!ret) return
+        const x = Number(ret.x) || 0
+        const y = Number(ret.y) || 0
+        const z = Number(ret.z) || 0
+        const mag = Math.sqrt(x * x + y * y + z * z)
+        const now = Date.now()
+        if (mag > 19.5 && now - this._lastMotionAt > 650) {
+          this._lastMotionAt = now
+          this.revealAnswer()
+        }
+      },
+      () => {}
+    )
+  },
+  stopSensor() {
+    this._sensing = false
+    unsubscribeAccel()
+  },
+  revealAnswer() {
+    vibrateShort()
+    this.answerText = ANSWERS_BOOK[Math.floor(Math.random() * ANSWERS_BOOK.length)]
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.answer-card {
+  min-height: 210px;
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+
+.answer-txt {
+  font-size: 32px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+  line-height: 44px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .answer-txt {
+    font-size: 22px;
+    line-height: 32px;
+  }
+}
+</style>

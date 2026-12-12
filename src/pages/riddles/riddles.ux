@@ -1,0 +1,103 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card">
+          <text class="badge-blue">谜题 {{ curIdx + 1 }} / {{ total }}</text>
+          <text class="text-md mt-12 body-line">{{ riddleQ }}</text>
+          <div if="{{showAns}}" class="ans-box mt-12">
+            <text class="text-sm text-green">答案：{{ riddleA }}</text>
+          </div>
+        </div>
+
+        <div class="btn-primary mt-8" onclick="toggleAns">
+          <text class="btn-text">{{ showAns ? "隐藏答案" : "揭晓答案" }}</text>
+        </div>
+
+        <div class="row-between mt-8">
+          <div class="btn-secondary flex-1 mr-8" onclick="prevItem">
+            <text class="btn-text">上一题</text>
+          </div>
+          <div class="btn-secondary flex-1" onclick="nextRandom">
+            <text class="btn-text">随机一题</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="脑筋急转弯" right-icon="refresh" onrightclick="nextRandom"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {RIDDLES} from "../../common/data/riddles"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    curIdx: 0,
+    total: RIDDLES.length,
+    riddleQ: "",
+    riddleA: "",
+    showAns: false
+  },
+  onInit() {
+    this.curIdx = Math.floor(Math.random() * RIDDLES.length)
+    this.renderItem()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  renderItem() {
+    const r = RIDDLES[this.curIdx % RIDDLES.length]
+    this.riddleQ = r[0]
+    this.riddleA = r[1]
+    this.showAns = false
+  },
+  prevItem() {
+    vibrateShort()
+    this.curIdx = (this.curIdx - 1 + RIDDLES.length) % RIDDLES.length
+    this.renderItem()
+  },
+  nextRandom() {
+    vibrateShort()
+    let next = Math.floor(Math.random() * RIDDLES.length)
+    if (next === this.curIdx && RIDDLES.length > 1) next = (next + 1) % RIDDLES.length
+    this.curIdx = next
+    this.renderItem()
+  },
+  toggleAns() {
+    vibrateShort()
+    this.showAns = !this.showAns
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.badge-blue {
+  font-size: 20px;
+  font-weight: bold;
+  color: #2b86ff;
+}
+
+.body-line {
+  line-height: 40px;
+}
+
+.ans-box {
+  background-color: #103524;
+  border-radius: 20px;
+  padding: 14px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .body-line {
+    line-height: 28px;
+  }
+}
+</style>

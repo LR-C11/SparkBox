@@ -1,0 +1,325 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <!-- 1. 列表视图 -->
+    <stack if="{{view === 'list'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div class="row-between mb-6 full-w">
+            <div class="btn-sm flex-1 mr-6 {{filter === 'active' ? 'btn-sm-active' : ''}}" onclick="setFilter('active')">
+              <text class="btn-sm-text">待使用 ({{ activeCount }})</text>
+            </div>
+            <div class="btn-sm flex-1 {{filter === 'done' ? 'btn-sm-active' : ''}}" onclick="setFilter('done')">
+              <text class="btn-sm-text">已完成 ({{ doneCount }})</text>
+            </div>
+          </div>
+
+          <div
+            class="card pass-card {{item.done ? 'card-dim' : ''}}"
+            for="{{item in visibleItems}}"
+            tid="id"
+            onclick="openDetail(item)"
+          >
+            <div class="row-between">
+              <text class="kind-tag {{item.tagClass}}">{{ item.kindLabel }}</text>
+              <text class="text-xs">{{ item.done ? "已核销" : "点开大字" }}</text>
+            </div>
+            <text class="code-big mt-6">{{ item.code }}</text>
+            <text if="{{item.place}}" class="text-sm mt-4">{{ item.place }}</text>
+            <text if="{{item.note}}" class="text-xs mt-4">{{ item.note }}</text>
+          </div>
+
+          <div if="{{visibleItems.length === 0}}" class="card col-center empty-box">
+            <text class="text-md">{{ filter === 'done' ? '暂无已完成记录' : '票夹为空' }}</text>
+            <text class="text-xs text-center mt-6">在 AstroBox 插件「票夹清单」一键推送快递取件码、高铁车次或航班登机口</text>
+          </div>
+
+          <div if="{{filter === 'done' && doneCount > 0}}" class="btn-danger mt-8" onclick="clearDone">
+            <text class="btn-text">清理已完成记录</text>
+          </div>
+
+          <div class="btn-secondary mt-8" onclick="openSync">
+            <text class="btn-text">前往 AstroBox 同步票夹</text>
+          </div>
+        </div>
+      </scroll>
+
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="票夹取件码" right-icon="sync" right-type="primary" onrightclick="openSync"></sb-header>
+    </stack>
+
+    <!-- 2. 全屏大字展示与核销视图 -->
+    <stack if="{{view === 'detail'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div class="card col-center detail-hero">
+            <text class="kind-tag {{activeItem.tagClass}}">{{ activeItem.kindLabel }}</text>
+            <text class="detail-code mt-10">{{ activeItem.code }}</text>
+            <text if="{{activeItem.place}}" class="text-md mt-8 text-center">{{ activeItem.place }}</text>
+            <text if="{{activeItem.note}}" class="text-sm mt-6 text-center">{{ activeItem.note }}</text>
+          </div>
+
+          <div class="btn-primary mt-8" onclick="toggleDone">
+            <text class="btn-text">{{ activeItem.done ? "恢复为待使用" : "标记已取 / 已核销" }}</text>
+          </div>
+
+          <div if="{{!confirmDel}}" class="btn-danger mt-8" onclick="askDel">
+            <text class="btn-text">删除此卡片</text>
+          </div>
+
+          <div if="{{confirmDel}}" class="card mt-8">
+            <text class="text-md text-center">确认删除此条记录？</text>
+            <div class="row-between mt-10">
+              <div class="btn-secondary flex-1 mr-6" onclick="cancelDel">
+                <text class="btn-text">取消</text>
+              </div>
+              <div class="btn-danger flex-1" onclick="confirmDelItem">
+                <text class="btn-text">确认删除</text>
+              </div>
+            </div>
+          </div>
+        </div>
+      </scroll>
+
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="票夹详情" custom-back="{{true}}" onbackclick="closeDetail"></sb-header>
+    </stack>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, setJson} from "../../common/utils/storage"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+
+function decorate(it) {
+  const k = String((it && it.kind) || "pickup")
+  let kindLabel = "取件码"
+  let tagClass = "tag-blue"
+  if (k === "train") {
+    kindLabel = "高铁列车"
+    tagClass = "tag-green"
+  } else if (k === "flight") {
+    kindLabel = "航班登机"
+    tagClass = "tag-amber"
+  } else if (k === "ticket") {
+    kindLabel = "电子票证"
+    tagClass = "tag-purple"
+  }
+  return Object.assign({}, it, {kindLabel, tagClass})
+}
+
+export default {
+  private: {
+    view: "list",
+    filter: "active",
+    items: [],
+    visibleItems: [],
+    activeCount: 0,
+    doneCount: 0,
+    activeItem: {id: "", kindLabel: "取件码", tagClass: "tag-blue", code: "", place: "", note: "", done: false},
+    confirmDel: false
+  },
+  onInit() {
+    initInterconnect(true)
+    this._unsub = subscribeSyncState((st) => {
+      if (st && st.phase === "success") this.loadItems()
+    })
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadItems()
+    if (this.view === "detail") setKeepScreenOn(true)
+  },
+  onHide() {
+    setKeepScreenOn(false)
+  },
+  onDestroy() {
+    setKeepScreenOn(false)
+    if (this._unsub) {
+      this._unsub()
+      this._unsub = null
+    }
+    triggerGC()
+  },
+  onBackPress() {
+    if (this.view === "detail") {
+      this.closeDetail()
+      return true
+    }
+    return false
+  },
+  loadItems() {
+    getJson("passbox", [], (arr) => {
+      this.items = Array.isArray(arr) ? arr.map(decorate) : []
+      if (this.view === "detail" && this.activeItem && this.activeItem.id) {
+        const hit = this.items.find((x) => x.id === this.activeItem.id)
+        if (hit) this.activeItem = hit
+        else this.closeDetail()
+      }
+      this.refreshView()
+    })
+  },
+  refreshView() {
+    const act = []
+    const dn = []
+    for (let i = 0; i < this.items.length; i++) {
+      if (this.items[i].done) dn.push(this.items[i])
+      else act.push(this.items[i])
+    }
+    this.activeCount = act.length
+    this.doneCount = dn.length
+    this.visibleItems = this.filter === "done" ? dn : act
+  },
+  setFilter(f) {
+    vibrateShort()
+    this.filter = f
+    this.refreshView()
+  },
+  openDetail(item) {
+    vibrateShort()
+    this.activeItem = item
+    this.confirmDel = false
+    this.view = "detail"
+    setKeepScreenOn(true)
+  },
+  closeDetail() {
+    vibrateShort()
+    setKeepScreenOn(false)
+    this.confirmDel = false
+    this.view = "list"
+  },
+  saveAndRefresh(nextArr) {
+    const clean = nextArr.map((x) => ({
+      id: x.id,
+      kind: x.kind,
+      code: x.code,
+      place: x.place,
+      note: x.note,
+      done: !!x.done,
+      ts: x.ts || Date.now()
+    }))
+    setJson("passbox", clean, () => {
+      this.items = clean.map(decorate)
+      this.refreshView()
+    })
+  },
+  toggleDone() {
+    vibrateShort()
+    const id = this.activeItem.id
+    const nextDone = !this.activeItem.done
+    const next = this.items.map((x) => (x.id === id ? Object.assign({}, x, {done: nextDone}) : x))
+    this.saveAndRefresh(next)
+    showToast(nextDone ? "已标记完成" : "已恢复待使用")
+    this.closeDetail()
+  },
+  askDel() {
+    vibrateShort()
+    this.confirmDel = true
+  },
+  cancelDel() {
+    vibrateShort()
+    this.confirmDel = false
+  },
+  confirmDelItem() {
+    vibrateShort()
+    const id = this.activeItem.id
+    const next = this.items.filter((x) => x.id !== id)
+    this.saveAndRefresh(next)
+    showToast("已删除卡片")
+    this.closeDetail()
+  },
+  clearDone() {
+    vibrateShort()
+    const next = this.items.filter((x) => !x.done)
+    this.saveAndRefresh(next)
+    showToast("已清理已完成记录")
+  },
+  openSync() {
+    vibrateShort()
+    router.push({uri: "/pages/sync", params: {}})
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.full-w {
+  width: 100%;
+}
+
+.pass-card {
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
+.card-dim {
+  opacity: 0.56;
+}
+
+.kind-tag {
+  font-size: 16px;
+  font-weight: bold;
+  padding: 4px 10px;
+  border-radius: 12px;
+}
+
+.tag-blue {
+  background-color: #142848;
+  color: #60a5fa;
+}
+
+.tag-green {
+  background-color: #103224;
+  color: #34d399;
+}
+
+.tag-amber {
+  background-color: #382510;
+  color: #fbbf24;
+}
+
+.tag-purple {
+  background-color: #291a45;
+  color: #c084fc;
+}
+
+.code-big {
+  font-size: 34px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.detail-hero {
+  padding-top: 26px;
+  padding-bottom: 26px;
+}
+
+.detail-code {
+  font-size: 46px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.empty-box {
+  padding-top: 26px;
+  padding-bottom: 26px;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .code-big {
+    font-size: 24px;
+  }
+  .detail-code {
+    font-size: 32px;
+  }
+}
+</style>

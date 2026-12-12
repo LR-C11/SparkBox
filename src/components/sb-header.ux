@@ -1,0 +1,230 @@
+<template>
+  <div class="sb-hdr-float">
+    <div class="sb-hdr-side">
+      <div if="{{showBack !== false && !isCircle}}" class="sb-circle-btn sb-circle-dark sb-back-btn" onclick="handleBack">
+        <image class="sb-ic" src="/common/icons/ic_back.png"></image>
+      </div>
+    </div>
+
+    <div class="sb-hdr-mid">
+      <text class="sb-hdr-clock">{{ clock }}</text>
+      <text class="sb-hdr-title">{{ title }}</text>
+    </div>
+
+    <div class="sb-hdr-side sb-hdr-right">
+      <div
+        if="{{(rightIcon || rightText) && !(isCircle && rightIcon === 'settings')}}"
+        class="sb-circle-btn {{rightIcon === 'settings' ? 'sb-settings-btn' : ''}} {{rightType === 'primary' ? 'sb-circle-blue' : rightType === 'danger' ? 'sb-circle-red' : rightType === 'success' ? 'sb-circle-green' : 'sb-circle-dark'}}"
+        onclick="handleRight"
+      >
+        <image if="{{rightIcon}}" class="sb-ic" src="/common/icons/ic_{{rightIcon}}.png"></image>
+        <text if="{{!rightIcon && rightText}}" class="sb-circle-txt">{{ rightText }}</text>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from "@system.router"
+import {formatClock, getDeviceProfile, initDeviceProfile} from "../common/utils/device"
+import {vibrateShort} from "../common/utils/hardware"
+
+export default {
+  props: {
+    title: {default: "SuperBox"},
+    showBack: {default: true},
+    rightIcon: {default: ""},
+    rightText: {default: ""},
+    rightType: {default: "default"},
+    customBack: {default: false}
+  },
+  data: {
+    clock: "00:00",
+    isCircle: false
+  },
+  onInit() {
+    this.clock = formatClock()
+    this.isCircle = getDeviceProfile().shape === "circle"
+    initDeviceProfile((prof) => {
+      this.isCircle = !!(prof && prof.shape === "circle")
+    })
+    this._clockTimer = setInterval(() => {
+      this.clock = formatClock()
+    }, 15000)
+  },
+  onDestroy() {
+    if (this._clockTimer) {
+      clearInterval(this._clockTimer)
+      this._clockTimer = null
+    }
+  },
+  handleBack() {
+    vibrateShort()
+    if (this.customBack) {
+      this.$emit("backclick")
+      return
+    }
+    router.back()
+  },
+  handleRight() {
+    vibrateShort()
+    this.$emit("rightclick")
+  }
+}
+</script>
+
+<style>
+.sb-hdr-float {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 106px;
+  padding: 12px 10px 0 10px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  background-image: url("/common/icons/fade_top.png");
+  background-size: 100% 100%;
+}
+
+.sb-hdr-side {
+  width: 78px;
+  height: 78px;
+  align-items: center;
+  justify-content: center;
+}
+
+.sb-hdr-right {
+  align-items: flex-end;
+}
+
+.sb-hdr-mid {
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+.sb-hdr-clock {
+  font-size: 22px;
+  font-weight: bold;
+  color: rgba(255, 255, 255, 0.62);
+  text-align: center;
+}
+
+.sb-hdr-title {
+  font-size: 28px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.sb-circle-btn {
+  width: 76px;
+  height: 76px;
+  border-radius: 38px;
+  background-size: 100% 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.sb-circle-dark {
+  background-color: #24242a;
+  background-image: url("/common/icons/btn_circle_dark.png");
+}
+
+.sb-circle-blue {
+  background-color: #0d6eff;
+  background-image: url("/common/icons/btn_circle_blue.png");
+}
+
+.sb-circle-red {
+  background-color: #fe2626;
+  background-image: url("/common/icons/btn_circle_red.png");
+}
+
+.sb-circle-green {
+  background-color: #19ce79;
+  background-image: url("/common/icons/btn_circle_green.png");
+}
+
+.sb-ic {
+  width: 36px;
+  height: 36px;
+}
+
+.sb-circle-txt {
+  font-size: 23px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+@media screen and (shape: pill-shaped) {
+  .sb-hdr-float {
+    height: 98px;
+    padding: 26px 10px 0 10px;
+  }
+  .sb-hdr-side {
+    width: 48px;
+    height: 48px;
+  }
+  .sb-circle-btn {
+    width: 46px;
+    height: 46px;
+    border-radius: 23px;
+  }
+  .sb-ic {
+    width: 24px;
+    height: 24px;
+  }
+  .sb-circle-txt {
+    font-size: 15px;
+  }
+  .sb-hdr-clock {
+    font-size: 14px;
+  }
+  .sb-hdr-title {
+    font-size: 18px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .sb-hdr-float {
+    height: 128px;
+    padding: 46px 72px 0 72px;
+  }
+  .sb-hdr-side {
+    width: 66px;
+    height: 66px;
+  }
+  .sb-back-btn {
+    display: none;
+  }
+  .sb-settings-btn {
+    display: none;
+  }
+  .sb-circle-btn {
+    width: 64px;
+    height: 64px;
+    border-radius: 32px;
+  }
+  .sb-ic {
+    width: 32px;
+    height: 32px;
+  }
+  .sb-circle-txt {
+    font-size: 20px;
+  }
+  .sb-hdr-clock {
+    font-size: 22px;
+  }
+  .sb-hdr-title {
+    font-size: 26px;
+  }
+}
+</style>

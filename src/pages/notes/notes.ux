@@ -1,0 +1,371 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+<import name="sb-keypad" src="../../components/sb-keypad.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <!-- ==================== 1. Notes List ==================== -->
+    <stack if="{{view === 'list'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <div class="content-wrap-fab">
+          <div class="card" for="{{item in notes}}" tid="id" onclick="openNote(item)">
+            <text class="text-md note-title">{{ item.title }}</text>
+            <text class="text-sm note-preview mt-4">{{ item.content }}</text>
+          </div>
+
+          <div if="{{notes.length === 0}}" class="empty-wrap">
+            <image class="status-icon-lg" src="/common/icons/sq_empty.png"></image>
+            <text class="text-md mt-12">没有内容</text>
+            <text class="text-xs mt-4">点右下角新建或通过 AstroBox 推送</text>
+          </div>
+        </div>
+      </scroll>
+
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <div class="fab-wrap">
+        <div class="fab-btn" onclick="startCreate">
+          <image class="ic-30" src="/common/icons/ic_plus.png"></image>
+        </div>
+      </div>
+      <sb-header title="笔记本" right-icon="sync" onrightclick="openSync"></sb-header>
+    </stack>
+
+    <!-- ==================== 2. Note Detail ==================== -->
+    <stack if="{{view === 'detail'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div class="card">
+            <text class="text-md note-body">{{ activeNote.content }}</text>
+          </div>
+
+          <div class="row-between mt-8">
+            <div class="btn-primary flex-1 mr-8" onclick="openQrShare">
+              <text class="btn-text">扫码分享</text>
+            </div>
+            <div class="btn-secondary flex-1" onclick="sendToPhone">
+              <text class="btn-text">发至手机</text>
+            </div>
+          </div>
+          <div class="btn-secondary mt-8" onclick="startEditCurrent">
+            <text class="btn-text">编辑便签</text>
+          </div>
+        </div>
+      </scroll>
+
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header
+        title="{{activeNote.title}}"
+        custom-back="{{true}}"
+        onbackclick="backToList"
+        right-icon="trash"
+        right-type="danger"
+        onrightclick="askDelete"
+      ></sb-header>
+    </stack>
+
+    <!-- ==================== 3. QR Share (JSDesign 二维码分享) ==================== -->
+    <stack if="{{view === 'qr'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true">
+        <div class="content-wrap col-center">
+          <div class="qr-card mt-8">
+            <qrcode value="{{qrValue}}" style="width: {{qrSize}}px; height: {{qrSize}}px; color: #000000; background-color: #ffffff;"></qrcode>
+          </div>
+          <text class="text-sm mt-12 text-center">扫码查看内容</text>
+          <text class="text-xs mt-4 text-center">屏幕已自动提亮，返回后恢复</text>
+        </div>
+      </scroll>
+      <sb-header
+        title="分享内容"
+        custom-back="{{true}}"
+        onbackclick="backToDetail"
+        right-icon="trash"
+        right-type="danger"
+        onrightclick="askDelete"
+      ></sb-header>
+    </stack>
+
+    <!-- ==================== 4. Delete Confirm (JSDesign 删除确认) ==================== -->
+    <stack if="{{view === 'confirm_del'}}" class="page-stack">
+      <div class="confirm-body">
+        <image class="status-icon-lg" src="/common/icons/sq_trash.png"></image>
+        <text class="text-lg mt-12">确认删除吗</text>
+        <text class="text-sm mt-6 text-center">删除后需重新编辑或同步</text>
+        <div class="row-between mt-16 full-w">
+          <div class="btn-secondary flex-1 mr-8" onclick="backToDetail">
+            <text class="btn-text">取消</text>
+          </div>
+          <div class="btn-danger flex-1" onclick="confirmDelete">
+            <text class="btn-text">确认删除</text>
+          </div>
+        </div>
+      </div>
+      <sb-header
+        title="删除该内容"
+        custom-back="{{true}}"
+        onbackclick="backToDetail"
+        right-icon="trash"
+        right-type="danger"
+        onrightclick="confirmDelete"
+      ></sb-header>
+    </stack>
+
+    <!-- ==================== 5. Note Editor ==================== -->
+    <stack if="{{view === 'edit'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true">
+        <div class="content-wrap">
+          <div class="card edit-box">
+            <text class="text-md edit-text">{{ draftText || "点击下方键盘或快捷短语输入..." }}</text>
+          </div>
+
+          <div class="row-wrap">
+            <div class="chip" for="{{p in quickPhrases}}" onclick="appendPhrase(p)">
+              <text class="chip-text">+{{ p }}</text>
+            </div>
+          </div>
+
+          <sb-keypad
+            mode="text"
+            show-confirm="{{true}}"
+            onkey="onKey"
+            onbackspace="onBackspace"
+            onclear="onClearDraft"
+            onconfirm="saveNote"
+          ></sb-keypad>
+        </div>
+      </scroll>
+
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header
+        title="{{editingId ? '编辑便签' : '新建便签'}}"
+        custom-back="{{true}}"
+        onbackclick="backToList"
+        right-icon="check"
+        right-type="primary"
+        onrightclick="saveNote"
+      ></sb-header>
+    </stack>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, setJson} from "../../common/utils/storage"
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {initInterconnect, subscribeSyncState, exportNoteToPhone} from "../../common/utils/interconnect"
+import {
+  vibrateShort,
+  showToast,
+  boostScreenBrightness,
+  restoreScreenBrightness,
+  triggerGC
+} from "../../common/utils/hardware"
+
+const DEFAULT_NOTES = [
+  {
+    id: "welcome_1",
+    title: "欢迎使用 SuperBox",
+    content: "支持手环/手表直接新建便签、生成二维码扫码分享，也可通过手机 AstroBox V4 插件双向同步长文本。",
+    updatedAt: 1700000000000
+  }
+]
+
+export default {
+  private: {
+    view: "list",
+    notes: [],
+    activeNote: {id: "", title: "", content: ""},
+    qrValue: "",
+    qrSize: 220,
+    editingId: "",
+    draftText: "",
+    quickPhrases: ["待办: ", "买菜", "开会", "取快递", "喝水", "WIFI:", "密码:"]
+  },
+  onInit() {
+    this._lastSyncAt = 0
+    this.qrSize = getDeviceProfile().qrSize
+    initDeviceProfile((prof) => {
+      if (prof && prof.qrSize) this.qrSize = prof.qrSize
+    })
+    this._unsubSync = subscribeSyncState((st) => {
+      if (st && st.lastSyncAt && st.lastSyncAt !== this._lastSyncAt) {
+        this._lastSyncAt = st.lastSyncAt
+        this.loadNotes()
+      }
+    })
+  },
+  loadNotes() {
+    getJson("notes", null, (arr) => {
+      this.notes = Array.isArray(arr) ? arr : DEFAULT_NOTES.slice()
+    })
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadNotes()
+  },
+  onHide() {
+    restoreScreenBrightness()
+  },
+  onDestroy() {
+    restoreScreenBrightness()
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  onBackPress() {
+    if (this.view === "qr" || this.view === "confirm_del") {
+      this.backToDetail()
+      return true
+    }
+    if (this.view === "detail" || this.view === "edit") {
+      this.backToList()
+      return true
+    }
+    return false
+  },
+  openSync() {
+    router.push({uri: "/pages/sync", params: {}})
+  },
+  openNote(item) {
+    vibrateShort()
+    this.activeNote = item
+    this.view = "detail"
+  },
+  backToList() {
+    restoreScreenBrightness()
+    this.view = "list"
+  },
+  backToDetail() {
+    restoreScreenBrightness()
+    this.view = "detail"
+  },
+  openQrShare() {
+    vibrateShort()
+    this.qrValue = String(this.activeNote.content || this.activeNote.title || "SuperBox").slice(0, 260)
+    boostScreenBrightness(true, 255)
+    this.view = "qr"
+  },
+  sendToPhone() {
+    vibrateShort()
+    exportNoteToPhone(this.activeNote, (ok) => {
+      showToast(ok ? "已发送至手机 AstroBox" : "未连接 AstroBox 插件")
+    })
+  },
+  askDelete() {
+    restoreScreenBrightness()
+    this.view = "confirm_del"
+  },
+  confirmDelete() {
+    vibrateShort()
+    const next = this.notes.filter((n) => n.id !== this.activeNote.id)
+    this.notes = next
+    setJson("notes", next)
+    showToast("已删除")
+    this.view = "list"
+  },
+  startCreate() {
+    vibrateShort()
+    this.editingId = ""
+    this.draftText = ""
+    this.view = "edit"
+  },
+  startEditCurrent() {
+    vibrateShort()
+    this.editingId = this.activeNote.id
+    this.draftText = this.activeNote.content
+    this.view = "edit"
+  },
+  appendPhrase(p) {
+    vibrateShort()
+    this.draftText = (this.draftText + p).slice(0, 240)
+  },
+  onKey(e) {
+    const ch = e && e.detail ? e.detail.key : ""
+    this.draftText = (this.draftText + ch).slice(0, 240)
+  },
+  onBackspace() {
+    if (this.draftText.length > 0) this.draftText = this.draftText.slice(0, -1)
+  },
+  onClearDraft() {
+    this.draftText = ""
+  },
+  saveNote() {
+    const content = this.draftText.trim()
+    if (!content) {
+      showToast("便签内容不能为空")
+      return
+    }
+    const title = content.slice(0, 10)
+    const list = this.notes.slice()
+    if (this.editingId) {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].id === this.editingId) {
+          list[i] = {id: this.editingId, title, content, updatedAt: Date.now()}
+          this.activeNote = list[i]
+          break
+        }
+      }
+    } else {
+      const item = {id: "n_" + Date.now(), title, content, updatedAt: Date.now()}
+      list.unshift(item)
+      this.activeNote = item
+    }
+    this.notes = list.slice(0, 30)
+    setJson("notes", this.notes)
+    showToast("已保存")
+    this.view = "list"
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.note-title {
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.note-preview {
+  lines: 2;
+  text-overflow: ellipsis;
+}
+
+.note-body {
+  line-height: 38px;
+}
+
+.empty-wrap {
+  width: 100%;
+  padding-top: 52px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.confirm-body {
+  width: 100%;
+  height: 100%;
+  padding: 112px 16px 16px 16px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.full-w {
+  width: 100%;
+}
+
+.edit-box {
+  min-height: 92px;
+  border-color: rgba(43, 134, 255, 0.72);
+}
+
+.edit-text {
+  line-height: 34px;
+}
+
+.mt-16 {
+  margin-top: 16px;
+}
+</style>

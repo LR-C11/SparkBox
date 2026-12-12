@@ -1,0 +1,177 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <div class="ruler-wrap">
+      <div class="ruler-ticks">
+        <div class="tick-row" for="{{t in rulerTicks}}" style="height: {{tickPx}}px;">
+          <div class="tick-line {{t.major ? 'tick-major' : t.half ? 'tick-half' : 'tick-minor'}}"></div>
+          <text if="{{t.major}}" class="tick-num">{{ t.label }}</text>
+        </div>
+      </div>
+
+      <div class="ruler-panel">
+        <text class="text-md text-amber">{{ rulerUnit === "cm" ? "厘米 cm" : "英寸 in" }}</text>
+        <text class="text-xs mt-6">校准：{{ rulerPpi }} PPI</text>
+        <text class="text-xs mt-4">系数：{{ rulerScaleText }}</text>
+        <div class="btn-sm mt-10" onclick="adjustScale(-0.02)"><text class="btn-sm-text">缩紧 -2%</text></div>
+        <div class="btn-sm mt-6" onclick="adjustScale(0.02)"><text class="btn-sm-text">拉宽 +2%</text></div>
+        <div class="btn-sm mt-6" onclick="toggleRulerUnit"><text class="btn-sm-text">切换 cm/in</text></div>
+      </div>
+    </div>
+
+    <sb-header title="电子尺子" right-text="{{rightText}}" onrightclick="toggleRulerUnit"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {loadSettings, saveSettings} from "../../common/utils/storage"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    rightText: "cm",
+    rulerUnit: "cm",
+    rulerScale: 1.0,
+    rulerScaleText: "100%",
+    rulerPpi: 336,
+    tickPx: 13,
+    rulerTicks: []
+  },
+  onInit() {
+    this._prof = getDeviceProfile()
+    this.buildRuler()
+    initDeviceProfile((prof) => {
+      if (prof) {
+        this._prof = prof
+        this.buildRuler()
+      }
+    })
+    this.syncScale()
+  },
+  onShow() {
+    this.syncScale()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  syncScale() {
+    loadSettings((cfg) => {
+      const sc = Number(cfg && cfg.rulerScale) || 1.0
+      if (sc !== this.rulerScale) {
+        this.rulerScale = sc
+        this.buildRuler()
+      }
+    })
+  },
+  buildRuler() {
+    const prof = this._prof || getDeviceProfile()
+    this.rulerPpi = Math.round(prof.ppi * this.rulerScale)
+    this.rulerScaleText = Math.round(this.rulerScale * 100) + "%"
+    const isCm = this.rulerUnit === "cm"
+    this.rightText = isCm ? "cm" : "in"
+    const unitPx = isCm ? (prof.ppi / 2.54) * this.rulerScale : prof.ppi * this.rulerScale
+    const stepDiv = isCm ? 10 : 8
+    const tickPx = Math.max(4, Math.round(unitPx / stepDiv))
+    this.tickPx = tickPx
+    const count = Math.min(70, Math.ceil((prof.height - 108) / tickPx))
+    const ticks = []
+    for (let i = 0; i <= count; i++) {
+      const major = i % stepDiv === 0
+      const half = !major && i % (stepDiv / 2) === 0
+      ticks.push({major, half, label: major ? String(i / stepDiv) : ""})
+    }
+    this.rulerTicks = ticks
+  },
+  toggleRulerUnit() {
+    vibrateShort()
+    this.rulerUnit = this.rulerUnit === "cm" ? "in" : "cm"
+    this.buildRuler()
+  },
+  adjustScale(delta) {
+    vibrateShort()
+    this.rulerScale = Math.max(0.7, Math.min(1.4, Number((this.rulerScale + delta).toFixed(2))))
+    saveSettings({rulerScale: this.rulerScale})
+    this.buildRuler()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.ruler-wrap {
+  width: 100%;
+  height: 100%;
+  padding-top: 108px;
+  flex-direction: row;
+  background-color: #000000;
+}
+
+.ruler-ticks {
+  width: 96px;
+  height: 100%;
+  flex-direction: column;
+  border-left: 3px solid #ff9f1a;
+}
+
+.tick-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.tick-line {
+  height: 2px;
+  background-color: #ffffff;
+}
+
+.tick-major {
+  width: 44px;
+  height: 3px;
+  background-color: #ff9f1a;
+}
+
+.tick-half {
+  width: 28px;
+}
+
+.tick-minor {
+  width: 16px;
+  background-color: rgba(255, 255, 255, 0.55);
+}
+
+.tick-num {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ff9f1a;
+  margin-left: 6px;
+}
+
+.ruler-panel {
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .ruler-wrap {
+    padding-top: 94px;
+  }
+  .ruler-ticks {
+    width: 66px;
+  }
+  .tick-major {
+    width: 30px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .ruler-wrap {
+    padding-top: 120px;
+  }
+}
+</style>

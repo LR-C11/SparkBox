@@ -1,0 +1,505 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <!-- ==================== 1. 竖屏全屏自底向上跑马灯 ==================== -->
+    <stack if="{{marqueeFull}}" class="full-screen marquee-stage" onclick="exitMarqueeFull">
+      <!-- 模式 A：横字灯牌（字旋转 90° 横躺，从底部向顶部飘过，横举即超大单行弹幕） -->
+      <stack
+        if="{{layoutMode === 'sideways'}}"
+        class="v-stage-track"
+        style="top: {{scrollY}}px; height: {{trackH}}px;"
+      >
+        <div
+          class="rot-box"
+          for="{{g in visibleGlyphs}}"
+          tid="id"
+          style="top: {{g.y}}px; left: {{glyphLeft}}px; width: {{boxPx}}px; height: {{boxPx}}px;"
+        >
+          <text
+            class="rot-char"
+            style="font-size: {{bigFont}}px; line-height: {{boxPx}}px; color: {{marqueeColor}};"
+          >{{ g.ch }}</text>
+        </div>
+      </stack>
+
+      <!-- 模式 B：横排字幕（不旋转，多行从底部向上飘） -->
+      <div
+        if="{{layoutMode === 'wrap'}}"
+        class="v-track"
+        style="top: {{scrollY}}px;"
+      >
+        <text
+          class="v-line"
+          for="{{ln in displayLines}}"
+          style="height: {{bigLineH}}px; font-size: {{bigFont}}px; line-height: {{bigLineH}}px; color: {{marqueeColor}};"
+        >{{ ln }}</text>
+      </div>
+
+      <text class="exit-hint">轻点屏幕退出</text>
+    </stack>
+
+    <!-- ==================== 2. 弹幕设置面板 ==================== -->
+    <scroll if="{{!marqueeFull}}" class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card preview-card" onclick="enterMarqueeFull">
+          <text class="preview-txt" style="color: {{marqueeColor}};">{{ marqueeText }}</text>
+          <text class="text-xs mt-6">竖屏横字灯牌 · 从底部向顶部飘过（点此全屏）</text>
+        </div>
+
+        <div class="btn-primary mt-6" onclick="enterMarqueeFull">
+          <text class="btn-text">开启全屏横字弹幕</text>
+        </div>
+
+        <text class="section-label">排版方式</text>
+        <div class="row-between">
+          <div
+            class="btn-sm flex-1 mr-6 {{layoutMode === 'sideways' ? 'btn-sm-active' : ''}}"
+            onclick="setLayoutMode('sideways')"
+          >
+            <text class="btn-sm-text">横字灯牌</text>
+          </div>
+          <div
+            class="btn-sm flex-1 {{layoutMode === 'wrap' ? 'btn-sm-active' : ''}}"
+            onclick="setLayoutMode('wrap')"
+          >
+            <text class="btn-sm-text">横排字幕</text>
+          </div>
+        </div>
+
+        <text class="section-label">滚动速度</text>
+        <div class="row-between">
+          <div
+            class="btn-sm flex-1 mr-6 {{marqueeSpeed === 3 ? 'btn-sm-active' : ''}}"
+            onclick="setSpeed(3)"
+          >
+            <text class="btn-sm-text">慢速</text>
+          </div>
+          <div
+            class="btn-sm flex-1 mr-6 {{marqueeSpeed === 6 ? 'btn-sm-active' : ''}}"
+            onclick="setSpeed(6)"
+          >
+            <text class="btn-sm-text">标准</text>
+          </div>
+          <div
+            class="btn-sm flex-1 {{marqueeSpeed === 11 ? 'btn-sm-active' : ''}}"
+            onclick="setSpeed(11)"
+          >
+            <text class="btn-sm-text">极速</text>
+          </div>
+        </div>
+
+        <text class="section-label">弹幕色彩</text>
+        <div class="row-wrap">
+          <div class="chip row" for="{{c in marqueeColors}}" onclick="setMarqueeColor(c.hex)">
+            <div class="color-dot" style="background-color: {{c.hex}};"></div>
+            <text class="chip-text">{{ c.name }}</text>
+          </div>
+        </div>
+
+        <div if="{{customHistory.length > 0}}" class="col-full">
+          <text class="section-label">手机同步弹幕</text>
+          <div class="row-wrap">
+            <div class="chip" for="{{cp in customHistory}}" onclick="setMarqueePreset(cp)">
+              <text class="chip-text">{{ cp }}</text>
+            </div>
+          </div>
+        </div>
+
+        <text class="section-label">快捷弹幕预设</text>
+        <div class="row-wrap">
+          <div class="chip" for="{{p in marqueePresets}}" onclick="setMarqueePreset(p)">
+            <text class="chip-text">{{ p }}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image if="{{!marqueeFull}}" class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      if="{{!marqueeFull}}"
+      title="跑马灯弹幕"
+      right-text="全屏"
+      right-type="primary"
+      onrightclick="enterMarqueeFull"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {getJson} from "../../common/utils/storage"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {setKeepScreenOn, vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+const NARROW_ASCII = ".,:;!|'\"ilI1()[]{}"
+
+function buildSidewaysGlyphs(text, boxPx) {
+  const s = String(text || "").trim() || "SuperBox"
+  const glyphs = []
+  let cursorY = Math.round(boxPx * 0.25)
+  let prevSpace = false
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charAt(i)
+    if (ch === "\r" || ch === "\n") continue
+    if (ch === " " || ch === "\t") {
+      if (!prevSpace && glyphs.length > 0) {
+        cursorY += Math.round(boxPx * 0.45)
+        prevSpace = true
+      }
+      continue
+    }
+    prevSpace = false
+    let ratio = 0.96
+    if (ch.charCodeAt(0) < 128) {
+      ratio = NARROW_ASCII.indexOf(ch) >= 0 ? 0.52 : 0.68
+    }
+    const adv = Math.max(24, Math.round(boxPx * ratio))
+    const y = Math.max(0, cursorY + Math.round((adv - boxPx) / 2))
+    glyphs.push({id: glyphs.length, ch, y})
+    cursorY += adv
+  }
+  if (glyphs.length === 0) {
+    glyphs.push({id: 0, ch: "S", y: 0})
+    cursorY = boxPx
+  }
+  const lastEnd = glyphs[glyphs.length - 1].y + boxPx
+  return {glyphs, trackH: Math.max(boxPx, cursorY + Math.round(boxPx * 0.25), lastEnd + 8)}
+}
+
+function buildWrapLines(text, screenW, fontSize) {
+  const s = String(text || "").trim()
+  if (!s) return ["SuperBox"]
+  const usableW = Math.max(120, screenW - 32)
+  const charsPerLine = Math.max(4, Math.floor(usableW / Math.max(24, fontSize)))
+  const lines = []
+  let cur = ""
+  let curUnits = 0
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charAt(i)
+    if (ch === "\n") {
+      if (cur) lines.push(cur)
+      cur = ""
+      curUnits = 0
+      continue
+    }
+    const u = ch.charCodeAt(0) < 128 ? 0.58 : 1
+    if (curUnits + u > charsPerLine && cur) {
+      lines.push(cur)
+      cur = ch
+      curUnits = u
+    } else {
+      cur += ch
+      curUnits += u
+    }
+  }
+  if (cur) lines.push(cur)
+  return lines.length > 0 ? lines : [s]
+}
+
+export default {
+  private: {
+    marqueeFull: false,
+    marqueeText: "SuperBox 加油！永远相信美好的事情即将发生！",
+    marqueeSpeed: 6, // px per 33ms tick: 3 (slow) | 6 (std) | 11 (fast)
+    marqueeColor: "#2b86ff",
+    layoutMode: "sideways", // sideways (横字90°灯牌) | wrap (横排字幕)
+    screenW: 336,
+    screenH: 480,
+    shape: "rect",
+    boxPx: 144,
+    glyphLeft: 96,
+    bigFont: 108,
+    bigLineH: 52,
+    trackH: 480,
+    scrollY: 360,
+    visibleGlyphs: [],
+    displayLines: [],
+    customHistory: [],
+    marqueePresets: [
+      "SuperBox 全能工具箱！",
+      "加油！冲鸭！",
+      "请勿打扰 · 专注中",
+      "我在地铁口等你",
+      "HAPPY BIRTHDAY!"
+    ],
+    marqueeColors: [
+      {name: "极光蓝", hex: "#2b86ff"},
+      {name: "荧光粉", hex: "#ff375f"},
+      {name: "薄荷绿", hex: "#19ce79"},
+      {name: "柠檬黄", hex: "#ffe600"},
+      {name: "纯白", hex: "#ffffff"}
+    ]
+  },
+  onInit() {
+    this._timer = null
+    this._allGlyphs = []
+    this._visStart = -1
+    this._visEnd = -1
+    this._lastCustomTs = 0
+    initInterconnect(true)
+    this.syncMetrics(getDeviceProfile())
+    initDeviceProfile((prof) => {
+      this.syncMetrics(prof)
+    })
+    this._unsub = subscribeSyncState((st) => {
+      if (st && st.phase === "success") this.loadCustomBanner(false)
+    })
+    this.loadCustomBanner(true)
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadCustomBanner(false)
+    if (this.marqueeFull) {
+      setKeepScreenOn(true)
+      this.startAnim()
+    }
+  },
+  onHide() {
+    this.stopAnim()
+    setKeepScreenOn(false)
+  },
+  onDestroy() {
+    this.stopAnim()
+    setKeepScreenOn(false)
+    this._allGlyphs = []
+    this.visibleGlyphs = []
+    if (this._unsub) {
+      this._unsub()
+      this._unsub = null
+    }
+    triggerGC()
+  },
+  loadCustomBanner(force) {
+    getJson("marquee_custom", null, (saved) => {
+      if (!saved || typeof saved !== "object") return
+      if (Array.isArray(saved.history)) this.customHistory = saved.history
+      const ts = Number(saved.updatedAt) || 0
+      if (saved.text && (force || (ts > 0 && ts !== this._lastCustomTs))) {
+        this._lastCustomTs = ts
+        this.marqueeText = String(saved.text)
+        if (saved.color) this.marqueeColor = String(saved.color)
+        if (saved.layoutMode === "wrap") this.layoutMode = "wrap"
+        else if (saved.layoutMode === "sideways" || saved.layoutMode === "vertical") this.layoutMode = "sideways"
+        this.rebuildTrack()
+      }
+    })
+  },
+  onBackPress() {
+    if (this.marqueeFull) {
+      this.exitMarqueeFull()
+      return true
+    }
+    return false
+  },
+  syncMetrics(prof) {
+    this.screenW = prof && prof.width ? Number(prof.width) : 336
+    this.screenH = prof && prof.height ? Number(prof.height) : 480
+    this.shape = prof && prof.shape ? prof.shape : "rect"
+    this.rebuildTrack()
+  },
+  rebuildTrack() {
+    if (this.layoutMode === "sideways") {
+      const ratio = this.shape === "circle" ? 0.36 : (this.shape === "pill" || this.shape === "pill-shaped") ? 0.72 : 0.48
+      const box = Math.max(88, Math.min(168, Math.round(this.screenW * ratio)))
+      this.boxPx = box
+      this.bigFont = Math.round(box * 0.76)
+      this.glyphLeft = Math.max(0, Math.round((this.screenW - box) / 2))
+      const built = buildSidewaysGlyphs(this.marqueeText, box)
+      this._allGlyphs = built.glyphs
+      this.trackH = built.trackH
+      this._visStart = -1
+      this._visEnd = -1
+      this.displayLines = []
+      if (this.marqueeFull) this.syncVisibleGlyphs(true)
+    } else {
+      const ratio = this.shape === "circle" ? 0.12 : 0.18
+      this.bigFont = Math.max(30, Math.min(54, Math.round(this.screenW * ratio)))
+      this.bigLineH = Math.round(this.bigFont * 1.38)
+      const lines = buildWrapLines(this.marqueeText, this.screenW, this.bigFont)
+      this.displayLines = lines
+      this.trackH = lines.length * this.bigLineH + 24
+      this._allGlyphs = []
+      this.visibleGlyphs = []
+    }
+  },
+  syncVisibleGlyphs(force) {
+    const all = this._allGlyphs
+    if (!all || all.length === 0) {
+      if (this.visibleGlyphs.length > 0) this.visibleGlyphs = []
+      return
+    }
+    const sy = this.scrollY
+    const box = this.boxPx
+    const h = this.screenH
+    let first = -1
+    let last = -1
+    for (let i = 0; i < all.length; i++) {
+      const top = sy + all[i].y
+      if (top + box >= -24 && top <= h + 24) {
+        if (first < 0) first = i
+        last = i
+      } else if (first >= 0 && top > h + 24) {
+        break
+      }
+    }
+    if (!force && first === this._visStart && last === this._visEnd) return
+    this._visStart = first
+    this._visEnd = last
+    this.visibleGlyphs = first >= 0 ? all.slice(first, last + 1) : []
+  },
+  startAnim() {
+    this.stopAnim()
+    this.rebuildTrack()
+    // Start slightly inside bottom edge so text appears immediately on frame 1
+    this.scrollY = Math.round(this.screenH * 0.78)
+    if (this.layoutMode === "sideways") this.syncVisibleGlyphs(true)
+    this._timer = setInterval(() => {
+      const next = this.scrollY - this.marqueeSpeed
+      if (next < -this.trackH) {
+        this.scrollY = this.screenH
+      } else {
+        this.scrollY = next
+      }
+      if (this.layoutMode === "sideways") {
+        this.syncVisibleGlyphs(false)
+      }
+    }, 33)
+  },
+  stopAnim() {
+    if (this._timer) {
+      clearInterval(this._timer)
+      this._timer = null
+    }
+  },
+  setMarqueePreset(p) {
+    vibrateShort()
+    this.marqueeText = p
+    this.rebuildTrack()
+  },
+  setMarqueeColor(hex) {
+    vibrateShort()
+    this.marqueeColor = hex
+  },
+  setSpeed(sp) {
+    vibrateShort()
+    this.marqueeSpeed = sp
+  },
+  setLayoutMode(mode) {
+    vibrateShort()
+    this.layoutMode = mode === "wrap" ? "wrap" : "sideways"
+    this.rebuildTrack()
+  },
+  enterMarqueeFull() {
+    vibrateShort()
+    setKeepScreenOn(true)
+    this.marqueeFull = true
+    this.startAnim()
+  },
+  exitMarqueeFull() {
+    this.stopAnim()
+    setKeepScreenOn(false)
+    this.visibleGlyphs = []
+    this.marqueeFull = false
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.full-screen {
+  width: 100%;
+  height: 100%;
+}
+
+.marquee-stage {
+  background-color: #000000;
+}
+
+.v-stage-track {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+
+.rot-box {
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(90deg);
+  transform-origin: 50% 50%;
+}
+
+.rot-char {
+  width: 100%;
+  font-weight: bold;
+  text-align: center;
+}
+
+.v-track {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.v-line {
+  width: 100%;
+  font-weight: bold;
+  text-align: center;
+}
+
+.exit-hint {
+  position: absolute;
+  bottom: 18px;
+  left: 0;
+  width: 100%;
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.34);
+  text-align: center;
+}
+
+.preview-card {
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
+.preview-txt {
+  width: 100%;
+  font-size: 28px;
+  font-weight: bold;
+  line-height: 38px;
+}
+
+.color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  margin-right: 6px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .preview-txt {
+    font-size: 22px;
+    line-height: 30px;
+  }
+  .exit-hint {
+    bottom: 12px;
+    font-size: 13px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .v-track {
+    padding-left: 44px;
+    padding-right: 44px;
+  }
+  .exit-hint {
+    bottom: 32px;
+  }
+}
+</style>

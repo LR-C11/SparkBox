@@ -1,0 +1,388 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <!-- ==================== 1. Document / Lyrics List ==================== -->
+    <stack if="{{!reading}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div class="card-row" for="{{doc in docs}}" tid="id" onclick="openDoc(doc)">
+            <div class="col flex-1">
+              <text class="text-md doc-title">{{ doc.title }}</text>
+              <text class="text-xs mt-4">{{ doc.body.length }} 字 · 已读 {{ doc.progress }}%</text>
+            </div>
+            <text class="doc-pct">{{ doc.progress }}%</text>
+          </div>
+
+          <div class="btn-secondary mt-8" onclick="openSync">
+            <text class="btn-text">通过 AstroBox 传入歌词或文档</text>
+          </div>
+        </div>
+      </scroll>
+
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="歌词与阅读" right-icon="sync" right-type="primary" onrightclick="openSync"></sb-header>
+    </stack>
+
+    <!-- ==================== 2. Fullscreen Text Reader (JSDesign 全屏文本工具栏) ==================== -->
+    <stack if="{{reading}}" class="page-stack">
+      <div class="reader-canvas" onclick="toggleHud" onswipe="onReaderSwipe">
+        <scroll id="docScroll" class="reader-scroll" scroll-y="true">
+          <div class="reader-inner">
+            <text class="reader-text" style="font-size: {{fontSize}}px; line-height: {{lineHeight}}px;">{{ pageSlice }}</text>
+          </div>
+        </scroll>
+      </div>
+
+      <sb-header
+        if="{{showHud}}"
+        title="{{curDoc.title}}"
+        custom-back="{{true}}"
+        onbackclick="closeReader"
+        right-text="{{autoPlay ? '停' : '滚'}}"
+        right-type="{{autoPlay ? 'primary' : 'default'}}"
+        onrightclick="toggleAutoPage"
+      ></sb-header>
+
+      <image if="{{showHud}}" class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <div if="{{showHud}}" class="hud-bottom">
+        <div class="hud-bar">
+          <div class="hud-round" onclick="prevPage">
+            <image class="ic-22" src="/common/icons/ic_back.png"></image>
+          </div>
+          <div class="hud-round" onclick="changeFont(-2)">
+            <image class="ic-22" src="/common/icons/ic_minus.png"></image>
+          </div>
+          <div class="col-center flex-1">
+            <text class="hud-prog">{{ pageIdx + 1 }}/{{ totalPages }}</text>
+            <text class="hud-sub">进度 {{ curPct }}%</text>
+          </div>
+          <div class="hud-round" onclick="changeFont(2)">
+            <image class="ic-22" src="/common/icons/ic_plus.png"></image>
+          </div>
+          <div class="hud-round" onclick="nextPage">
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+        </div>
+      </div>
+    </stack>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, setJson} from "../../common/utils/storage"
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+
+const SAMPLE_DOCS = [
+  {
+    id: "doc_poem",
+    title: "水调歌头 · 明月几时有",
+    body:
+      "明月几时有？把酒问青天。\n不知天上宫阙，今夕是何年。\n我欲乘风归去，又恐琼楼玉宇，高处不胜寒。\n起舞弄清影，何似在人间。\n\n转朱阁，低绮户，照无眠。\n不应有恨，何事长向别时圆？\n人有悲欢离合，月有阴晴圆缺，此事古难全。\n但愿人长久，千里共婵娟。\n\n—— 苏轼",
+    progress: 0
+  },
+  {
+    id: "doc_guide",
+    title: "阅读器使用说明",
+    body:
+      "1. 点击屏幕中央可隐藏或呼出上下工具栏，进入沉浸式全屏阅读。\n2. 支持左右滑动或底部玻璃按钮快速翻页，可实时调整字体大小。\n3. 点右上角「滚」可开启自动翻页（适合背歌词或提词器场景）。\n4. 打开手机 AstroBox V4 的 SuperBox 插件，可一键发送任意长文本或 LRC 歌词到手环/手表。",
+    progress: 0
+  }
+]
+
+export default {
+  private: {
+    docs: [],
+    reading: false,
+    showHud: true,
+    curDoc: {id: "", title: "", body: "", progress: 0},
+    fontSize: 28,
+    lineHeight: 40,
+    pageIdx: 0,
+    totalPages: 1,
+    curPct: 100,
+    pageSlice: "",
+    autoPlay: false
+  },
+  onInit() {
+    this._pages = []
+    this._lastSyncAt = 0
+    const prof = getDeviceProfile()
+    this.fontSize = prof.isPill ? 20 : 28
+    this.lineHeight = Math.round(this.fontSize * 1.45)
+    initDeviceProfile((realProf) => {
+      if (realProf && !this.reading) {
+        this.fontSize = realProf.isPill ? 20 : 28
+        this.lineHeight = Math.round(this.fontSize * 1.45)
+      }
+    })
+    this._unsubSync = subscribeSyncState((st) => {
+      if (st && st.lastSyncAt && st.lastSyncAt !== this._lastSyncAt) {
+        this._lastSyncAt = st.lastSyncAt
+        this.loadDocs()
+      }
+    })
+  },
+  loadDocs() {
+    getJson("reader_docs", SAMPLE_DOCS, (arr) => {
+      this.docs = Array.isArray(arr) && arr.length > 0 ? arr : SAMPLE_DOCS.slice()
+    })
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadDocs()
+  },
+  onHide() {
+    this.stopAutoPage()
+    setKeepScreenOn(false)
+  },
+  onDestroy() {
+    this.stopAutoPage()
+    setKeepScreenOn(false)
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  onBackPress() {
+    if (this.reading) {
+      this.closeReader()
+      return true
+    }
+    return false
+  },
+  openSync() {
+    router.push({uri: "/pages/sync", params: {}})
+  },
+  openDoc(doc) {
+    vibrateShort()
+    this.curDoc = doc
+    this.reading = true
+    this.showHud = true
+    this.paginate()
+    const targetPage =
+      this.totalPages <= 1
+        ? 0
+        : Math.min(this.totalPages - 1, Math.round(((doc.progress || 0) / 100) * (this.totalPages - 1)))
+    this.pageIdx = Math.max(0, targetPage)
+    this.renderPage()
+  },
+  closeReader() {
+    this.stopAutoPage()
+    setKeepScreenOn(false)
+    this.saveProgress()
+    this.reading = false
+  },
+  paginate() {
+    const prof = getDeviceProfile()
+    const charsPerPage = prof.isPill
+      ? Math.max(55, Math.round((20 / this.fontSize) * 110))
+      : Math.max(90, Math.round((28 / this.fontSize) * 180))
+    const text = String(this.curDoc.body || "")
+    const pages = []
+    let pos = 0
+    while (pos < text.length) {
+      pages.push(text.slice(pos, pos + charsPerPage))
+      pos += charsPerPage
+    }
+    if (pages.length === 0) pages.push("（空文本）")
+    this._pages = pages
+    this.totalPages = pages.length
+    if (this.pageIdx >= this.totalPages) this.pageIdx = this.totalPages - 1
+  },
+  renderPage() {
+    this.pageSlice = this._pages[this.pageIdx] || ""
+    this.curPct =
+      this.totalPages <= 1 ? 100 : Math.round((this.pageIdx / (this.totalPages - 1)) * 100)
+    try {
+      const el = this.$element("docScroll")
+      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
+    } catch (e) {}
+  },
+  prevPage() {
+    vibrateShort()
+    if (this.pageIdx > 0) {
+      this.pageIdx--
+      this.renderPage()
+      this.saveProgress()
+    }
+  },
+  nextPage() {
+    vibrateShort()
+    if (this.pageIdx < this.totalPages - 1) {
+      this.pageIdx++
+      this.renderPage()
+      this.saveProgress()
+    } else if (this.autoPlay) {
+      this.stopAutoPage()
+      showToast("已读完最后一页")
+    }
+  },
+  onReaderSwipe(e) {
+    if (!e) return
+    if (e.direction === "left") this.nextPage()
+    else if (e.direction === "right" && this.pageIdx > 0) this.prevPage()
+  },
+  changeFont(delta) {
+    vibrateShort()
+    const next = Math.max(16, Math.min(40, this.fontSize + delta))
+    this.fontSize = next
+    this.lineHeight = Math.round(next * 1.45)
+    this.paginate()
+    this.renderPage()
+  },
+  toggleHud() {
+    this.showHud = !this.showHud
+  },
+  toggleAutoPage() {
+    if (this.autoPlay) {
+      this.stopAutoPage()
+      showToast("已暂停自动翻页")
+    } else {
+      this.autoPlay = true
+      setKeepScreenOn(true)
+      showToast("每 6 秒自动翻页")
+      this._autoTimer = setInterval(() => this.nextPage(), 6000)
+    }
+  },
+  stopAutoPage() {
+    this.autoPlay = false
+    setKeepScreenOn(false)
+    if (this._autoTimer) {
+      clearInterval(this._autoTimer)
+      this._autoTimer = null
+    }
+  },
+  saveProgress() {
+    const docId = this.curDoc && this.curDoc.id
+    const pct = this.curPct
+    if (!docId) return
+    getJson("reader_docs", SAMPLE_DOCS, (latest) => {
+      const list = Array.isArray(latest) && latest.length > 0 ? latest.slice() : this.docs.slice()
+      for (let i = 0; i < list.length; i++) {
+        if (list[i] && list[i].id === docId) {
+          list[i] = Object.assign({}, list[i], {progress: pct})
+          break
+        }
+      }
+      this.docs = list
+      setJson("reader_docs", list)
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.doc-title {
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.doc-pct {
+  font-size: 24px;
+  font-weight: bold;
+  color: #2b86ff;
+  margin-left: 10px;
+}
+
+.reader-canvas,
+.reader-scroll {
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+}
+
+.reader-inner {
+  width: 100%;
+  padding: 110px 14px 106px 14px;
+}
+
+.reader-text {
+  color: #ffffff;
+}
+
+.hud-bottom {
+  position: absolute;
+  bottom: 12px;
+  left: 0;
+  width: 100%;
+  padding: 0 8px;
+}
+
+.hud-bar {
+  width: 100%;
+  height: 68px;
+  border-radius: 34px;
+  background-color: rgba(32, 32, 36, 0.94);
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  padding: 0 8px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hud-round {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background-image: url("/common/icons/btn_circle_dark.png");
+  background-size: 100% 100%;
+  align-items: center;
+  justify-content: center;
+  margin: 0 2px;
+}
+
+.hud-prog {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.hud-sub {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+@media screen and (shape: pill-shaped) {
+  .reader-inner {
+    padding: 96px 6px 92px 6px;
+  }
+  .hud-bottom {
+    padding: 0 4px;
+  }
+  .hud-bar {
+    height: 48px;
+    border-radius: 24px;
+    padding: 0 3px;
+  }
+  .hud-round {
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    margin: 0 1px;
+  }
+  .hud-prog {
+    font-size: 12px;
+  }
+  .hud-sub {
+    font-size: 10px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .reader-inner {
+    padding: 122px 48px 116px 48px;
+  }
+  .hud-bottom {
+    bottom: 22px;
+    padding: 0 52px;
+  }
+}
+</style>

@@ -1,0 +1,365 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- 模式切换：HIIT 间歇 / 快捷倒计时 -->
+        <div class="row-between mb-6 full-w">
+          <div class="btn-sm flex-1 mr-6 {{mode === 'hiit' ? 'btn-sm-active' : ''}}" onclick="setMode('hiit')">
+            <text class="btn-sm-text">HIIT 间歇</text>
+          </div>
+          <div class="btn-sm flex-1 {{mode === 'quick' ? 'btn-sm-active' : ''}}" onclick="setMode('quick')">
+            <text class="btn-sm-text">快捷倒计时</text>
+          </div>
+        </div>
+
+        <!-- 实时计时核心卡片 -->
+        <div class="card col-center timer-hero {{phaseClass}}">
+          <text class="phase-txt">{{ phaseLabel }}</text>
+          <text class="timer-big mt-6">{{ timeDisplay }}</text>
+          <text class="text-xs mt-6">{{ subStatus }}</text>
+
+          <div class="row-between mt-10 full-w">
+            <div class="btn-primary flex-1 mr-6" onclick="toggleRun">
+              <text class="btn-text">{{ running ? "暂停" : "开始" }}</text>
+            </div>
+            <div class="btn-secondary flex-1" onclick="resetTimer">
+              <text class="btn-text">重置</text>
+            </div>
+          </div>
+        </div>
+
+        <!-- HIIT 配置区 -->
+        <div if="{{mode === 'hiit'}}" class="col-full">
+          <text class="section-label">训练方案预设</text>
+          <div class="row-wrap">
+            <div class="chip" for="{{p in hiitPresets}}" onclick="applyHiitPreset(p)">
+              <text class="chip-text">{{ p.name }}</text>
+            </div>
+          </div>
+
+          <div class="card mt-6">
+            <div class="row-between">
+              <text class="text-sm">发力时长</text>
+              <div class="row">
+                <div class="mini-btn mr-6" onclick="adjWork(-5)"><text class="mini-txt">-5s</text></div>
+                <text class="text-md text-amber">{{ workSec }}s</text>
+                <div class="mini-btn ml-6" onclick="adjWork(5)"><text class="mini-txt">+5s</text></div>
+              </div>
+            </div>
+            <div class="row-between mt-8">
+              <text class="text-sm">休息时长</text>
+              <div class="row">
+                <div class="mini-btn mr-6" onclick="adjRest(-5)"><text class="mini-txt">-5s</text></div>
+                <text class="text-md text-green">{{ restSec }}s</text>
+                <div class="mini-btn ml-6" onclick="adjRest(5)"><text class="mini-txt">+5s</text></div>
+              </div>
+            </div>
+            <div class="row-between mt-8">
+              <text class="text-sm">循环组数</text>
+              <div class="row">
+                <div class="mini-btn mr-6" onclick="adjRounds(-1)"><text class="mini-txt">-1</text></div>
+                <text class="text-md text-blue">{{ totalRounds }} 组</text>
+                <div class="mini-btn ml-6" onclick="adjRounds(1)"><text class="mini-txt">+1</text></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 快捷场景倒计时区 -->
+        <div if="{{mode === 'quick'}}" class="col-full">
+          <text class="section-label">日常场景一键倒计时</text>
+          <div class="row-wrap">
+            <div class="chip" for="{{q in quickPresets}}" onclick="applyQuickPreset(q)">
+              <text class="chip-text">{{ q.name }} {{ q.min }}分</text>
+            </div>
+          </div>
+
+          <div class="card mt-6">
+            <text class="text-sm mb-6">自定义分钟数</text>
+            <div class="row-wrap">
+              <div class="btn-sm mr-4 mb-4" onclick="adjQuick(-5)"><text class="btn-sm-text">-5分</text></div>
+              <div class="btn-sm mr-4 mb-4" onclick="adjQuick(-1)"><text class="btn-sm-text">-1分</text></div>
+              <div class="btn-sm mr-4 mb-4" onclick="adjQuick(1)"><text class="btn-sm-text">+1分</text></div>
+              <div class="btn-sm mb-4" onclick="adjQuick(5)"><text class="btn-sm-text">+5分</text></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="间歇与倒计时"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {vibrateShort, vibrateLong, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+
+function fmtSec(total) {
+  const s = Math.max(0, Math.floor(Number(total) || 0))
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  return `${m < 10 ? "0" + m : m}:${r < 10 ? "0" + r : r}`
+}
+
+export default {
+  private: {
+    mode: "hiit", // hiit | quick
+    running: false,
+    phase: "work", // work | rest | done | quick
+    phaseLabel: "发力训练 · 第 1/8 组",
+    phaseClass: "hero-work",
+    subStatus: "每段切换自动震动提醒",
+    workSec: 20,
+    restSec: 10,
+    totalRounds: 8,
+    curRound: 1,
+    quickMin: 3,
+    quickLabel: "泡茶计时",
+    remainSec: 20,
+    timeDisplay: "00:20",
+    hiitPresets: [
+      {name: "Tabata 20/10", w: 20, r: 10, n: 8},
+      {name: "燃脂 30/15", w: 30, r: 15, n: 8},
+      {name: "高强 45/15", w: 45, r: 15, n: 6},
+      {name: "拉伸 40/10", w: 40, r: 10, n: 5}
+    ],
+    quickPresets: [
+      {name: "泡茶", min: 3},
+      {name: "煮面", min: 5},
+      {name: "煮蛋", min: 8},
+      {name: "面膜", min: 15},
+      {name: "午休", min: 20},
+      {name: "停车", min: 55}
+    ]
+  },
+  onInit() {
+    this._timer = null
+    this.syncDisplay()
+  },
+  onHide() {
+    this.pauseTimer()
+    this.syncDisplay()
+  },
+  onDestroy() {
+    this.pauseTimer()
+    triggerGC()
+  },
+  syncDisplay() {
+    this.timeDisplay = fmtSec(this.remainSec)
+    if (this.mode === "quick") {
+      this.phaseLabel = this.remainSec <= 0 ? "倒计时结束" : this.quickLabel
+      this.phaseClass = this.remainSec <= 0 ? "hero-done" : "hero-quick"
+      this.subStatus = this.running ? "计时进行中 · 保持亮屏" : `设定 ${this.quickMin} 分钟`
+      return
+    }
+    if (this.phase === "done") {
+      this.phaseLabel = "全部训练已完成"
+      this.phaseClass = "hero-done"
+      this.subStatus = `共完成 ${this.totalRounds} 组间歇训练`
+    } else if (this.phase === "rest") {
+      this.phaseLabel = `短暂休息 · 第 ${this.curRound}/${this.totalRounds} 组`
+      this.phaseClass = "hero-rest"
+      this.subStatus = `下一组发力 ${this.workSec} 秒`
+    } else {
+      this.phaseLabel = `发力训练 · 第 ${this.curRound}/${this.totalRounds} 组`
+      this.phaseClass = "hero-work"
+      this.subStatus = `发力 ${this.workSec}s / 休息 ${this.restSec}s`
+    }
+  },
+  setMode(m) {
+    vibrateShort()
+    this.pauseTimer()
+    this.mode = m
+    this.resetTimer()
+  },
+  pauseTimer() {
+    if (this._timer) {
+      clearInterval(this._timer)
+      this._timer = null
+    }
+    this.running = false
+    setKeepScreenOn(false)
+  },
+  toggleRun() {
+    vibrateShort()
+    if (this.running) {
+      this.pauseTimer()
+      this.syncDisplay()
+      return
+    }
+    if (this.remainSec <= 0 || this.phase === "done") {
+      this.resetTimer()
+    }
+    this.running = true
+    setKeepScreenOn(true)
+    this.syncDisplay()
+    this._timer = setInterval(() => this.onTick(), 1000)
+  },
+  onTick() {
+    if (this.remainSec > 1) {
+      this.remainSec--
+      if (this.remainSec <= 3) vibrateShort()
+      this.syncDisplay()
+      return
+    }
+    if (this.mode === "quick") {
+      this.remainSec = 0
+      this.pauseTimer()
+      vibrateLong()
+      showToast(this.quickLabel + " 时间到！")
+      this.syncDisplay()
+      return
+    }
+    if (this.phase === "work") {
+      if (this.curRound >= this.totalRounds) {
+        this.remainSec = 0
+        this.phase = "done"
+        this.pauseTimer()
+        vibrateLong()
+        showToast("恭喜完成全部训练！")
+      } else if (this.restSec > 0) {
+        this.phase = "rest"
+        this.remainSec = this.restSec
+        vibrateLong()
+      } else {
+        this.curRound++
+        this.remainSec = this.workSec
+        vibrateLong()
+      }
+    } else {
+      this.curRound++
+      this.phase = "work"
+      this.remainSec = this.workSec
+      vibrateLong()
+    }
+    this.syncDisplay()
+  },
+  resetTimer() {
+    this.pauseTimer()
+    if (this.mode === "quick") {
+      this.phase = "quick"
+      this.remainSec = this.quickMin * 60
+    } else {
+      this.phase = "work"
+      this.curRound = 1
+      this.remainSec = this.workSec
+    }
+    this.syncDisplay()
+  },
+  applyHiitPreset(p) {
+    vibrateShort()
+    this.workSec = p.w
+    this.restSec = p.r
+    this.totalRounds = p.n
+    this.resetTimer()
+  },
+  adjWork(d) {
+    vibrateShort()
+    this.workSec = Math.max(5, Math.min(180, this.workSec + d))
+    if (!this.running) this.resetTimer()
+  },
+  adjRest(d) {
+    vibrateShort()
+    this.restSec = Math.max(0, Math.min(120, this.restSec + d))
+    if (!this.running) this.resetTimer()
+  },
+  adjRounds(d) {
+    vibrateShort()
+    this.totalRounds = Math.max(1, Math.min(30, this.totalRounds + d))
+    if (!this.running) this.resetTimer()
+  },
+  applyQuickPreset(q) {
+    vibrateShort()
+    this.quickLabel = q.name + "倒计时"
+    this.quickMin = q.min
+    this.resetTimer()
+  },
+  adjQuick(d) {
+    vibrateShort()
+    this.quickLabel = "自定义倒计时"
+    this.quickMin = Math.max(1, Math.min(180, this.quickMin + d))
+    this.resetTimer()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.full-w {
+  width: 100%;
+}
+
+.timer-hero {
+  padding-top: 22px;
+  padding-bottom: 20px;
+}
+
+.hero-work {
+  background-color: #2b1a10;
+  border-color: rgba(255, 149, 0, 0.55);
+}
+
+.hero-rest {
+  background-color: #102b1e;
+  border-color: rgba(25, 206, 121, 0.55);
+}
+
+.hero-quick {
+  background-color: #132138;
+  border-color: rgba(43, 134, 255, 0.55);
+}
+
+.hero-done {
+  background-color: #1d1536;
+  border-color: rgba(124, 92, 255, 0.6);
+}
+
+.phase-txt {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.timer-big {
+  font-size: 56px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.mini-btn {
+  padding: 6px 12px;
+  border-radius: 14px;
+  background-color: #2c2c34;
+}
+
+.mini-txt {
+  font-size: 16px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.ml-6 {
+  margin-left: 6px;
+}
+
+.mr-4 {
+  margin-right: 4px;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .timer-big {
+    font-size: 40px;
+  }
+  .phase-txt {
+    font-size: 16px;
+  }
+}
+</style>

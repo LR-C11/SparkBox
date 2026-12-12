@@ -1,0 +1,203 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card-row">
+          <text class="text-sm">今日完成进度</text>
+          <text class="text-md text-green">{{ habitDoneCount }} / {{ habits.length }}</text>
+        </div>
+
+        <div
+          class="card-row {{h.doneToday ? 'card-active' : ''}}"
+          for="{{h in habits}}"
+          tid="id"
+          onclick="toggleHabit(h)"
+          onlongpress="removeHabit(h)"
+        >
+          <div class="col flex-1">
+            <text class="text-md">{{ h.name }}</text>
+            <text class="text-xs mt-4">连续 {{ h.streak }} 天 · 累计 {{ h.total }} 次</text>
+          </div>
+          <div class="check-circle {{h.doneToday ? 'check-circle-on' : ''}}">
+            <image if="{{h.doneToday}}" class="ic-22" src="/common/icons/ic_check.png"></image>
+          </div>
+        </div>
+
+        <div if="{{showAddHabit}}" class="card">
+          <text class="text-sm mb-8">选择快捷习惯添加（上限16项）</text>
+          <div class="row-wrap">
+            <div class="chip" for="{{p in habitPresets}}" onclick="addHabitPreset(p)">
+              <text class="chip-text">+ {{ p }}</text>
+            </div>
+          </div>
+        </div>
+        <text class="text-xs text-center mt-6">长按某项可删除 · 支持通过AstroBox同步</text>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="日常打卡" right-icon="{{showAddHabit ? 'close' : 'plus'}}" right-type="primary" onrightclick="toggleAdd"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getJson, setJson} from "../../common/utils/storage"
+import {formatDateStr, addDays} from "../../common/engines/lunar"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+const DEFAULT_HABITS = [
+  {id: "h1", name: "早起喝温水", streak: 0, total: 0, lastDate: ""},
+  {id: "h2", name: "运动 30 分钟", streak: 0, total: 0, lastDate: ""},
+  {id: "h3", name: "睡前阅读", streak: 0, total: 0, lastDate: ""}
+]
+
+export default {
+  private: {
+    habits: [],
+    habitDoneCount: 0,
+    showAddHabit: false,
+    habitPresets: ["背单词", "早睡不熬夜", "冥想10分钟", "写日记", "练字", "吃水果", "拉伸", "戒奶茶"]
+  },
+  onInit() {
+    initInterconnect(true)
+    this._unsubSync = subscribeSyncState((st) => {
+      if (st && st.phase === "success") {
+        this.loadHabits()
+      }
+    })
+    this.updateDateKeys()
+    this.loadHabits()
+  },
+  onShow() {
+    initInterconnect(true)
+    this.updateDateKeys()
+    this.loadHabits()
+  },
+  onDestroy() {
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  updateDateKeys() {
+    const now = new Date()
+    const y = now.getFullYear()
+    const m = now.getMonth() + 1
+    const d = now.getDate()
+    this._todayStr = formatDateStr(y, m, d)
+    const yest = addDays(y, m, d, -1)
+    this._yesterdayStr = formatDateStr(yest.year, yest.month, yest.day)
+  },
+  loadHabits() {
+    getJson("habits", null, (list) => {
+      this.decorateHabits(Array.isArray(list) ? list : DEFAULT_HABITS.slice())
+    })
+  },
+  toggleAdd() {
+    this.showAddHabit = !this.showAddHabit
+  },
+  decorateHabits(arr) {
+    let done = 0
+    const out = []
+    for (let i = 0; i < arr.length; i++) {
+      const h = arr[i]
+      const doneToday = h.lastDate === this._todayStr
+      const activeStreak = h.lastDate === this._todayStr || h.lastDate === this._yesterdayStr ? Number(h.streak) || 0 : 0
+      if (doneToday) done++
+      out.push(Object.assign({}, h, {doneToday, streak: activeStreak}))
+    }
+    this.habits = out
+    this.habitDoneCount = done
+  },
+  serializeHabits(arr) {
+    return arr.map((x) => ({
+      id: x.id,
+      name: x.name,
+      streak: Number(x.streak) || 0,
+      total: Number(x.total) || 0,
+      lastDate: x.lastDate || "",
+      prevDate: x.prevDate || "",
+      prevStreak: typeof x.prevStreak === "number" ? x.prevStreak : 0
+    }))
+  },
+  toggleHabit(h) {
+    vibrateShort()
+    const list = this.serializeHabits(this.habits)
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === h.id) {
+        if (list[i].lastDate === this._todayStr) {
+          list[i].lastDate = list[i].prevDate || ""
+          list[i].streak = typeof list[i].prevStreak === "number" ? list[i].prevStreak : Math.max(0, (list[i].streak || 1) - 1)
+          list[i].total = Math.max(0, (list[i].total || 1) - 1)
+        } else {
+          list[i].prevDate = list[i].lastDate || ""
+          list[i].prevStreak = list[i].streak || 0
+          const isConsecutive = list[i].lastDate === this._yesterdayStr
+          list[i].lastDate = this._todayStr
+          list[i].streak = isConsecutive ? (list[i].streak || 0) + 1 : 1
+          list[i].total = (list[i].total || 0) + 1
+          showToast(`已完成「${list[i].name}」`)
+        }
+        break
+      }
+    }
+    this.decorateHabits(list)
+    setJson("habits", list)
+  },
+  addHabitPreset(name) {
+    vibrateShort()
+    if (this.habits.some((x) => x && x.name === name)) {
+      showToast(`「${name}」已存在`)
+      return
+    }
+    if (this.habits.length >= 16) {
+      showToast("最多支持 16 项打卡")
+      return
+    }
+    const list = this.serializeHabits(this.habits)
+    list.push({id: "h_" + Date.now(), name, streak: 0, total: 0, lastDate: ""})
+    this.decorateHabits(list)
+    setJson("habits", list)
+    this.showAddHabit = false
+    showToast(`已添加「${name}」`)
+  },
+  removeHabit(h) {
+    vibrateShort()
+    const now = Date.now()
+    if (this._delId !== h.id || now - (this._delAt || 0) > 3000) {
+      this._delId = h.id
+      this._delAt = now
+      showToast(`再长按一次删除「${h.name}」`)
+      return
+    }
+    this._delId = ""
+    const list = this.serializeHabits(this.habits).filter((x) => x.id !== h.id)
+    this.decorateHabits(list)
+    setJson("habits", list)
+    showToast(`已删除「${h.name}」`)
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.check-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  align-items: center;
+  justify-content: center;
+  margin-left: 10px;
+}
+
+.check-circle-on {
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background-color: rgba(255, 255, 255, 0.18);
+}
+</style>

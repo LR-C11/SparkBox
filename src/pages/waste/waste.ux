@@ -1,0 +1,129 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-wrap">
+          <div class="chip {{wasteCat === 'all' ? 'chip-active' : ''}}" onclick="setWasteCat('all')">
+            <text class="chip-text">全部({{ totalWaste }})</text>
+          </div>
+          <div
+            class="chip {{wasteCat === c.id ? 'chip-active' : ''}}"
+            for="{{c in wasteCats}}"
+            onclick="setWasteCat(c.id)"
+          >
+            <text class="chip-text">{{ c.name }}</text>
+          </div>
+        </div>
+
+        <text class="section-label">快捷关键词</text>
+        <div class="row-wrap">
+          <div
+            class="chip {{wasteKeyword === kw ? 'chip-active' : ''}}"
+            for="{{kw in quickKeywords}}"
+            onclick="pickKeyword(kw)"
+          >
+            <text class="chip-text">{{ kw }}</text>
+          </div>
+        </div>
+
+        <div class="card" if="{{wasteTip}}">
+          <text class="text-sm text-amber">投放贴士：{{ wasteTip }}</text>
+        </div>
+
+        <div class="card-row" for="{{item in visibleWaste}}">
+          <text class="text-md flex-1">{{ item.name }}</text>
+          <div class="waste-tag" style="background-color: {{item.color}};">
+            <text class="waste-tag-txt">{{ item.catName }}</text>
+          </div>
+        </div>
+
+        <div if="{{hasMoreWaste}}" class="btn-secondary mt-6" onclick="loadMoreWaste">
+          <text class="btn-text">加载更多 ({{ visibleWaste.length }}/{{ filteredCount }})</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="垃圾分类"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {WASTE_CATEGORIES, getAllWasteItems, searchWasteItems} from "../../common/data/waste"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    wasteCats: WASTE_CATEGORIES,
+    totalWaste: 0,
+    wasteCat: "all",
+    wasteKeyword: "",
+    wasteTip: "",
+    quickKeywords: ["全部", "电池", "纸", "瓶", "骨", "皮", "药", "塑料", "壳", "衣"],
+    visibleWaste: [],
+    filteredCount: 0,
+    hasMoreWaste: false
+  },
+  onInit() {
+    this._filteredWaste = []
+    this._wasteLimit = 24
+    this.totalWaste = getAllWasteItems().length
+    this.refreshWaste()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  setWasteCat(catId) {
+    vibrateShort()
+    this.wasteCat = catId
+    this._wasteLimit = 24
+    this.wasteTip = ""
+    for (let i = 0; i < WASTE_CATEGORIES.length; i++) {
+      if (WASTE_CATEGORIES[i].id === catId) this.wasteTip = WASTE_CATEGORIES[i].tip
+    }
+    this.refreshWaste()
+  },
+  pickKeyword(kw) {
+    vibrateShort()
+    this.wasteKeyword = kw === "全部" ? "" : kw
+    this._wasteLimit = 24
+    this.refreshWaste()
+  },
+  refreshWaste() {
+    this._filteredWaste = searchWasteItems(this.wasteKeyword, this.wasteCat)
+    this.filteredCount = this._filteredWaste.length
+    this.visibleWaste = this._filteredWaste.slice(0, this._wasteLimit)
+    this.hasMoreWaste = this.visibleWaste.length < this.filteredCount
+  },
+  loadMoreWaste() {
+    vibrateShort()
+    this._wasteLimit += 24
+    this.visibleWaste = this._filteredWaste.slice(0, this._wasteLimit)
+    this.hasMoreWaste = this.visibleWaste.length < this.filteredCount
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.waste-tag {
+  border-radius: 14px;
+  padding: 5px 12px;
+  margin-left: 8px;
+}
+
+.waste-tag-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .waste-tag-txt {
+    font-size: 14px;
+  }
+}
+</style>

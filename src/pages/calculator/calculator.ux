@@ -1,0 +1,230 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card calc-screen">
+          <text class="calc-expr">{{ expr || "0" }}</text>
+          <text class="calc-res {{calcErr ? 'text-red' : 'text-blue'}}">{{ calcResult }}</text>
+        </div>
+
+        <div if="{{sciMode}}" class="calc-sci-row">
+          <div class="c-btn c-sci" onclick="appendExpr('sin(')"><text class="c-sci-txt">sin</text></div>
+          <div class="c-btn c-sci" onclick="appendExpr('cos(')"><text class="c-sci-txt">cos</text></div>
+          <div class="c-btn c-sci" onclick="appendExpr('sqrt(')"><text class="c-sci-txt">sqrt</text></div>
+          <div class="c-btn c-sci" onclick="appendExpr('^')"><text class="c-sci-txt">x^y</text></div>
+          <div class="c-btn c-sci" onclick="appendExpr('pi')"><text class="c-sci-txt">PI</text></div>
+        </div>
+
+        <div class="calc-row">
+          <div class="c-btn c-fn" onclick="clearExpr"><text class="c-txt">C</text></div>
+          <div class="c-btn c-fn" onclick="appendExpr('(')"><text class="c-txt">(</text></div>
+          <div class="c-btn c-fn" onclick="appendExpr(')')"><text class="c-txt">)</text></div>
+          <div class="c-btn c-op" onclick="appendExpr('/')"><text class="c-txt">/</text></div>
+        </div>
+        <div class="calc-row">
+          <div class="c-btn" onclick="appendExpr('7')"><text class="c-txt">7</text></div>
+          <div class="c-btn" onclick="appendExpr('8')"><text class="c-txt">8</text></div>
+          <div class="c-btn" onclick="appendExpr('9')"><text class="c-txt">9</text></div>
+          <div class="c-btn c-op" onclick="appendExpr('*')"><text class="c-txt">*</text></div>
+        </div>
+        <div class="calc-row">
+          <div class="c-btn" onclick="appendExpr('4')"><text class="c-txt">4</text></div>
+          <div class="c-btn" onclick="appendExpr('5')"><text class="c-txt">5</text></div>
+          <div class="c-btn" onclick="appendExpr('6')"><text class="c-txt">6</text></div>
+          <div class="c-btn c-op" onclick="appendExpr('-')"><text class="c-txt">-</text></div>
+        </div>
+        <div class="calc-row">
+          <div class="c-btn" onclick="appendExpr('1')"><text class="c-txt">1</text></div>
+          <div class="c-btn" onclick="appendExpr('2')"><text class="c-txt">2</text></div>
+          <div class="c-btn" onclick="appendExpr('3')"><text class="c-txt">3</text></div>
+          <div class="c-btn c-op" onclick="appendExpr('+')"><text class="c-txt">+</text></div>
+        </div>
+        <div class="calc-row">
+          <div class="c-btn" onclick="appendExpr('0')"><text class="c-txt">0</text></div>
+          <div class="c-btn" onclick="appendExpr('.')"><text class="c-txt">.</text></div>
+          <div class="c-btn c-fn" onclick="delExpr">
+            <image class="ic-26" src="/common/icons/ic_backspace.png"></image>
+          </div>
+          <div class="c-btn c-eq" onclick="doCalc"><text class="c-txt">=</text></div>
+        </div>
+
+        <div if="{{calcHistory.length > 0}}" class="card mt-6">
+          <text class="text-xs mb-4">最近历史（点击填入）</text>
+          <div class="hist-row" for="{{h in calcHistory}}" onclick="useHist(h.res)">
+            <text class="text-xs flex-1">{{ h.expr }} = {{ h.res }}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="科学计算器" right-text="{{rightLabel}}" onrightclick="toggleSci"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {evaluateExpression} from "../../common/engines/expr"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    rightLabel: "科学",
+    sciMode: false,
+    expr: "",
+    calcResult: "0",
+    calcErr: false,
+    calcHistory: []
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  toggleSci() {
+    this.sciMode = !this.sciMode
+    this.rightLabel = this.sciMode ? "标准" : "科学"
+  },
+  appendExpr(s) {
+    vibrateShort()
+    this.calcErr = false
+    if (this.expr.length < 48) this.expr += s
+  },
+  delExpr() {
+    vibrateShort()
+    this.calcErr = false
+    if (this.expr.length > 0) this.expr = this.expr.slice(0, -1)
+  },
+  clearExpr() {
+    vibrateShort()
+    this.expr = ""
+    this.calcResult = "0"
+    this.calcErr = false
+  },
+  doCalc() {
+    vibrateShort()
+    if (!this.expr) return
+    const res = evaluateExpression(this.expr)
+    if (res.ok) {
+      this.calcErr = false
+      this.calcResult = res.formatted
+      const hist = this.calcHistory.slice()
+      hist.unshift({expr: this.expr, res: res.formatted})
+      this.calcHistory = hist.slice(0, 6)
+    } else {
+      this.calcErr = true
+      this.calcResult = res.error
+    }
+  },
+  useHist(val) {
+    vibrateShort()
+    this.expr = String(val)
+    this.calcResult = String(val)
+    this.calcErr = false
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.calc-screen {
+  align-items: flex-end;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.calc-expr {
+  width: 100%;
+  font-size: 24px;
+  color: rgba(255, 255, 255, 0.7);
+  text-align: right;
+  lines: 1;
+}
+
+.calc-res {
+  width: 100%;
+  font-size: 38px;
+  font-weight: bold;
+  text-align: right;
+  margin-top: 4px;
+  lines: 1;
+}
+
+.calc-row,
+.calc-sci-row {
+  width: 100%;
+  flex-direction: row;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.c-btn {
+  flex: 1;
+  height: 54px;
+  border-radius: 18px;
+  background-color: #24242a;
+  background-image: url("/common/icons/key_dark.png");
+  background-size: 100% 100%;
+  margin: 0 2px;
+  align-items: center;
+  justify-content: center;
+}
+
+.c-fn {
+  background-color: #32323a;
+  background-image: url("/common/icons/key_sub.png");
+}
+
+.c-op {
+  background-color: #e08200;
+  background-image: url("/common/icons/key_amber.png");
+}
+
+.c-eq {
+  background-color: #0d6eff;
+  background-image: url("/common/icons/key_blue.png");
+}
+
+.c-sci {
+  height: 42px;
+  border-radius: 14px;
+  background-color: #2d2d35;
+  background-image: url("/common/icons/key_sub.png");
+}
+
+.c-txt {
+  font-size: 26px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.c-sci-txt {
+  font-size: 17px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.hist-row {
+  padding: 4px 0;
+}
+
+@media screen and (shape: pill-shaped) {
+  .calc-expr {
+    font-size: 16px;
+    lines: 2;
+  }
+  .calc-res {
+    font-size: 24px;
+  }
+  .c-btn {
+    height: 42px;
+    border-radius: 13px;
+  }
+  .c-txt {
+    font-size: 19px;
+  }
+  .c-sci-txt {
+    font-size: 13px;
+  }
+}
+</style>

@@ -1,0 +1,130 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card col-center muyu-stage" onclick="knockMuyu">
+          <text class="merit-float">{{ muyuFloat }}</text>
+          <image
+            class="muyu-img {{muyuHit ? 'muyu-hit' : ''}}"
+            src="/common/icons/art_muyu.png"
+          ></image>
+          <text class="text-lg mt-8">功德 {{ meritCount }}</text>
+          <text class="text-xs mt-4">点击木鱼敲击 · 词条：{{ muyuWord }}</text>
+        </div>
+
+        <div class="row-between mt-6">
+          <div class="btn-secondary flex-1 mr-6" onclick="cycleMuyuWord">
+            <text class="btn-text">切换词条</text>
+          </div>
+          <div class="btn-primary flex-1" onclick="toggleAutoMuyu">
+            <text class="btn-text">{{ autoMuyu ? "停止自动敲" : "自动敲击" }}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="赛博木鱼" right-icon="refresh" onrightclick="resetMerit"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+const MUYU_WORDS = ["功德 +1", "Bug -1", "暴富 +1", "烦恼 -1", "好运 +1", "颜值 +1"]
+
+export default {
+  private: {
+    meritCount: 0,
+    muyuWordIdx: 0,
+    muyuWord: "功德 +1",
+    muyuFloat: "",
+    muyuHit: false,
+    autoMuyu: false
+  },
+  onInit() {
+    getJson("muyu_merit", 0, (v) => {
+      this.meritCount = Number(v) || 0
+    })
+  },
+  onHide() {
+    this.stopAuto()
+  },
+  onDestroy() {
+    this.stopAuto()
+    triggerGC()
+  },
+  stopAuto() {
+    if (this._autoMuyuTimer) {
+      clearInterval(this._autoMuyuTimer)
+      this._autoMuyuTimer = null
+    }
+    this.autoMuyu = false
+  },
+  resetMerit() {
+    vibrateShort()
+    this.meritCount = 0
+    setJson("muyu_merit", 0)
+    showToast("功德已归零")
+  },
+  knockMuyu() {
+    vibrateShort()
+    this.meritCount++
+    this.muyuHit = true
+    this.muyuFloat = this.muyuWord
+    setJson("muyu_merit", this.meritCount)
+    setTimeout(() => {
+      this.muyuHit = false
+    }, 120)
+  },
+  cycleMuyuWord() {
+    vibrateShort()
+    this.muyuWordIdx = (this.muyuWordIdx + 1) % MUYU_WORDS.length
+    this.muyuWord = MUYU_WORDS[this.muyuWordIdx]
+  },
+  toggleAutoMuyu() {
+    if (this.autoMuyu) {
+      this.stopAuto()
+    } else {
+      this.autoMuyu = true
+      this.knockMuyu()
+      this._autoMuyuTimer = setInterval(() => this.knockMuyu(), 650)
+    }
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.muyu-stage {
+  padding-top: 16px;
+  padding-bottom: 20px;
+}
+
+.merit-float {
+  height: 30px;
+  font-size: 24px;
+  font-weight: bold;
+  color: #ff9f1a;
+}
+
+.muyu-img {
+  width: 156px;
+  height: 156px;
+}
+
+.muyu-hit {
+  transform: scale(0.9);
+}
+
+@media screen and (shape: pill-shaped) {
+  .muyu-img {
+    width: 118px;
+    height: 118px;
+  }
+}
+</style>

@@ -1,0 +1,119 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card-row">
+          <text class="text-sm">AstroBox 状态</text>
+          <text class="text-sm {{remoteOnline ? 'text-green' : 'text-amber'}}">{{ remoteOnline ? "已连接" : "未连接" }}</text>
+        </div>
+
+        <div if="{{remoteFeedback}}" class="card">
+          <text class="text-xs {{remoteAckOk ? 'text-green' : 'text-amber'}} text-center">{{ remoteFeedback }}</text>
+        </div>
+
+        <div class="row-between mb-8">
+          <div class="remote-big mr-8" onclick="sendCmd('prev')">
+            <image class="ic-30" src="/common/icons/ic_arrow_left.png"></image>
+            <text class="text-sm mt-8">上一页</text>
+          </div>
+          <div class="remote-big remote-primary" onclick="sendCmd('next')">
+            <image class="ic-30" src="/common/icons/ic_arrow_right.png"></image>
+            <text class="text-sm mt-8">下一页</text>
+          </div>
+        </div>
+
+        <div class="row-between mb-8">
+          <div class="btn-secondary flex-1 mr-4 remote-sm-btn" onclick="sendCmd('vol_down')"><text class="btn-text remote-sm-txt">音-</text></div>
+          <div class="btn-primary flex-1 mr-4 remote-sm-btn" onclick="sendCmd('play_pause')"><text class="btn-text remote-sm-txt">播/停</text></div>
+          <div class="btn-secondary flex-1 remote-sm-btn" onclick="sendCmd('vol_up')"><text class="btn-text remote-sm-txt">音+</text></div>
+        </div>
+
+        <div class="btn-secondary" onclick="sendCmd('shutter')">
+          <text class="btn-text">遥控拍照快门</text>
+        </div>
+        <text class="text-xs text-center mt-8">通过 AstroBox V4 转发至 Webhook / pc-bridge.mjs 执行真实按键</text>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="手机翻页"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {initInterconnect, subscribeSyncState, probeConnection, sendRemoteCommand} from "../../common/utils/interconnect"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    remoteOnline: false,
+    remoteFeedback: "",
+    remoteAckOk: true
+  },
+  onInit() {
+    initInterconnect(true)
+    this._lastAckTs = 0
+    this._unsubSync = subscribeSyncState((st) => {
+      this.remoteOnline = !!st.connected
+      if (st.lastRemoteAck && st.lastRemoteAck.ts > this._lastAckTs) {
+        this._lastAckTs = st.lastRemoteAck.ts
+        this.remoteAckOk = !!st.lastRemoteAck.ok
+        this.remoteFeedback = st.lastRemoteAck.detail || ""
+      }
+    })
+  },
+  onShow() {
+    probeConnection()
+  },
+  onDestroy() {
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  sendCmd(cmd) {
+    vibrateShort()
+    initInterconnect(true)
+    sendRemoteCommand(cmd, (ok) => {
+      showToast(ok ? `已发送指令: ${cmd}` : "未连接手机 AstroBox")
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.remote-big {
+  flex: 1;
+  height: 136px;
+  border-radius: 32px;
+  background-color: #202024;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.remote-primary {
+  background-color: #0d6eff;
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+@media screen and (shape: pill-shaped) {
+  .remote-big {
+    height: 102px;
+    border-radius: 22px;
+  }
+  .remote-sm-btn {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+  .remote-sm-txt {
+    font-size: 15px;
+  }
+}
+</style>

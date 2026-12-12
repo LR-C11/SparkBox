@@ -1,0 +1,73 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div
+          class="card-row {{vibActive === p.id ? 'card-active' : ''}}"
+          for="{{p in vibPresets}}"
+          onclick="toggleVibPattern(p)"
+        >
+          <div class="col flex-1">
+            <text class="text-md">{{ p.name }}</text>
+            <text class="text-xs mt-4">{{ p.desc }}</text>
+          </div>
+          <text class="text-md">{{ vibActive === p.id ? "停" : "启" }}</text>
+        </div>
+
+        <div if="{{vibActive}}" class="btn-danger mt-8" onclick="stopAllVib">
+          <text class="btn-text">立即停止震动</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="震动实验室" right-icon="close" onrightclick="stopAllVib"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {startVibrationPattern, stopVibration, triggerGC} from "../../common/utils/hardware"
+
+const VIB_PRESETS = [
+  {id: "pulse", name: "轻柔脉冲", desc: "短促柔和节奏", d: 60, iv: 240, c: 30},
+  {id: "heart", name: "心跳律动", desc: "模拟心脏搏动", d: 90, iv: 650, c: 20},
+  {id: "wave", name: "波浪按摩", desc: "舒缓长间隔", d: 280, iv: 320, c: 15},
+  {id: "fast", name: "高频微震", desc: "快速细腻触感", d: 40, iv: 60, c: 60},
+  {id: "strong", name: "强劲持续", desc: "高强度持续提醒", d: 800, iv: 150, c: 12},
+  {id: "sos", name: "紧急警报", desc: "节奏警示", d: 180, iv: 180, c: 25},
+  {id: "beat", name: "120 BPM 节拍", desc: "每半秒一次", d: 50, iv: 450, c: 30},
+  {id: "tap", name: "单次测试", desc: "测试马达响应", d: 120, iv: 100, c: 1}
+]
+
+export default {
+  private: {
+    vibPresets: VIB_PRESETS,
+    vibActive: ""
+  },
+  onHide() {
+    this.stopAllVib()
+  },
+  onDestroy() {
+    this.stopAllVib()
+    triggerGC()
+  },
+  toggleVibPattern(p) {
+    if (this.vibActive === p.id) {
+      this.stopAllVib()
+      return
+    }
+    this.vibActive = p.id
+    startVibrationPattern(p.d, p.iv, p.c, () => {})
+  },
+  stopAllVib() {
+    stopVibration()
+    this.vibActive = ""
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+</style>

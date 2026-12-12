@@ -1,0 +1,344 @@
+{
+  "package": "com.lrc.superbox",
+  "name": "SuperBox",
+  "versionName": "1.0.18",
+  "versionCode": 118,
+  "minPlatformVersion": 1000,
+  "icon": "/common/logo.png",
+  "deviceTypeList": [
+    "watch"
+  ],
+  "features": [
+    {
+      "name": "system.router"
+    },
+    {
+      "name": "system.device"
+    },
+    {
+      "name": "system.storage"
+    },
+    {
+      "name": "system.file"
+    },
+    {
+      "name": "system.vibrator"
+    },
+    {
+      "name": "system.brightness"
+    },
+    {
+      "name": "system.sensor"
+    },
+    {
+      "name": "system.battery"
+    },
+    {
+      "name": "system.prompt"
+    },
+    {
+      "name": "system.interconnect"
+    },
+    {
+      "name": "system.fetch"
+    },
+    {
+      "name": "system.app"
+    },
+    {
+      "name": "system.configuration"
+    }
+  ],
+  "config": {
+    "logLevel": "warn",
+    "designWidth": "device-width"
+  },
+  "router": {
+    "entry": "pages/home",
+    "pages": {
+      "pages/home": {
+        "component": "home",
+        "path": "/pages/home"
+      },
+      "pages/category": {
+        "component": "category",
+        "path": "/pages/category"
+      },
+      "pages/sync": {
+        "component": "sync",
+        "path": "/pages/sync"
+      },
+      "pages/settings": {
+        "component": "settings",
+        "path": "/pages/settings"
+      },
+      "pages/quote": {
+        "component": "quote",
+        "path": "/pages/quote"
+      },
+      "pages/knowledge": {
+        "component": "knowledge",
+        "path": "/pages/knowledge"
+      },
+      "pages/history": {
+        "component": "history",
+        "path": "/pages/history"
+      },
+      "pages/calendar": {
+        "component": "calendar",
+        "path": "/pages/calendar"
+      },
+      "pages/waste": {
+        "component": "waste",
+        "path": "/pages/waste"
+      },
+      "pages/kinship": {
+        "component": "kinship",
+        "path": "/pages/kinship"
+      },
+      "pages/timezone": {
+        "component": "timezone",
+        "path": "/pages/timezone"
+      },
+      "pages/food": {
+        "component": "food",
+        "path": "/pages/food"
+      },
+      "pages/horoscope": {
+        "component": "horoscope",
+        "path": "/pages/horoscope"
+      },
+      "pages/vocab": {
+        "component": "vocab",
+        "path": "/pages/vocab"
+      },
+      "pages/live-feed": {
+        "component": "live-feed",
+        "path": "/pages/live-feed"
+      },
+      "pages/reference": {
+        "component": "reference",
+        "path": "/pages/reference"
+      },
+      "pages/notes": {
+        "component": "notes",
+        "path": "/pages/notes"
+      },
+      "pages/reader": {
+        "component": "reader",
+        "path": "/pages/reader"
+      },
+      "pages/ebook": {
+        "component": "ebook",
+        "path": "/pages/ebook"
+      },
+      "pages/habits": {
+        "component": "habits",
+        "path": "/pages/habits"
+      },
+      "pages/targets": {
+        "component": "targets",
+        "path": "/pages/targets"
+      },
+      "pages/timeleft": {
+        "component": "timeleft",
+        "path": "/pages/timeleft"
+      },
+      "pages/timetable": {
+        "component": "timetable",
+        "path": "/pages/timetable"
+      },
+      "pages/scoreboard": {
+        "component": "scoreboard",
+        "path": "/pages/scoreboard"
+      },
+      "pages/counter": {
+        "component": "counter",
+        "path": "/pages/counter"
+      },
+      "pages/pomodoro": {
+        "component": "pomodoro",
+        "path": "/pages/pomodoro"
+      },
+      "pages/water": {
+        "component": "water",
+        "path": "/pages/water"
+      },
+      "pages/breathe": {
+        "component": "breathe",
+        "path": "/pages/breathe"
+      },
+      "pages/calculator": {
+        "component": "calculator",
+        "path": "/pages/calculator"
+      },
+      "pages/unit-converter": {
+        "component": "unit-converter",
+        "path": "/pages/unit-converter"
+      },
+      "pages/date-calc": {
+        "component": "date-calc",
+        "path": "/pages/date-calc"
+      },
+      "pages/password": {
+        "component": "password",
+        "path": "/pages/password"
+      },
+      "pages/morse": {
+        "component": "morse",
+        "path": "/pages/morse"
+      },
+      "pages/totp": {
+        "component": "totp",
+        "path": "/pages/totp"
+      },
+      "pages/codes": {
+        "component": "codes",
+        "path": "/pages/codes"
+      },
+      "pages/flashlight": {
+        "component": "flashlight",
+        "path": "/pages/flashlight"
+      },
+      "pages/palette": {
+        "component": "palette",
+        "path": "/pages/palette"
+      },
+      "pages/deskclock": {
+        "component": "deskclock",
+        "path": "/pages/deskclock"
+      },
+      "pages/displaytest": {
+        "component": "displaytest",
+        "path": "/pages/displaytest"
+      },
+      "pages/ruler": {
+        "component": "ruler",
+        "path": "/pages/ruler"
+      },
+      "pages/level": {
+        "component": "level",
+        "path": "/pages/level"
+      },
+      "pages/remote": {
+        "component": "remote",
+        "path": "/pages/remote"
+      },
+      "pages/sysinfo": {
+        "component": "sysinfo",
+        "path": "/pages/sysinfo"
+      },
+      "pages/storage": {
+        "component": "storage",
+        "path": "/pages/storage"
+      },
+      "pages/benchmark": {
+        "component": "benchmark",
+        "path": "/pages/benchmark"
+      },
+      "pages/glowstick": {
+        "component": "glowstick",
+        "path": "/pages/glowstick"
+      },
+      "pages/marquee": {
+        "component": "marquee",
+        "path": "/pages/marquee"
+      },
+      "pages/vibrator": {
+        "component": "vibrator",
+        "path": "/pages/vibrator"
+      },
+      "pages/cube": {
+        "component": "cube",
+        "path": "/pages/cube"
+      },
+      "pages/metronome": {
+        "component": "metronome",
+        "path": "/pages/metronome"
+      },
+      "pages/cps": {
+        "component": "cps",
+        "path": "/pages/cps"
+      },
+      "pages/reaction": {
+        "component": "reaction",
+        "path": "/pages/reaction"
+      },
+      "pages/muyu": {
+        "component": "muyu",
+        "path": "/pages/muyu"
+      },
+      "pages/answers": {
+        "component": "answers",
+        "path": "/pages/answers"
+      },
+      "pages/random": {
+        "component": "random",
+        "path": "/pages/random"
+      },
+      "pages/motion": {
+        "component": "motion",
+        "path": "/pages/motion"
+      },
+      "pages/riddles": {
+        "component": "riddles",
+        "path": "/pages/riddles"
+      },
+      "pages/pixel": {
+        "component": "pixel",
+        "path": "/pages/pixel"
+      },
+      "pages/schulte": {
+        "component": "schulte",
+        "path": "/pages/schulte"
+      },
+      "pages/game2048": {
+        "component": "game2048",
+        "path": "/pages/game2048"
+      },
+      "pages/passbox": {
+        "component": "passbox",
+        "path": "/pages/passbox"
+      },
+      "pages/todo": {
+        "component": "todo",
+        "path": "/pages/todo"
+      },
+      "pages/hiit": {
+        "component": "hiit",
+        "path": "/pages/hiit"
+      },
+      "pages/fx": {
+        "component": "fx",
+        "path": "/pages/fx"
+      },
+      "pages/fitcalc": {
+        "component": "fitcalc",
+        "path": "/pages/fitcalc"
+      },
+      "pages/mines": {
+        "component": "mines",
+        "path": "/pages/mines"
+      },
+      "pages/snake": {
+        "component": "snake",
+        "path": "/pages/snake"
+      },
+      "pages/memory": {
+        "component": "memory",
+        "path": "/pages/memory"
+      },
+      "pages/tictactoe": {
+        "component": "tictactoe",
+        "path": "/pages/tictactoe"
+      },
+      "pages/sudoku": {
+        "component": "sudoku",
+        "path": "/pages/sudoku"
+      }
+    }
+  },
+  "display": {
+    "titleBar": false
+  }
+}

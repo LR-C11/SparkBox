@@ -1,0 +1,334 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="hero-glass" onclick="openSync">
+          <div class="row-between">
+            <div class="col flex-1">
+              <text class="hero-date">{{ todayText }}</text>
+              <text class="text-xs mt-4">{{ lunarText }}</text>
+            </div>
+            <div class="sync-badge {{syncConnected ? 'sync-badge-on' : ''}}">
+              <div class="sync-dot {{syncConnected ? 'sync-dot-on' : ''}}"></div>
+              <text class="sync-txt">{{ syncConnected ? "已连" : "互联" }}</text>
+            </div>
+          </div>
+        </div>
+
+        <div if="{{recentList.length > 0}}" class="col-full">
+          <text class="section-label">最近使用</text>
+          <div class="row-wrap mb-4">
+            <div
+              class="chip recent-chip"
+              for="{{r in recentList}}"
+              tid="id"
+              onclick="openTool(r)"
+            >
+              <text class="chip-text">{{ r.name }}</text>
+            </div>
+          </div>
+        </div>
+
+        <text if="{{pinnedList.length > 0}}" class="section-label">常用快捷</text>
+        <div
+          class="pin-card"
+          for="{{item in pinnedList}}"
+          tid="id"
+          onclick="openTool(item)"
+        >
+          <image class="pin-icon" src="{{item.icon}}"></image>
+          <text class="pin-name">{{ item.name }}</text>
+          <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+        </div>
+
+        <text class="section-label">全部工具 · {{ totalToolCount }} 项</text>
+        <div
+          class="card-row"
+          for="{{cat in categories}}"
+          tid="id"
+          onclick="openCategory(cat)"
+        >
+          <div class="row flex-1">
+            <image class="tool-icon" src="{{cat.icon}}"></image>
+            <div class="col flex-1">
+              <text class="text-md">{{ cat.name }}</text>
+              <text class="text-xs cat-desc">{{ cat.desc }}</text>
+            </div>
+          </div>
+          <div class="cat-right">
+            <text class="cat-count">{{ cat.count }}</text>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+        </div>
+
+        <text class="section-label">互联与配置</text>
+        <div class="card-row" onclick="openSync">
+          <div class="row flex-1">
+            <image class="tool-icon" src="/common/icons/cat_sync.png"></image>
+            <div class="col flex-1">
+              <text class="text-md">AstroBox 同步</text>
+              <text class="text-xs cat-desc">{{ syncStatusText }}</text>
+            </div>
+          </div>
+          <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+        </div>
+
+        <div class="card-row" onclick="openSettings">
+          <div class="row flex-1">
+            <image class="tool-icon" src="/common/icons/cat_settings.png"></image>
+            <div class="col flex-1">
+              <text class="text-md">设置与功能配置</text>
+              <text class="text-xs cat-desc">工具显示、震动与开源关于</text>
+            </div>
+          </div>
+          <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="SuperBox"
+      show-back="{{false}}"
+      right-icon="settings"
+      onrightclick="openSettings"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {CATEGORIES, TOOLS, getToolById, getToolsByCategory} from "../../common/registry"
+import {solarToLunar, getWeekdayText} from "../../common/engines/lunar"
+import {loadSettings, getJson, recordRecentTool} from "../../common/utils/storage"
+import {subscribeSyncState, probeConnection} from "../../common/utils/interconnect"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    todayText: "",
+    lunarText: "",
+    syncConnected: false,
+    syncStatusText: "AstroBox V4 手机传文与资讯中转",
+    recentList: [],
+    pinnedList: [],
+    categories: [],
+    totalToolCount: TOOLS.length
+  },
+  onInit() {
+    this._unsubSync = subscribeSyncState((st) => {
+      this.syncConnected = !!st.connected
+      this.syncStatusText = st.connected ? "已连接手机 AstroBox V4" : "点此进入手机互联同步"
+    })
+    this.refreshDate()
+  },
+  onShow() {
+    this.refreshDate()
+    probeConnection()
+    loadSettings((cfg) => {
+      const hidden = cfg.hiddenTools || []
+      const pinnedIds = cfg.pinnedTools || []
+      const pinned = []
+      for (let i = 0; i < pinnedIds.length; i++) {
+        const t = getToolById(pinnedIds[i])
+        if (t && hidden.indexOf(t.id) < 0) {
+          pinned.push({id: t.id, name: t.name, icon: t.icon, page: t.page})
+        }
+      }
+      this.pinnedList = pinned
+
+      const cats = []
+      let total = 0
+      for (let i = 0; i < CATEGORIES.length; i++) {
+        const c = CATEGORIES[i]
+        const cnt = getToolsByCategory(c.id, hidden).length
+        total += cnt
+        cats.push({id: c.id, name: c.name, desc: c.desc, icon: c.icon, count: cnt})
+      }
+      this.categories = cats
+      this.totalToolCount = total
+
+      if (cfg.showRecent === false) {
+        this.recentList = []
+      } else {
+        getJson("recent_tools", [], (recIds) => {
+          const rec = []
+          const arr = Array.isArray(recIds) ? recIds : []
+          for (let i = 0; i < arr.length && rec.length < 8; i++) {
+            const t = getToolById(arr[i])
+            if (t && hidden.indexOf(t.id) < 0) {
+              rec.push({id: t.id, name: t.name, page: t.page})
+            }
+          }
+          this.recentList = rec
+        })
+      }
+    })
+  },
+  onDestroy() {
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  refreshDate() {
+    const now = new Date()
+    const y = now.getFullYear()
+    const m = now.getMonth() + 1
+    const d = now.getDate()
+    const lunar = solarToLunar(y, m, d)
+    this.todayText = `${m}月${d}日 ${getWeekdayText(y, m, d)}`
+    const extra = lunar.festival || lunar.solarTerm
+    this.lunarText = `${lunar.ganZhi}${lunar.animal}年 ${lunar.monthText}${lunar.dayText}${extra ? " · " + extra : ""}`
+  },
+  openCategory(cat) {
+    vibrateShort()
+    router.push({uri: "/pages/category", params: {categoryId: cat.id}})
+  },
+  openTool(item) {
+    vibrateShort()
+    if (!item || !item.page) return
+    if (item.id) recordRecentTool(item.id)
+    router.push({uri: String(item.page), params: {}})
+  },
+  openSync() {
+    vibrateShort()
+    router.push({uri: "/pages/sync", params: {}})
+  },
+  openSettings() {
+    vibrateShort()
+    router.push({uri: "/pages/settings", params: {}})
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.hero-glass {
+  width: 100%;
+  background-color: #14223d;
+  background-image: url("/common/icons/card_hero_glass.png");
+  background-size: 100% 100%;
+  border-radius: 34px;
+  padding: 18px 18px 18px 20px;
+  margin-bottom: 8px;
+}
+
+.hero-date {
+  font-size: 27px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.sync-badge {
+  height: 40px;
+  border-radius: 20px;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 0 12px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+}
+
+.sync-badge-on {
+  background-color: rgba(25, 206, 121, 0.22);
+  border-color: rgba(25, 206, 121, 0.56);
+}
+
+.sync-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background-color: #2b86ff;
+  margin-right: 6px;
+}
+
+.sync-dot-on {
+  background-color: #19ce79;
+}
+
+.sync-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.pin-card {
+  width: 100%;
+  background-color: #1f1f24;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-radius: 30px;
+  padding: 14px 16px;
+  margin-bottom: 8px;
+  flex-direction: row;
+  align-items: center;
+}
+
+.pin-icon {
+  width: 44px;
+  height: 44px;
+  margin-right: 12px;
+}
+
+.pin-name {
+  flex: 1;
+  font-size: 24px;
+  font-weight: bold;
+  color: #ffffff;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.cat-desc {
+  lines: 1;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+}
+
+.cat-right {
+  flex-direction: row;
+  align-items: center;
+  margin-left: 8px;
+}
+
+.cat-count {
+  font-size: 21px;
+  color: rgba(255, 255, 255, 0.48);
+  margin-right: 6px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .hero-glass {
+    border-radius: 24px;
+    padding: 12px;
+  }
+  .hero-date {
+    font-size: 18px;
+  }
+  .sync-badge {
+    height: 30px;
+    padding: 0 8px;
+  }
+  .sync-txt {
+    font-size: 13px;
+  }
+  .pin-card {
+    border-radius: 22px;
+    padding: 10px;
+    margin-bottom: 6px;
+  }
+  .pin-icon {
+    width: 34px;
+    height: 34px;
+    margin-right: 8px;
+  }
+  .pin-name {
+    font-size: 18px;
+  }
+}
+</style>

@@ -1,0 +1,272 @@
+<template>
+  <div class="kp-root">
+    <!-- Mode 1: Liquid-Glass 3x4 Numeric Keypad (matching JSDesign 数字输入) -->
+    <div if="{{mode === 'num'}}" class="kp-num-wrap">
+      <div class="kp-row">
+        <div class="kp-key" onclick="press('7')"><text class="kp-txt">7</text></div>
+        <div class="kp-key" onclick="press('8')"><text class="kp-txt">8</text></div>
+        <div class="kp-key" onclick="press('9')"><text class="kp-txt">9</text></div>
+      </div>
+      <div class="kp-row">
+        <div class="kp-key" onclick="press('4')"><text class="kp-txt">4</text></div>
+        <div class="kp-key" onclick="press('5')"><text class="kp-txt">5</text></div>
+        <div class="kp-key" onclick="press('6')"><text class="kp-txt">6</text></div>
+      </div>
+      <div class="kp-row">
+        <div class="kp-key" onclick="press('1')"><text class="kp-txt">1</text></div>
+        <div class="kp-key" onclick="press('2')"><text class="kp-txt">2</text></div>
+        <div class="kp-key" onclick="press('3')"><text class="kp-txt">3</text></div>
+      </div>
+      <div class="kp-row">
+        <div if="{{allowDot}}" class="kp-key" onclick="press('.')"><text class="kp-txt">.</text></div>
+        <div if="{{!allowDot}}" class="kp-key kp-sub" onclick="clearAll"><text class="kp-txt-sm">清空</text></div>
+        <div class="kp-key" onclick="press('0')"><text class="kp-txt">0</text></div>
+        <div class="kp-key kp-sub" onclick="backspace">
+          <image class="kp-ic" src="/common/icons/ic_backspace.png"></image>
+        </div>
+      </div>
+      <div if="{{showConfirm || allowDot || allowNeg}}" class="kp-row">
+        <div if="{{allowNeg}}" class="kp-key kp-sub" onclick="press('-')"><text class="kp-txt">-</text></div>
+        <div class="kp-key kp-sub" onclick="clearAll"><text class="kp-txt-sm">清空</text></div>
+        <div if="{{showConfirm}}" class="kp-key kp-blue" onclick="confirm">
+          <image class="kp-ic" src="/common/icons/ic_check.png"></image>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mode 2: Compact Wearable Glass Keyboard (matching JSDesign 混合输入) -->
+    <div if="{{mode !== 'num'}}" class="kp-txt-wrap">
+      <div class="kp-row" for="{{(rIdx, row) in activeRows}}">
+        <div class="kp-tkey" for="{{(cIdx, ch) in row}}" onclick="press(ch)">
+          <text class="kp-ttxt">{{ ch }}</text>
+        </div>
+      </div>
+      <div class="kp-row">
+        <div class="kp-tkey kp-sub" onclick="togglePage">
+          <text class="kp-ttxt-sm">{{ pageLabel }}</text>
+        </div>
+        <div class="kp-tkey kp-sub" onclick="press(' ')">
+          <text class="kp-ttxt-sm">空格</text>
+        </div>
+        <div class="kp-tkey kp-sub" onclick="clearAll">
+          <text class="kp-ttxt-sm">清空</text>
+        </div>
+        <div class="kp-tkey kp-sub" onclick="backspace">
+          <image class="kp-ic-sm" src="/common/icons/ic_backspace.png"></image>
+        </div>
+        <div if="{{showConfirm}}" class="kp-tkey kp-blue" onclick="confirm">
+          <image class="kp-ic-sm" src="/common/icons/ic_check.png"></image>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import {vibrateShort} from "../common/utils/hardware"
+
+const LETTER_PAGE_1 = [
+  ["Q", "W", "E", "R", "T"],
+  ["A", "S", "D", "F", "G"],
+  ["Z", "X", "C", "V", "B"]
+]
+const LETTER_PAGE_2 = [
+  ["Y", "U", "I", "O", "P"],
+  ["H", "J", "K", "L", "N"],
+  ["M", "2", "3", "4", "5"]
+]
+const NUM_SYM_PAGE = [
+  ["1", "2", "3", "4", "5"],
+  ["6", "7", "8", "9", "0"],
+  [".", "-", "_", "/", ":"]
+]
+
+export default {
+  props: {
+    mode: {
+      default: "num"
+    },
+    allowDot: {
+      default: true
+    },
+    allowNeg: {
+      default: false
+    },
+    showConfirm: {
+      default: true
+    }
+  },
+  data: {
+    pageIdx: 0,
+    activeRows: [],
+    pageLabel: "Y-P"
+  },
+  onInit() {
+    this.activeRows = LETTER_PAGE_1
+  },
+  togglePage() {
+    vibrateShort()
+    this.pageIdx = (this.pageIdx + 1) % 3
+    if (this.pageIdx === 0) {
+      this.activeRows = LETTER_PAGE_1
+      this.pageLabel = "Y-P"
+    } else if (this.pageIdx === 1) {
+      this.activeRows = LETTER_PAGE_2
+      this.pageLabel = "123"
+    } else {
+      this.activeRows = NUM_SYM_PAGE
+      this.pageLabel = "Q-G"
+    }
+  },
+  press(ch) {
+    vibrateShort()
+    this.$emit("key", {key: ch})
+  },
+  backspace() {
+    vibrateShort()
+    this.$emit("backspace")
+  },
+  clearAll() {
+    vibrateShort()
+    this.$emit("clear")
+  },
+  confirm() {
+    vibrateShort()
+    this.$emit("confirm")
+  }
+}
+</script>
+
+<style>
+.kp-root,
+.kp-num-wrap,
+.kp-txt-wrap {
+  width: 100%;
+  flex-direction: column;
+}
+
+.kp-row {
+  width: 100%;
+  flex-direction: row;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.kp-key {
+  flex: 1;
+  height: 58px;
+  border-radius: 18px;
+  background-color: #24242a;
+  background-image: url("/common/icons/key_dark.png");
+  background-size: 100% 100%;
+  margin-left: 3px;
+  margin-right: 3px;
+  align-items: center;
+  justify-content: center;
+}
+
+.kp-tkey {
+  flex: 1;
+  height: 50px;
+  border-radius: 16px;
+  background-color: #24242a;
+  background-image: url("/common/icons/key_dark.png");
+  background-size: 100% 100%;
+  margin-left: 2px;
+  margin-right: 2px;
+  align-items: center;
+  justify-content: center;
+}
+
+.kp-sub {
+  background-color: #32323a;
+  background-image: url("/common/icons/key_sub.png");
+}
+
+.kp-blue {
+  background-color: #0d6eff;
+  background-image: url("/common/icons/key_blue.png");
+}
+
+.kp-txt {
+  font-size: 30px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.kp-txt-sm {
+  font-size: 21px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.kp-ttxt {
+  font-size: 23px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.kp-ttxt-sm {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.kp-ic {
+  width: 28px;
+  height: 28px;
+}
+
+.kp-ic-sm {
+  width: 22px;
+  height: 22px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .kp-key {
+    height: 44px;
+    border-radius: 14px;
+  }
+  .kp-tkey {
+    height: 40px;
+    border-radius: 12px;
+  }
+  .kp-txt {
+    font-size: 22px;
+  }
+  .kp-txt-sm {
+    font-size: 15px;
+  }
+  .kp-ttxt {
+    font-size: 17px;
+  }
+  .kp-ttxt-sm {
+    font-size: 13px;
+  }
+  .kp-ic {
+    width: 22px;
+    height: 22px;
+  }
+  .kp-ic-sm {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+@media screen and (max-width: 240) {
+  .kp-key {
+    height: 44px;
+    border-radius: 14px;
+  }
+  .kp-tkey {
+    height: 40px;
+    border-radius: 12px;
+  }
+  .kp-txt {
+    font-size: 22px;
+  }
+  .kp-ttxt {
+    font-size: 17px;
+  }
+}
+</style>

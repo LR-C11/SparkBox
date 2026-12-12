@@ -1,0 +1,134 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card-row">
+          <text class="text-sm">剩余 {{ cpsLeft }} s</text>
+          <text class="text-sm text-amber">最佳 {{ cpsBest }} CPS</text>
+        </div>
+
+        <div class="cps-pad {{cpsState === 'running' ? 'cps-active' : ''}}" onclick="hitCps">
+          <text class="big-val">{{ cpsClicks }}</text>
+          <text class="text-md mt-6">{{ cpsPrompt }}</text>
+          <text if="{{cpsState === 'done'}}" class="text-sm text-green mt-4">{{ cpsResultText }}</text>
+        </div>
+
+        <div if="{{cpsState === 'done'}}" class="btn-primary mt-8" onclick="resetCps">
+          <text class="btn-text">再来一局</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="手速测试" right-icon="refresh" onrightclick="resetCps"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, vibrateLong, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    cpsState: "idle",
+    cpsClicks: 0,
+    cpsLeft: "5.0",
+    cpsBest: "0.0",
+    cpsPrompt: "点击此处开始 5 秒冲刺",
+    cpsResultText: ""
+  },
+  onInit() {
+    getJson("cps_best", 0, (b) => {
+      this.cpsBest = Number(b || 0).toFixed(1)
+    })
+  },
+  onHide() {
+    this.stopTimer()
+    if (this.cpsState === "running") {
+      this.resetCps()
+    }
+  },
+  onDestroy() {
+    this.stopTimer()
+    triggerGC()
+  },
+  stopTimer() {
+    if (this._cpsTimer) {
+      clearInterval(this._cpsTimer)
+      this._cpsTimer = null
+    }
+  },
+  hitCps() {
+    if (this.cpsState === "done") return
+    vibrateShort()
+    if (this.cpsState === "idle") {
+      this.cpsState = "running"
+      this.cpsClicks = 1
+      this.cpsPrompt = "疯狂点击!"
+      this._cpsStart = Date.now()
+      this._cpsTimer = setInterval(() => {
+        const rem = Math.max(0, 5000 - (Date.now() - this._cpsStart))
+        this.cpsLeft = (rem / 1000).toFixed(1)
+        if (rem <= 0) {
+          this.stopTimer()
+          this.cpsState = "done"
+          const cps = this.cpsClicks / 5
+          const tier = cps >= 10 ? "闪电王者" : cps >= 7 ? "疾风大师" : cps >= 5 ? "敏捷达人" : "轻松热身"
+          this.cpsPrompt = `${cps.toFixed(1)} CPS`
+          this.cpsResultText = `段位：${tier}`
+          if (cps > parseFloat(this.cpsBest || "0")) {
+            this.cpsBest = cps.toFixed(1)
+            setJson("cps_best", cps)
+          }
+          vibrateLong()
+        }
+      }, 100)
+    } else {
+      this.cpsClicks++
+    }
+  },
+  resetCps() {
+    this.stopTimer()
+    this.cpsState = "idle"
+    this.cpsClicks = 0
+    this.cpsLeft = "5.0"
+    this.cpsPrompt = "点击此处开始 5 秒冲刺"
+    this.cpsResultText = ""
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.cps-pad {
+  width: 100%;
+  height: 220px;
+  border-radius: 36px;
+  background-color: #202024;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.cps-active {
+  background-color: #0d6eff;
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.big-val {
+  font-size: 56px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .big-val {
+    font-size: 42px;
+  }
+}
+</style>

@@ -1,0 +1,55 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card" for="{{row in sysRows}}">
+          <text class="text-xs">{{ row.label }}</text>
+          <text class="text-md mt-4">{{ row.value }}</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="系统信息" right-icon="refresh" onrightclick="loadSysInfo"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {initDeviceProfile} from "../../common/utils/device"
+import {getBatteryInfo, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    sysRows: []
+  },
+  onInit() {
+    this.loadSysInfo()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  loadSysInfo() {
+    initDeviceProfile((prof) => {
+      getBatteryInfo((bat) => {
+        const info = prof.info
+        const shapeMap = {pill: "胶囊/跑道屏 (手环)", rect: "矩形屏 (Pro/方表)", circle: "圆形屏 (Watch/S系列)"}
+        this.sysRows = [
+          {label: "品牌与型号", value: `${info.brand || "Xiaomi"} · ${info.model || "Vela"}`},
+          {label: "设备代号 / 类型", value: `${info.product || "-"} (${info.deviceType || "watch"})`},
+          {label: "屏幕规格", value: `${prof.width} x ${prof.height} px · DPR ${info.screenDensity || 2}`},
+          {label: "屏幕形态", value: shapeMap[prof.shape] || prof.shape},
+          {label: "系统与框架", value: `${info.osType || "Vela"} ${info.osVersionName || ""} · API L${info.APILevel || 2}`},
+          {label: "当前电量", value: bat.supported ? `${bat.level}% ${bat.charging ? "(充电中)" : ""}` : "设备未上报"},
+          {label: "语言地区", value: `${info.language || "zh"}-${info.region || "CN"}`}
+        ]
+      })
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+</style>

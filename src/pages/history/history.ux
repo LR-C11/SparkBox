@@ -1,0 +1,86 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card-row">
+          <div class="btn-icon-circle" onclick="shiftDay(-1)">
+            <image class="ic-22" src="/common/icons/ic_back.png"></image>
+          </div>
+          <text class="text-lg">{{ histMonth }}月{{ histDay }}日</text>
+          <div class="btn-icon-circle" onclick="shiftDay(1)">
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+        </div>
+
+        <div class="card" for="{{ev in historyList}}">
+          <text class="hist-year">{{ ev.year }} 年</text>
+          <text class="text-md mt-6 body-line">{{ ev.text }}</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="史载今日" right-text="今" right-type="primary" onrightclick="goToday"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getHistoryByDate} from "../../common/data/history"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    histMonth: 1,
+    histDay: 1,
+    historyList: []
+  },
+  onInit() {
+    const now = new Date()
+    this.histMonth = now.getMonth() + 1
+    this.histDay = now.getDate()
+    this.renderHistory()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  renderHistory() {
+    this.historyList = getHistoryByDate(this.histMonth, this.histDay)
+  },
+  shiftDay(delta) {
+    vibrateShort()
+    const d = new Date(2024, this.histMonth - 1, this.histDay + delta)
+    this.histMonth = d.getMonth() + 1
+    this.histDay = d.getDate()
+    this.renderHistory()
+  },
+  goToday() {
+    const now = new Date()
+    this.histMonth = now.getMonth() + 1
+    this.histDay = now.getDate()
+    this.renderHistory()
+    showToast("已回到今天")
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.hist-year {
+  font-size: 24px;
+  font-weight: bold;
+  color: #ff9f1a;
+}
+
+.body-line {
+  line-height: 40px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .body-line {
+    line-height: 28px;
+  }
+}
+</style>

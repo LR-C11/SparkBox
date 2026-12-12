@@ -1,0 +1,648 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll id="feedScroll" class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- 列表视图 -->
+        <div if="{{detailMode === ''}}" class="col-full">
+          <div class="row-between mb-8">
+            <div class="btn-sm flex-1 mr-6 {{tab === 'weather' ? 'btn-sm-active' : ''}}" onclick="setTab('weather')">
+              <text class="btn-sm-text">天气</text>
+            </div>
+            <div class="btn-sm flex-1 mr-6 {{tab === 'news' ? 'btn-sm-active' : ''}}" onclick="setTab('news')">
+              <text class="btn-sm-text">新闻</text>
+            </div>
+            <div class="btn-sm flex-1 {{tab === 'stocks' ? 'btn-sm-active' : ''}}" onclick="setTab('stocks')">
+              <text class="btn-sm-text">股市</text>
+            </div>
+          </div>
+
+          <text class="text-xs text-center mb-4">{{ statusLine }}</text>
+          <text class="text-xs text-center mb-8 {{currentMode === 'fetch' ? 'text-green' : 'text-blue'}}">
+            当前同步方式：{{ currentMode === "fetch" ? "Fetch 直连" : "AstroBox 插件同步" }}
+          </text>
+
+          <!-- 1. 实时天气（7/14天） -->
+          <div if="{{tab === 'weather'}}" class="col-full">
+            <div if="{{hasWeather}}" class="col-full">
+              <div class="card weather-hero">
+                <text class="text-sm">{{ weather.city }}</text>
+                <text class="weather-temp">{{ weather.temp }}°</text>
+                <text class="text-md">{{ weather.cond }} · 体感 {{ weather.feelsLike }}°</text>
+                <text class="text-xs mt-6">湿度 {{ weather.humidity }}% · {{ weather.wind }}</text>
+                <text if="{{weather.pressure && weather.pressure !== '--'}}" class="text-xs mt-4">风速 {{ weather.aqi }} · 气压 {{ weather.pressure }}</text>
+              </div>
+
+              <text class="section-label">未来 {{ weather.forecast.length }} 天预报（点击看详情）</text>
+
+              <div class="card-row forecast-row" for="{{(idx, d) in weather.forecast}}" onclick="openWeatherDetail(idx)">
+                <div class="col flex-1">
+                  <text class="text-md">{{ d.day }}</text>
+                  <text class="text-xs mt-2">{{ d.cond }} · 降水 {{ d.pop || 0 }}%</text>
+                </div>
+                <div class="col stock-right">
+                  <text class="text-md text-amber">{{ d.low }}° / {{ d.high }}°</text>
+                  <text class="text-xs text-blue mt-2">详情 &gt;</text>
+                </div>
+              </div>
+            </div>
+
+            <div if="{{!hasWeather}}" class="card col-center empty-sync">
+              <image class="status-icon-lg" src="/common/icons/sq_wait_conn.png"></image>
+              <text class="text-md mt-10 text-center">尚未同步实时天气</text>
+              <text class="text-xs mt-6 text-center">连接手机 AstroBox V4 插件后，将从 Open-Meteo 拉取真实多日天气并缓存</text>
+            </div>
+          </div>
+
+          <!-- 2. 实时新闻（点击进详情） -->
+          <div if="{{tab === 'news'}}" class="col-full">
+            <div if="{{newsList.length > 0}}" class="col-full">
+              <text class="section-label">共 {{ newsList.length }} 条实时热点（点击看详情）</text>
+              <div class="card news-card" for="{{(idx, n) in newsList}}" onclick="openNewsDetail(idx)">
+                <div class="row-between mb-4">
+                  <text class="news-badge">{{ n.tag || ('热榜 #' + (idx + 1)) }}</text>
+                  <text class="text-xs text-blue">详情 &gt;</text>
+                </div>
+                <text class="text-md news-title">{{ n.title }}</text>
+                <text class="text-xs mt-6">{{ n.source }} · {{ n.time }}</text>
+              </div>
+            </div>
+
+            <div if="{{newsList.length === 0}}" class="card col-center empty-sync">
+              <image class="status-icon-lg" src="/common/icons/sq_wait_conn.png"></image>
+              <text class="text-md mt-10 text-center">尚未同步实时新闻</text>
+              <text class="text-xs mt-6 text-center">连接手机 AstroBox V4 插件后点击刷新即可获取实时热点与正文摘要</text>
+            </div>
+          </div>
+
+          <!-- 3. 实时股市（点击进详情） -->
+          <div if="{{tab === 'stocks'}}" class="col-full">
+            <div if="{{stockList.length > 0}}" class="col-full">
+              <text class="section-label">自选行情（点击看完整盘口）</text>
+              <div class="card-row stock-card" for="{{(idx, s) in stockList}}" onclick="openStockDetail(idx)">
+                <div class="col flex-1">
+                  <text class="text-md">{{ s.name }}</text>
+                  <text class="text-xs mt-2">{{ s.code }}</text>
+                </div>
+                <div class="col stock-right">
+                  <text class="text-md">{{ s.price }}</text>
+                  <text class="text-sm {{s.up ? 'text-red' : 'text-green'}}">{{ s.change }}</text>
+                </div>
+              </div>
+            </div>
+
+            <div if="{{stockList.length === 0}}" class="card col-center empty-sync">
+              <image class="status-icon-lg" src="/common/icons/sq_wait_conn.png"></image>
+              <text class="text-md mt-10 text-center">尚未同步实时股市</text>
+              <text class="text-xs mt-6 text-center">在 AstroBox V4 插件输入自选股代码，即可实时拉取东方财富完整盘口</text>
+            </div>
+          </div>
+
+          <div class="btn-primary mt-8" onclick="triggerSync">
+            <text class="btn-text">{{ fetchingDirect ? "正在直连拉取..." : currentMode === "fetch" ? "Fetch 直连拉取当前数据" : "插件同步拉取真实数据" }}</text>
+          </div>
+          <div class="row-between mt-8">
+            <div class="btn-secondary flex-1 mr-6" onclick="openSettingsPage">
+              <text class="btn-text">切换同步方式</text>
+            </div>
+            <div class="btn-secondary flex-1" onclick="openSyncPage">
+              <text class="btn-text">同步中心</text>
+            </div>
+          </div>
+        </div>
+
+        <!-- 详情视图 1：单日天气详情 -->
+        <div if="{{detailMode === 'weather'}}" class="col-full">
+          <div class="card weather-hero">
+            <text class="text-sm">{{ weather.city }} · {{ activeDay.date || activeDay.day }}</text>
+            <text class="detail-big text-amber">{{ activeDay.low }}° / {{ activeDay.high }}°</text>
+            <text class="text-md mt-4">{{ activeDay.day }} · {{ activeDay.cond }}</text>
+          </div>
+        </div>
+
+        <!-- 详情视图 2：新闻详情 -->
+        <div if="{{detailMode === 'news'}}" class="col-full">
+          <div class="card">
+            <div class="row-between mb-6">
+              <text class="news-badge">{{ activeNews.tag || '实时热点' }}</text>
+              <text class="text-xs">{{ detailIdx + 1 }} / {{ newsList.length }}</text>
+            </div>
+            <text class="news-detail-title">{{ activeNews.title }}</text>
+            <text class="text-xs mt-8">{{ activeNews.source }} · {{ activeNews.time }}</text>
+            <div class="divider-line"></div>
+            <text class="news-body">{{ activeNews.summary || activeNews.title }}</text>
+          </div>
+        </div>
+
+        <!-- 详情视图 3：股票盘口详情 -->
+        <div if="{{detailMode === 'stock'}}" class="col-full">
+          <div class="card weather-hero">
+            <text class="text-md">{{ activeStock.name }}</text>
+            <text class="text-xs mt-2">{{ activeStock.code }}</text>
+            <text class="detail-big {{activeStock.up ? 'text-red' : 'text-green'}}">{{ activeStock.price }}</text>
+            <text class="text-md {{activeStock.up ? 'text-red' : 'text-green'}}">{{ activeStock.changeAmt || '--' }} ({{ activeStock.change }})</text>
+          </div>
+        </div>
+
+        <!-- 详情通用指标网格（天气 / 股票复用） -->
+        <div if="{{detailMetrics.length > 0}}" class="col-full">
+          <div class="detail-grid" for="{{r in detailMetrics}}">
+            <div class="metric-card mr-6">
+              <text class="text-xs">{{ r.l1 }}</text>
+              <text class="metric-val {{r.c1}}">{{ r.v1 }}</text>
+            </div>
+            <div class="metric-card">
+              <text class="text-xs">{{ r.l2 }}</text>
+              <text class="metric-val {{r.c2}}">{{ r.v2 }}</text>
+            </div>
+          </div>
+        </div>
+
+        <!-- 详情通用翻页与返回 -->
+        <div if="{{detailMode !== ''}}" class="col-full">
+          <div class="row-between mt-8">
+            <div class="btn-sm flex-1 mr-6" onclick="stepDetail(-1)">
+              <text class="btn-sm-text">{{ detailPrevLabel }}</text>
+            </div>
+            <div class="btn-sm flex-1" onclick="stepDetail(1)">
+              <text class="btn-sm-text">{{ detailNextLabel }}</text>
+            </div>
+          </div>
+          <div class="btn-secondary mt-8" onclick="closeDetail">
+            <text class="btn-text">返回列表</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="{{headerTitle}}"
+      custom-back="{{detailMode !== ''}}"
+      right-icon="refresh"
+      right-type="primary"
+      onbackclick="closeDetail"
+      onrightclick="triggerSync"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, loadSettings} from "../../common/utils/storage"
+import {initInterconnect, requestFeedSync, probeConnection, subscribeSyncState} from "../../common/utils/interconnect-feed"
+import {fetchWeatherDirect, fetchNewsDirect, fetchStocksDirect} from "../../common/utils/live-fetch"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    tab: "weather",
+    detailMode: "", // "" | "weather" | "news" | "stock"
+    detailIdx: 0,
+    headerTitle: "实时资讯",
+    statusLine: "等待通过 AstroBox V4 或 Fetch 直连同步",
+    weatherSyncMode: "plugin",
+    newsSyncMode: "plugin",
+    stockSyncMode: "plugin",
+    currentMode: "plugin",
+    fetchCity: "北京",
+    fetchWeatherDays: 7,
+    fetchStocks: "01810.HK,000001.SH,399001.SZ",
+    fetchingDirect: false,
+    hasWeather: false,
+    weather: {city: "", temp: 0, feelsLike: 0, cond: "", humidity: 0, aqi: "", wind: "", pressure: "", forecast: []},
+    newsList: [],
+    stockList: [],
+    activeDay: {day: "", date: "", cond: "", low: 0, high: 0, pop: 0, windMax: "--", uv: "--", sunrise: "--", sunset: "--"},
+    activeNews: {title: "", source: "", time: "", summary: "", tag: ""},
+    activeStock: {name: "", code: "", price: "--", change: "--", changeAmt: "--", up: true},
+    detailMetrics: [],
+    detailPrevLabel: "上一项",
+    detailNextLabel: "下一项"
+  },
+  onInit() {
+    initInterconnect(true)
+    this._unsubSync = subscribeSyncState((st) => {
+      if (!st) return
+      if (st.phase === "syncing") {
+        this.statusLine = `正在同步${st.itemName || "资讯"} ${st.progress || 0}%...`
+      } else if (st.phase === "success") {
+        this.loadCachedFeed()
+      }
+    })
+  },
+  onShow() {
+    probeConnection()
+    this.loadSyncPreferences()
+    this.loadCachedFeed()
+  },
+  loadSyncPreferences() {
+    loadSettings((cfg) => {
+      this.weatherSyncMode = cfg.weatherSyncMode === "fetch" ? "fetch" : "plugin"
+      this.newsSyncMode = cfg.newsSyncMode === "fetch" ? "fetch" : "plugin"
+      this.stockSyncMode = cfg.stockSyncMode === "fetch" ? "fetch" : "plugin"
+      this.fetchCity = cfg.fetchCity || "北京"
+      this.fetchWeatherDays = Number(cfg.fetchWeatherDays) === 14 ? 14 : 7
+      this.fetchStocks = cfg.fetchStocks || "01810.HK,000001.SH,399001.SZ"
+      this.updateCurrentMode()
+    })
+  },
+  updateCurrentMode() {
+    if (this.tab === "weather") this.currentMode = this.weatherSyncMode
+    else if (this.tab === "news") this.currentMode = this.newsSyncMode
+    else this.currentMode = this.stockSyncMode
+  },
+  onBackPress() {
+    if (this.detailMode) {
+      this.closeDetail()
+      return true
+    }
+    return false
+  },
+  onDestroy() {
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  loadCachedFeed() {
+    let wData = null
+    let nData = null
+    let sData = null
+    let metaData = null
+    let pending = 4
+    const applyLoaded = () => {
+      const hasAnyNew = !!(wData || (Array.isArray(nData) && nData.length) || (Array.isArray(sData) && sData.length) || metaData)
+      if (!hasAnyNew) {
+        // Fallback for legacy single-key live_feed cache
+        getJson("live_feed", null, (saved) => {
+          if (!saved || typeof saved !== "object") {
+            this.hasWeather = false
+            this.newsList = []
+            this.stockList = []
+            this.statusLine = "未同步，请通过 AstroBox V4 手机插件拉取"
+            return
+          }
+          this.applyFeedObjects(saved.weather, saved.news, saved.stocks, saved.updatedAt)
+        })
+        return
+      }
+      this.applyFeedObjects(wData, nData, sData, metaData && metaData.updatedAt)
+    }
+    const doneOne = () => {
+      pending--
+      if (pending <= 0) applyLoaded()
+    }
+    getJson("live_weather", null, (d) => {
+      wData = d
+      doneOne()
+    })
+    getJson("live_news", null, (d) => {
+      nData = d
+      doneOne()
+    })
+    getJson("live_stocks", null, (d) => {
+      sData = d
+      doneOne()
+    })
+    getJson("live_feed_meta", null, (d) => {
+      metaData = d
+      doneOne()
+    })
+  },
+  applyFeedObjects(w, news, stocks, updatedAt) {
+    if (w && w.city) {
+      this.weather = {
+        city: w.city || "",
+        temp: w.temp !== undefined ? w.temp : 0,
+        feelsLike: w.feelsLike !== undefined ? w.feelsLike : w.temp || 0,
+        cond: w.cond || "",
+        humidity: w.humidity || 0,
+        aqi: w.aqi || "",
+        wind: w.wind || "",
+        pressure: w.pressure || "",
+        forecast: Array.isArray(w.forecast) ? w.forecast : []
+      }
+      this.hasWeather = true
+    } else {
+      this.hasWeather = false
+    }
+    this.newsList = Array.isArray(news) ? news : []
+    this.stockList = Array.isArray(stocks) ? stocks : []
+    if (updatedAt) {
+      const d = new Date(updatedAt)
+      const hh = d.getHours() < 10 ? "0" + d.getHours() : d.getHours()
+      const mm = d.getMinutes() < 10 ? "0" + d.getMinutes() : d.getMinutes()
+      this.statusLine = `真实同步：${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`
+    }
+    this.syncActiveDetail()
+  },
+  syncActiveDetail() {
+    if (this.detailMode === "weather" && this.weather.forecast.length > 0) {
+      this.detailIdx = Math.max(0, Math.min(this.detailIdx, this.weather.forecast.length - 1))
+      const d = this.weather.forecast[this.detailIdx]
+      this.activeDay = d
+      this.detailPrevLabel = "上一天"
+      this.detailNextLabel = "下一天"
+      this.detailMetrics = [
+        {l1: "降水概率", v1: `${d.pop || 0}%`, c1: "text-blue", l2: "紫外线指数", v2: d.uv !== undefined ? String(d.uv) : "--", c2: "text-amber"},
+        {l1: "最大风速", v1: d.windMax || "--", c1: "", l2: "日出 / 日落", v2: `${d.sunrise || "--"} / ${d.sunset || "--"}`, c2: ""}
+      ]
+    } else if (this.detailMode === "news" && this.newsList.length > 0) {
+      this.detailIdx = Math.max(0, Math.min(this.detailIdx, this.newsList.length - 1))
+      this.activeNews = this.newsList[this.detailIdx]
+      this.detailPrevLabel = "上一条"
+      this.detailNextLabel = "下一条"
+      this.detailMetrics = []
+    } else if (this.detailMode === "stock" && this.stockList.length > 0) {
+      this.detailIdx = Math.max(0, Math.min(this.detailIdx, this.stockList.length - 1))
+      const s = this.stockList[this.detailIdx]
+      this.activeStock = s
+      this.detailPrevLabel = "上一只"
+      this.detailNextLabel = "下一只"
+      this.detailMetrics = [
+        {l1: "今开", v1: s.open || "--", c1: "", l2: "昨收", v2: s.prevClose || "--", c2: ""},
+        {l1: "最高", v1: s.high || "--", c1: "text-red", l2: "最低", v2: s.low || "--", c2: "text-green"},
+        {l1: "成交量", v1: s.volume || "--", c1: "", l2: "成交额", v2: s.amount || "--", c2: ""},
+        {l1: "振幅", v1: s.amplitude || "--", c1: "", l2: "换手率", v2: s.turnover || "--", c2: ""},
+        {l1: "动态市盈率", v1: s.pe || "--", c1: "", l2: "总市值", v2: s.marketCap || "--", c2: ""}
+      ]
+    } else {
+      this.detailMetrics = []
+    }
+  },
+  setTab(t) {
+    vibrateShort()
+    this.tab = t
+    this.detailMode = ""
+    this.detailMetrics = []
+    this.headerTitle = "实时资讯"
+    this.updateCurrentMode()
+  },
+  scrollFeedTop() {
+    try {
+      const el = this.$element("feedScroll")
+      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
+    } catch (e) {}
+  },
+  openWeatherDetail(idx) {
+    const i = Number(idx) || 0
+    if (!this.weather.forecast || !this.weather.forecast[i]) return
+    vibrateShort()
+    this.detailIdx = i
+    this.detailMode = "weather"
+    this.headerTitle = "天气详情"
+    this.syncActiveDetail()
+    this.scrollFeedTop()
+  },
+  openNewsDetail(idx) {
+    const i = Number(idx) || 0
+    if (!this.newsList || !this.newsList[i]) return
+    vibrateShort()
+    this.detailIdx = i
+    this.detailMode = "news"
+    this.headerTitle = "新闻详情"
+    this.syncActiveDetail()
+    this.scrollFeedTop()
+  },
+  openStockDetail(idx) {
+    const i = Number(idx) || 0
+    if (!this.stockList || !this.stockList[i]) return
+    vibrateShort()
+    this.detailIdx = i
+    this.detailMode = "stock"
+    this.headerTitle = "股票详情"
+    this.syncActiveDetail()
+    this.scrollFeedTop()
+  },
+  stepDetail(delta) {
+    vibrateShort()
+    let len = 0
+    if (this.detailMode === "weather") len = this.weather.forecast.length
+    else if (this.detailMode === "news") len = this.newsList.length
+    else if (this.detailMode === "stock") len = this.stockList.length
+    if (len <= 1) return
+    const next = (this.detailIdx + delta + len) % len
+    this.detailIdx = next
+    this.syncActiveDetail()
+  },
+  closeDetail() {
+    vibrateShort()
+    this.detailMode = ""
+    this.detailMetrics = []
+    this.headerTitle = "实时资讯"
+  },
+  triggerSync() {
+    vibrateShort()
+    this.updateCurrentMode()
+    if (this.currentMode === "fetch") {
+      this.runDirectFetch()
+      return
+    }
+    initInterconnect(true)
+    requestFeedSync((ok) => {
+      showToast(ok ? "已请求 AstroBox 插件拉取真实数据" : "未连接 AstroBox，请打开手机插件或在设置切换 Fetch 直连")
+    })
+  },
+  runDirectFetch() {
+    if (this.fetchingDirect) return
+    this.fetchingDirect = true
+    const tab = this.tab
+    if (tab === "weather") {
+      this.statusLine = `Fetch 直连：正在拉取「${this.fetchCity}」${this.fetchWeatherDays}天天气...`
+      fetchWeatherDirect(this.fetchCity, this.fetchWeatherDays, (err) => {
+        this.fetchingDirect = false
+        if (err) {
+          this.statusLine = err
+          showToast(err)
+          return
+        }
+        this.loadCachedFeed()
+        showToast(`天气已直连更新（${this.fetchCity}）`)
+      })
+      return
+    }
+    if (tab === "news") {
+      this.statusLine = "Fetch 直连：正在拉取实时热点新闻..."
+      fetchNewsDirect(8, (err) => {
+        this.fetchingDirect = false
+        if (err) {
+          this.statusLine = err
+          showToast(err)
+          return
+        }
+        this.loadCachedFeed()
+        showToast("新闻已直连更新")
+      })
+      return
+    }
+    this.statusLine = "Fetch 直连：正在拉取东方财富实时盘口..."
+    fetchStocksDirect(this.fetchStocks, (err) => {
+      this.fetchingDirect = false
+      if (err) {
+        this.statusLine = err
+        showToast(err)
+        return
+      }
+      this.loadCachedFeed()
+      showToast("股市盘口已直连更新")
+    })
+  },
+  openSettingsPage() {
+    vibrateShort()
+    router.push({uri: "/pages/settings", params: {initialView: "sync_mode"}})
+  },
+  openSyncPage() {
+    vibrateShort()
+    router.push({uri: "/pages/sync", params: {}})
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.weather-hero {
+  align-items: center;
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.weather-temp {
+  font-size: 64px;
+  font-weight: bold;
+  color: #2b86ff;
+}
+
+.detail-big {
+  font-size: 48px;
+  font-weight: bold;
+  margin-top: 8px;
+  margin-bottom: 6px;
+}
+
+.section-label {
+  font-size: 22px;
+  color: rgba(255, 255, 255, 0.56);
+  margin-top: 4px;
+  margin-bottom: 8px;
+  padding-left: 4px;
+}
+
+.news-badge {
+  font-size: 20px;
+  color: #2b86ff;
+  font-weight: bold;
+}
+
+.news-title {
+  line-height: 36px;
+}
+
+.news-detail-title {
+  font-size: 30px;
+  font-weight: bold;
+  color: #ffffff;
+  line-height: 42px;
+}
+
+.news-body {
+  font-size: 26px;
+  color: rgba(255, 255, 255, 0.88);
+  line-height: 40px;
+}
+
+.divider-line {
+  width: 100%;
+  height: 2px;
+  background-color: rgba(255, 255, 255, 0.12);
+  margin-top: 12px;
+  margin-bottom: 12px;
+}
+
+.detail-grid {
+  width: 100%;
+  flex-direction: row;
+  margin-bottom: 10px;
+}
+
+.metric-card {
+  flex: 1;
+  flex-direction: column;
+  padding: 14px 12px;
+  border-radius: 18px;
+  background-color: #1c1c20;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.metric-val {
+  font-size: 26px;
+  font-weight: bold;
+  color: #ffffff;
+  margin-top: 6px;
+}
+
+.stock-right {
+  align-items: flex-end;
+}
+
+.mt-2 {
+  margin-top: 2px;
+}
+
+.mt-4 {
+  margin-top: 4px;
+}
+
+.mb-4 {
+  margin-bottom: 4px;
+}
+
+.mb-6 {
+  margin-bottom: 6px;
+}
+
+.text-blue {
+  color: #4ea1ff;
+}
+
+.empty-sync {
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .weather-temp {
+    font-size: 46px;
+  }
+  .detail-big {
+    font-size: 34px;
+  }
+  .news-title {
+    line-height: 28px;
+  }
+  .news-detail-title {
+    font-size: 22px;
+    line-height: 30px;
+  }
+  .news-body {
+    font-size: 20px;
+    line-height: 30px;
+  }
+  .metric-card {
+    padding: 10px 8px;
+    border-radius: 14px;
+  }
+  .metric-val {
+    font-size: 20px;
+  }
+  .section-label {
+    font-size: 16px;
+  }
+  .news-badge {
+    font-size: 16px;
+  }
+}
+</style>

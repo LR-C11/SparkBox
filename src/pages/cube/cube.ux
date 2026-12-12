@@ -1,0 +1,166 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card">
+          <text class="text-xs">WCA 3x3 打乱公式</text>
+          <text class="scramble-txt mt-4">{{ cubeScramble }}</text>
+        </div>
+
+        <div class="cube-pad {{cubeState === 'running' ? 'cube-run' : ''}}" onclick="toggleCubeTimer">
+          <text class="cube-time">{{ cubeDisplay }}</text>
+          <text class="text-xs mt-6">{{ cubeState === "running" ? "点击任意处停止" : "点击开始计时" }}</text>
+        </div>
+
+        <div class="card-row mt-8">
+          <div class="col-center flex-1">
+            <text class="text-xs">最佳</text>
+            <text class="text-md text-green">{{ cubeBest }}</text>
+          </div>
+          <div class="col-center flex-1">
+            <text class="text-xs">Ao5</text>
+            <text class="text-md text-blue">{{ cubeAo5 }}</text>
+          </div>
+          <div class="col-center flex-1">
+            <text class="text-xs">Ao12</text>
+            <text class="text-md text-amber">{{ cubeAo12 }}</text>
+          </div>
+        </div>
+
+        <div if="{{cubeHistory.length > 0}}" class="card">
+          <text class="text-xs mb-4">最近成绩 ({{ cubeHistory.length }})</text>
+          <div class="row-wrap">
+            <div class="chip" for="{{(idx, t) in cubeHistory}}">
+              <text class="chip-text">#{{ idx + 1 }} {{ t }}</text>
+            </div>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="魔方计时" right-icon="refresh" onrightclick="refreshScramble"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {generateCubeScramble, calcCubeAverage, formatMsTime} from "../../common/engines/games"
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, setKeepScreenOn, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    cubeScramble: "",
+    cubeState: "idle",
+    cubeDisplay: "0.00",
+    cubeBest: "--",
+    cubeAo5: "--",
+    cubeAo12: "--",
+    cubeHistory: []
+  },
+  onInit() {
+    this._cubeTimes = []
+    this.cubeScramble = generateCubeScramble(20)
+    getJson("cube_times", [], (arr) => {
+      this._cubeTimes = Array.isArray(arr) ? arr : []
+      this.updateCubeStats()
+    })
+  },
+  onHide() {
+    this.stopTimer()
+  },
+  onDestroy() {
+    this.stopTimer()
+    triggerGC()
+  },
+  stopTimer() {
+    if (this._cubeTimer) {
+      clearInterval(this._cubeTimer)
+      this._cubeTimer = null
+    }
+    this.cubeState = "idle"
+    setKeepScreenOn(false)
+  },
+  refreshScramble() {
+    this.cubeScramble = generateCubeScramble(20)
+    showToast("已刷新打乱公式")
+  },
+  toggleCubeTimer() {
+    if (this.cubeState === "running") {
+      clearInterval(this._cubeTimer)
+      this._cubeTimer = null
+      const elapsed = Date.now() - this._cubeStart
+      this.cubeState = "idle"
+      setKeepScreenOn(false)
+      vibrateShort()
+      this.cubeDisplay = formatMsTime(elapsed)
+      this._cubeTimes.unshift(elapsed)
+      this._cubeTimes = this._cubeTimes.slice(0, 30)
+      setJson("cube_times", this._cubeTimes)
+      this.updateCubeStats()
+      this.cubeScramble = generateCubeScramble(20)
+    } else {
+      vibrateShort()
+      this._cubeStart = Date.now()
+      this.cubeState = "running"
+      setKeepScreenOn(true)
+      this._cubeTimer = setInterval(() => {
+        this.cubeDisplay = formatMsTime(Date.now() - this._cubeStart)
+      }, 33)
+    }
+  },
+  updateCubeStats() {
+    const arr = this._cubeTimes
+    if (!arr.length) return
+    let best = arr[0]
+    for (let i = 1; i < arr.length; i++) if (arr[i] < best) best = arr[i]
+    this.cubeBest = formatMsTime(best)
+    const ao5 = calcCubeAverage(arr, 5)
+    const ao12 = calcCubeAverage(arr, 12)
+    this.cubeAo5 = ao5 !== null ? formatMsTime(ao5) : "--"
+    this.cubeAo12 = ao12 !== null ? formatMsTime(ao12) : "--"
+    this.cubeHistory = arr.slice(0, 8).map((t) => formatMsTime(t))
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.scramble-txt {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ff9f1a;
+  line-height: 30px;
+}
+
+.cube-pad {
+  width: 100%;
+  height: 170px;
+  border-radius: 36px;
+  background-color: #1b1e28;
+  border: 2px solid rgba(43, 134, 255, 0.56);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.cube-run {
+  background-color: #103524;
+  border-color: rgba(25, 206, 121, 0.72);
+}
+
+.cube-time {
+  font-size: 56px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .cube-time {
+    font-size: 42px;
+  }
+}
+</style>

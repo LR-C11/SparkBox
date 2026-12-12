@@ -1,0 +1,329 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap col-center">
+        <div class="card-row stat-bar">
+          <text class="text-sm">得分 {{ score }}</text>
+          <text class="text-sm text-green">最高 {{ best }}</text>
+        </div>
+
+        <!-- 10x10 贪吃蛇棋盘 -->
+        <div class="snake-board">
+          <div class="s-row" for="{{row in rows}}">
+            <div
+              class="s-cell {{cell}}"
+              for="{{cell in row}}"
+              style="width: {{cellPx}}px; height: {{cellPx}}px;"
+            ></div>
+          </div>
+        </div>
+
+        <text if="{{over}}" class="text-md mt-6 {{won ? 'text-green' : 'text-red'}}">{{ won ? '恭喜满屏通关！得分 ' + score : '游戏结束 · 得分 ' + score }}</text>
+
+        <!-- 触控方向键 -->
+        <div class="dpad mt-8">
+          <div class="d-row">
+            <div class="d-btn" onclick="turn(0, -1)"><text class="d-txt">上</text></div>
+          </div>
+          <div class="d-row mt-6">
+            <div class="d-btn mr-10" onclick="turn(-1, 0)"><text class="d-txt">左</text></div>
+            <div class="d-btn d-mid mr-10" onclick="toggleRun"><text class="d-txt">{{ running ? "停" : "玩" }}</text></div>
+            <div class="d-btn" onclick="turn(1, 0)"><text class="d-txt">右</text></div>
+          </div>
+          <div class="d-row mt-6">
+            <div class="d-btn" onclick="turn(0, 1)"><text class="d-txt">下</text></div>
+          </div>
+        </div>
+
+        <div class="row-between mt-8 full-w">
+          <div class="btn-sm flex-1 mr-4 {{speedMs === 360 ? 'btn-sm-active' : ''}}" onclick="setSpeed(360)">
+            <text class="btn-sm-text">慢速</text>
+          </div>
+          <div class="btn-sm flex-1 mr-4 {{speedMs === 250 ? 'btn-sm-active' : ''}}" onclick="setSpeed(250)">
+            <text class="btn-sm-text">标准</text>
+          </div>
+          <div class="btn-sm flex-1 {{speedMs === 160 ? 'btn-sm-active' : ''}}" onclick="setSpeed(160)">
+            <text class="btn-sm-text">极速</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="贪吃蛇" right-text="重开" onrightclick="resetGame"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, vibrateLong, setKeepScreenOn, showToast, triggerGC} from "../../common/utils/hardware"
+
+const GRID = 10
+
+export default {
+  private: {
+    score: 0,
+    best: 0,
+    running: false,
+    over: false,
+    won: false,
+    speedMs: 250,
+    cellPx: 22,
+    rows: []
+  },
+  onInit() {
+    this._timer = null
+    this._snake = []
+    this._dir = {x: 1, y: 0}
+    this._nextDir = {x: 1, y: 0}
+    this._food = {x: 7, y: 5}
+    this._records = {}
+    this.applyBoardSize(getDeviceProfile())
+    initDeviceProfile((prof) => {
+      if (prof) this.applyBoardSize(prof)
+    })
+    getJson("game_records", {}, (rec) => {
+      this._records = rec && typeof rec === "object" ? rec : {}
+      this.best = Number(this._records.snake) || 0
+    })
+    this.resetGame()
+  },
+  applyBoardSize(prof) {
+    const w = prof && prof.width ? Number(prof.width) : 336
+    const maxBoard = prof && prof.shape === "circle" ? 236 : 260
+    const boardPx = Math.max(152, Math.min(maxBoard, w - 36))
+    this.cellPx = Math.floor((boardPx - GRID * 2) / GRID)
+  },
+  onHide() {
+    this.pause()
+  },
+  onDestroy() {
+    this.pause()
+    triggerGC()
+  },
+  pause() {
+    if (this._timer) {
+      clearInterval(this._timer)
+      this._timer = null
+    }
+    this.running = false
+    setKeepScreenOn(false)
+  },
+  resetGame() {
+    this.pause()
+    this._snake = [
+      {x: 4, y: 5},
+      {x: 3, y: 5},
+      {x: 2, y: 5}
+    ]
+    this._dir = {x: 1, y: 0}
+    this._nextDir = {x: 1, y: 0}
+    this.score = 0
+    this.over = false
+    this.won = false
+    this.spawnFood()
+    this.draw()
+  },
+  spawnFood() {
+    const occ = {}
+    for (let i = 0; i < this._snake.length; i++) occ[`${this._snake[i].x}_${this._snake[i].y}`] = true
+    const free = []
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        if (!occ[`${x}_${y}`]) free.push({x, y})
+      }
+    }
+    if (free.length === 0) {
+      this._food = null
+      this.pause()
+      this.over = true
+      this.won = true
+      vibrateLong()
+      showToast("恭喜满屏通关！")
+      return
+    }
+    this._food = free[Math.floor(Math.random() * free.length)]
+  },
+  toggleRun() {
+    vibrateShort()
+    if (this.over) {
+      this.resetGame()
+    }
+    if (this.running) {
+      this.pause()
+      return
+    }
+    this.running = true
+    setKeepScreenOn(true)
+    this._timer = setInterval(() => this.step(), this.speedMs)
+  },
+  setSpeed(ms) {
+    vibrateShort()
+    this.speedMs = ms
+    if (this.running) {
+      clearInterval(this._timer)
+      this._timer = setInterval(() => this.step(), this.speedMs)
+    }
+  },
+  turn(dx, dy) {
+    vibrateShort()
+    if (this._dir.x + dx === 0 && this._dir.y + dy === 0) return
+    this._nextDir = {x: dx, y: dy}
+    if (!this.running && !this.over) this.toggleRun()
+  },
+  step() {
+    this._dir = this._nextDir
+    const head = this._snake[0]
+    const nx = head.x + this._dir.x
+    const ny = head.y + this._dir.y
+    if (nx < 0 || nx >= GRID || ny < 0 || ny >= GRID) {
+      this.endGame()
+      return
+    }
+    for (let i = 0; i < this._snake.length - 1; i++) {
+      if (this._snake[i].x === nx && this._snake[i].y === ny) {
+        this.endGame()
+        return
+      }
+    }
+    this._snake.unshift({x: nx, y: ny})
+    if (this._food && nx === this._food.x && ny === this._food.y) {
+      this.score += 10
+      vibrateShort()
+      if (this.score > this.best) {
+        this.best = this.score
+        this._records.snake = this.best
+        setJson("game_records", this._records)
+      }
+      this.spawnFood()
+    } else {
+      this._snake.pop()
+    }
+    this.draw()
+  },
+  endGame() {
+    this.pause()
+    this.over = true
+    vibrateLong()
+    this.draw()
+  },
+  draw() {
+    const map = {}
+    if (this._food) map[`${this._food.x}_${this._food.y}`] = "c-food"
+    for (let i = 1; i < this._snake.length; i++) {
+      map[`${this._snake[i].x}_${this._snake[i].y}`] = "c-body"
+    }
+    if (this._snake.length > 0) {
+      map[`${this._snake[0].x}_${this._snake[0].y}`] = "c-head"
+    }
+    const out = []
+    for (let y = 0; y < GRID; y++) {
+      const row = []
+      for (let x = 0; x < GRID; x++) {
+        row.push(map[`${x}_${y}`] || "c-empty")
+      }
+      out.push(row)
+    }
+    this.rows = out
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.full-w {
+  width: 100%;
+}
+
+.stat-bar {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.snake-board {
+  padding: 6px;
+  border-radius: 16px;
+  background-color: #111622;
+  border: 2px solid #263148;
+  flex-direction: column;
+}
+
+.s-row {
+  flex-direction: row;
+}
+
+.s-cell {
+  margin: 1px;
+  border-radius: 4px;
+}
+
+.c-empty {
+  background-color: #192030;
+}
+
+.c-body {
+  background-color: #19ce79;
+}
+
+.c-head {
+  background-color: #6ee7b7;
+}
+
+.c-food {
+  background-color: #ff453a;
+}
+
+.dpad {
+  flex-direction: column;
+  align-items: center;
+}
+
+.d-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+}
+
+.d-btn {
+  width: 60px;
+  height: 46px;
+  border-radius: 16px;
+  background-color: #242a3a;
+  border: 1px solid #38435d;
+  align-items: center;
+  justify-content: center;
+}
+
+.d-mid {
+  background-color: #0d6eff;
+  border-color: #3b82f6;
+}
+
+.d-txt {
+  font-size: 20px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.mr-10 {
+  margin-right: 10px;
+}
+
+.mr-4 {
+  margin-right: 4px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .d-btn {
+    width: 46px;
+    height: 36px;
+  }
+  .d-txt {
+    font-size: 16px;
+  }
+}
+</style>

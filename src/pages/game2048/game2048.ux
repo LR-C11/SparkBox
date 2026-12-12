@@ -1,0 +1,197 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <div class="g2048-body" onswipe="on2048Swipe">
+      <div class="card-row score-bar">
+        <text class="text-sm">分数：{{ g2048Score }}</text>
+        <text class="text-sm text-amber">最高：{{ g2048Best }}</text>
+      </div>
+
+      <div class="board-2048" style="width: {{boardPx}}px;">
+        <div
+          class="tile-2048"
+          for="{{v in board2048}}"
+          style="width: {{tilePx}}px; height: {{tilePx}}px; background-color: {{v === 0 ? '#1a1a1f' : v === 2 ? '#34343c' : v === 4 ? '#4f46e5' : v === 8 ? '#0d6eff' : v === 16 ? '#00a896' : v === 32 ? '#19ce79' : v === 64 ? '#ff9500' : v === 128 ? '#ff5722' : '#fe2626'}};"
+        >
+          <text class="tile-txt" style="font-size: {{tileFont}}px;">{{ v > 0 ? v : "" }}</text>
+        </div>
+      </div>
+
+      <text if="{{g2048Over}}" class="text-sm text-red text-center mt-4">游戏结束，点右上角重置</text>
+
+      <div class="row-between dpad-row mt-6" style="width: {{boardPx}}px;">
+        <div class="dpad-btn mr-6" onclick="move2048('left')">
+          <image class="ic-22" src="/common/icons/ic_arrow_left.png"></image>
+        </div>
+        <div class="dpad-btn mr-6" onclick="move2048('up')">
+          <image class="ic-22" src="/common/icons/ic_arrow_up.png"></image>
+        </div>
+        <div class="dpad-btn mr-6" onclick="move2048('down')">
+          <image class="ic-22" src="/common/icons/ic_arrow_down.png"></image>
+        </div>
+        <div class="dpad-btn" onclick="move2048('right')">
+          <image class="ic-22" src="/common/icons/ic_arrow_right.png"></image>
+        </div>
+      </div>
+    </div>
+
+    <sb-header title="经典 2048" right-icon="refresh" onrightclick="reset2048"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {create2048Board, move2048Board} from "../../common/engines/games"
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, vibrateLong, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    board2048: [],
+    g2048Score: 0,
+    g2048Best: 0,
+    g2048Over: false,
+    boardPx: 268,
+    tilePx: 60,
+    tileFont: 22
+  },
+  onInit() {
+    this.applyLayout(getDeviceProfile())
+    initDeviceProfile((prof) => {
+      if (prof) this.applyLayout(prof)
+    })
+    getJson("g2048_best", 0, (b) => {
+      this.g2048Best = Number(b) || 0
+    })
+    this.reset2048()
+  },
+  applyLayout(prof) {
+    const w = prof && prof.width ? Number(prof.width) : 336
+    const h = prof && prof.height ? Number(prof.height) : 480
+    const isCircle = prof && prof.shape === "circle"
+    const isPill = prof && prof.shape === "pill-shaped"
+    const headerH = isCircle ? 126 : isPill ? 98 : 92
+    const reserveH = isCircle ? 148 : isPill ? 132 : 124
+    const maxW = isCircle ? Math.min(280, w - 110) : w - 24
+    const maxH = h - headerH - reserveH
+    const side = Math.max(164, Math.min(276, maxW, maxH))
+    const tile = Math.floor((side - 30) / 4)
+    this.tilePx = Math.max(34, tile)
+    this.boardPx = this.tilePx * 4 + 30
+    this.tileFont = this.tilePx >= 52 ? 22 : this.tilePx >= 42 ? 18 : 15
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  reset2048() {
+    this.board2048 = create2048Board()
+    this.g2048Score = 0
+    this.g2048Over = false
+  },
+  on2048Swipe(e) {
+    if (e && e.direction) this.move2048(e.direction)
+  },
+  move2048(dir) {
+    if (this.g2048Over) return
+    const res = move2048Board(this.board2048, dir)
+    if (!res.moved) return
+    vibrateShort()
+    this.board2048 = res.board
+    this.g2048Score += res.scoreDelta
+    this.g2048Over = res.over
+    if (this.g2048Score > this.g2048Best) {
+      this.g2048Best = this.g2048Score
+      setJson("g2048_best", this.g2048Best)
+    }
+    if (res.over) vibrateLong()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.g2048-body {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 94px 12px 14px 12px;
+}
+
+.score-bar {
+  width: 92%;
+  padding: 8px 14px;
+  margin-bottom: 8px;
+}
+
+.board-2048 {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background-color: #141418;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  padding: 6px;
+}
+
+.tile-2048 {
+  border-radius: 12px;
+  margin-bottom: 4px;
+  align-items: center;
+  justify-content: center;
+}
+
+.tile-txt {
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.dpad-row {
+  justify-content: space-between;
+}
+
+.dpad-btn {
+  flex: 1;
+  height: 44px;
+  border-radius: 14px;
+  background-color: #24242a;
+  background-image: url("/common/icons/key_dark.png");
+  background-size: 100% 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+@media screen and (shape: circle) {
+  .g2048-body {
+    padding: 124px 48px 34px 48px;
+  }
+  .score-bar {
+    width: 78%;
+    padding: 6px 12px;
+    margin-bottom: 6px;
+  }
+  .dpad-btn {
+    height: 38px;
+  }
+}
+
+@media screen and (shape: pill-shaped) {
+  .g2048-body {
+    padding: 96px 6px 28px 6px;
+  }
+  .score-bar {
+    width: 100%;
+    padding: 6px 10px;
+  }
+  .tile-2048 {
+    border-radius: 8px;
+  }
+  .dpad-btn {
+    height: 36px;
+    border-radius: 10px;
+  }
+}
+</style>

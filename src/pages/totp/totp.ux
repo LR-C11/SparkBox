@@ -1,0 +1,418 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+<import name="sb-keypad" src="../../components/sb-keypad.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll id="totpScroll" class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- 1. 口令列表（默认支持外面显示，可点进详情单独切换显示/隐藏或删除） -->
+        <div if="{{view === 'list'}}" class="col-full">
+          <div
+            class="card totp-item"
+            for="{{acc in totpRendered}}"
+            tid="id"
+            onclick="openDetail(acc)"
+          >
+            <div class="row-between">
+              <text class="text-md flex-1 totp-issuer">{{ acc.issuer }}</text>
+              <div class="row">
+                <text
+                  if="{{acc.showInList}}"
+                  class="text-sm mr-6 {{acc.remain <= 5 ? 'text-red' : 'text-blue'}}"
+                >{{ acc.remain }}s</text>
+                <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+              </div>
+            </div>
+            <text if="{{acc.showInList}}" class="totp-list-code mt-6">{{ acc.codeSpaced }}</text>
+            <div if="{{acc.showInList}}" class="bar-track mt-8">
+              <div
+                class="bar-fill"
+                style="width: {{acc.pct}}%; background-color: {{acc.remain <= 5 ? '#ff4545' : '#19ce79'}};"
+              ></div>
+            </div>
+            <text if="{{!acc.showInList}}" class="text-xs mt-6">口令已隐藏，点击查看</text>
+          </div>
+
+          <div if="{{totpRendered.length === 0}}" class="card col-center empty-box">
+            <text class="text-md">暂无动态口令</text>
+          </div>
+
+          <text class="text-xs text-center mt-8">支持通过AstroBox同步</text>
+        </div>
+
+        <!-- 2. 口令详情（显示 6 位动态数字 + 列表显示开关 + 删除） -->
+        <div if="{{view === 'detail'}}" class="col-full">
+          <div class="card detail-card">
+            <div class="row-between">
+              <text class="text-md flex-1 totp-issuer">{{ activeIssuer }}</text>
+              <text class="text-md {{activeRemain <= 5 ? 'text-red' : 'text-blue'}}">{{ activeRemain }}s</text>
+            </div>
+            <text class="totp-code mt-10">{{ activeCodeSpaced }}</text>
+            <div class="bar-track mt-10">
+              <div
+                class="bar-fill"
+                style="width: {{activePct}}%; background-color: {{activeRemain <= 5 ? '#ff4545' : '#19ce79'}};"
+              ></div>
+            </div>
+          </div>
+
+          <div class="card-row" onclick="toggleShowInList">
+            <div class="col flex-1">
+              <text class="text-md">列表显示口令</text>
+              <text class="text-xs mt-4">{{ activeShowInList ? "已在列表直接显示数字" : "已在列表隐藏口令数字" }}</text>
+            </div>
+            <text class="text-md {{activeShowInList ? 'text-blue' : 'text-sm'}}">{{ activeShowInList ? "开启" : "隐藏" }}</text>
+          </div>
+
+          <div if="{{!confirmDel}}" class="col-full">
+            <div class="btn-danger mt-8" onclick="askDelete">
+              <text class="btn-text">删除该口令</text>
+            </div>
+            <div class="btn-secondary mt-8" onclick="backToList">
+              <text class="btn-text">返回列表</text>
+            </div>
+          </div>
+
+          <div if="{{confirmDel}}" class="card mt-8">
+            <text class="text-md text-center">确认删除「{{ activeIssuer }}」？</text>
+            <text class="text-xs text-center mt-6">删除后无法恢复，请确认已有备份</text>
+            <div class="row-between mt-10">
+              <div class="btn-secondary flex-1 mr-6" onclick="cancelDelete">
+                <text class="btn-text">取消</text>
+              </div>
+              <div class="btn-danger flex-1" onclick="confirmDelete">
+                <text class="btn-text">确认删除</text>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 手动添加 Base32 密钥 -->
+        <div if="{{view === 'add'}}" class="col-full">
+          <div class="card">
+            <text class="text-xs">输入 Base32 密钥 (A-Z, 2-7)</text>
+            <text class="text-md text-blue mt-6">{{ newTotpSecret || "例如 JBSWY3DPEHPK3PXP" }}</text>
+          </div>
+          <sb-keypad
+            mode="text"
+            show-confirm="{{true}}"
+            onkey="onTotpKey"
+            onbackspace="onTotpBack"
+            onclear="onTotpClear"
+            onconfirm="saveNewTotp"
+          ></sb-keypad>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="{{headerTitle}}"
+      custom-back="{{view !== 'list'}}"
+      right-icon="{{view === 'list' ? 'plus' : view === 'add' ? 'close' : ''}}"
+      right-type="primary"
+      onbackclick="backToList"
+      onrightclick="toggleAdd"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import {generateTotp} from "../../common/engines/security"
+import {getJson, setJson} from "../../common/utils/storage"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+const DEFAULT_TOTP = [
+  {id: "demo_rfc", issuer: "SuperBox Demo", secret: "JBSWY3DPEHPK3PXP", showInList: true}
+]
+
+export default {
+  private: {
+    view: "list", // list | detail | add
+    headerTitle: "动态口令",
+    totpAccounts: [],
+    totpRendered: [],
+    activeId: "",
+    activeIssuer: "",
+    activeSecret: "",
+    activeShowInList: true,
+    activeCodeSpaced: "--- ---",
+    activeRemain: 30,
+    activePct: 100,
+    confirmDel: false,
+    newTotpSecret: ""
+  },
+  onInit() {
+    initInterconnect(true)
+    this._otpCache = {}
+    this._otpStep = -1
+    this._unsubSync = subscribeSyncState((st) => {
+      if (st && st.phase === "success") {
+        this.loadAccounts()
+      }
+    })
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadAccounts()
+    this.startTimer()
+  },
+  onHide() {
+    this.stopTimer()
+  },
+  startTimer() {
+    if (this._totpTimer) return
+    this._totpTimer = setInterval(() => this.refreshCodes(), 1000)
+  },
+  stopTimer() {
+    if (this._totpTimer) {
+      clearInterval(this._totpTimer)
+      this._totpTimer = null
+    }
+  },
+  resetScroll() {
+    try {
+      const el = this.$element("totpScroll")
+      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
+    } catch (e) {}
+  },
+  onBackPress() {
+    if (this.view !== "list") {
+      this.backToList()
+      return true
+    }
+    return false
+  },
+  onDestroy() {
+    this.stopTimer()
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  loadAccounts() {
+    getJson("totp_accounts", null, (arr) => {
+      if (Array.isArray(arr)) {
+        this.totpAccounts = arr
+      } else {
+        this.totpAccounts = DEFAULT_TOTP.slice()
+      }
+      if (this.view === "detail") {
+        const found = this.totpAccounts.find((x) => x.id === this.activeId)
+        if (found) {
+          this.activeIssuer = found.issuer || "动态口令"
+          this.activeSecret = found.secret || ""
+          this.activeShowInList = found.showInList !== false
+        } else {
+          this.backToList()
+        }
+      }
+      this.refreshCodes()
+    })
+  },
+  getCachedCode(secret, nowSec) {
+    const step = Math.floor(nowSec / 30)
+    if (this._otpStep !== step) {
+      this._otpStep = step
+      this._otpCache = {}
+    }
+    const key = String(secret || "")
+    if (!this._otpCache[key]) {
+      this._otpCache[key] = generateTotp(key, nowSec, 30, 6).code
+    }
+    const remaining = 30 - (nowSec % 30)
+    return {code: this._otpCache[key], remaining}
+  },
+  refreshCodes() {
+    const nowSec = Math.floor(Date.now() / 1000)
+    if (this.view === "detail") {
+      if (this.activeSecret) {
+        const res = this.getCachedCode(this.activeSecret, nowSec)
+        const c = res.code
+        this.activeCodeSpaced = `${c.slice(0, 3)} ${c.slice(3)}`
+        this.activeRemain = res.remaining
+        this.activePct = Math.round((res.remaining / 30) * 100)
+      }
+      return
+    }
+    if (this.view !== "list") return
+    this.totpRendered = this.totpAccounts.map((acc) => {
+      const showInList = acc.showInList !== false
+      if (!showInList) {
+        return {
+          id: acc.id,
+          issuer: acc.issuer || "动态口令",
+          secret: acc.secret || "",
+          showInList: false,
+          codeSpaced: "",
+          remain: 30,
+          pct: 100
+        }
+      }
+      const res = this.getCachedCode(acc.secret, nowSec)
+      const c = res.code
+      return {
+        id: acc.id,
+        issuer: acc.issuer || "动态口令",
+        secret: acc.secret || "",
+        showInList: true,
+        codeSpaced: `${c.slice(0, 3)} ${c.slice(3)}`,
+        remain: res.remaining,
+        pct: Math.round((res.remaining / 30) * 100)
+      }
+    })
+  },
+  openDetail(acc) {
+    if (!acc) return
+    vibrateShort()
+    this.activeId = acc.id
+    this.activeIssuer = acc.issuer || "动态口令"
+    this.activeSecret = acc.secret || ""
+    this.activeShowInList = acc.showInList !== false
+    this.confirmDel = false
+    this.view = "detail"
+    this.headerTitle = "口令详情"
+    this.refreshCodes()
+    this.resetScroll()
+  },
+  backToList() {
+    vibrateShort()
+    this.confirmDel = false
+    this.view = "list"
+    this.headerTitle = "动态口令"
+    this.refreshCodes()
+    this.resetScroll()
+  },
+  toggleShowInList() {
+    vibrateShort()
+    const nextVal = !this.activeShowInList
+    this.activeShowInList = nextVal
+    this.totpAccounts = this.totpAccounts.map((acc) => {
+      if (acc.id !== this.activeId) return acc
+      return {
+        id: acc.id,
+        issuer: acc.issuer,
+        secret: acc.secret,
+        showInList: nextVal
+      }
+    })
+    setJson("totp_accounts", this.totpAccounts)
+    showToast(nextVal ? "已开启列表口令显示" : "已隐藏列表口令数字")
+  },
+  toggleAdd() {
+    vibrateShort()
+    if (this.view === "add") {
+      this.view = "list"
+      this.headerTitle = "动态口令"
+      this.refreshCodes()
+    } else {
+      this.newTotpSecret = ""
+      this.view = "add"
+      this.headerTitle = "添加口令"
+    }
+  },
+  askDelete() {
+    vibrateShort()
+    this.confirmDel = true
+  },
+  cancelDelete() {
+    vibrateShort()
+    this.confirmDel = false
+  },
+  confirmDelete() {
+    vibrateShort()
+    const next = this.totpAccounts.filter((x) => x.id !== this.activeId)
+    this.totpAccounts = next
+    setJson("totp_accounts", next)
+    this.confirmDel = false
+    this.view = "list"
+    this.headerTitle = "动态口令"
+    this.refreshCodes()
+    showToast("已删除该口令")
+  },
+  onTotpKey(e) {
+    const ch = e && e.detail ? e.detail.key : ""
+    if (/^[A-Z2-7]$/i.test(ch) && this.newTotpSecret.length < 32) {
+      this.newTotpSecret += ch.toUpperCase()
+    }
+  },
+  onTotpBack() {
+    this.newTotpSecret = this.newTotpSecret.slice(0, -1)
+  },
+  onTotpClear() {
+    this.newTotpSecret = ""
+  },
+  saveNewTotp() {
+    if (this.newTotpSecret.length < 8) {
+      showToast("Base32 密钥至少 8 位")
+      return
+    }
+    const list = this.totpAccounts.slice()
+    list.unshift({
+      id: "otp_" + Date.now(),
+      issuer: `口令 #${list.length + 1}`,
+      secret: this.newTotpSecret,
+      showInList: true
+    })
+    this.totpAccounts = list
+    setJson("totp_accounts", list)
+    this.newTotpSecret = ""
+    this.view = "list"
+    this.headerTitle = "动态口令"
+    this.refreshCodes()
+    showToast("已添加动态口令")
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.totp-item {
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
+.totp-issuer {
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.totp-list-code {
+  font-size: 44px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.detail-card {
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.totp-code {
+  font-size: 52px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.empty-box {
+  padding-top: 26px;
+  padding-bottom: 26px;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .totp-list-code {
+    font-size: 32px;
+  }
+  .totp-code {
+    font-size: 36px;
+  }
+}
+</style>

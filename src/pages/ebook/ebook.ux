@@ -1,0 +1,1136 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <!-- 永久底层视图层：所有 if 视图均在底层容器内切换，确保永不遮挡顶层返回顶栏 -->
+    <stack class="page-stack">
+      <!-- ==================== 1. 书架视图 ==================== -->
+      <scroll if="{{view === 'shelf'}}" class="scroll-body" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div if="{{syncBanner}}" class="card sync-live-card" onclick="openSync">
+            <text class="text-sm text-blue">{{ syncBanner }}</text>
+            <text class="text-xs mt-4">{{ syncBannerSub }}</text>
+          </div>
+
+          <div
+            class="card-row"
+            for="{{book in books}}"
+            tid="id"
+            onclick="openBook(book)"
+          >
+            <div class="col flex-1">
+              <text class="text-md book-title">{{ book.title }}</text>
+              <text class="text-xs mt-4">{{ book.metaLine }}</text>
+            </div>
+            <div class="row">
+              <text class="book-pct mr-6">{{ book.progress }}%</text>
+              <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+            </div>
+          </div>
+
+          <div if="{{books.length === 0}}" class="card col-center">
+            <text class="text-md">书架暂无电子书</text>
+            <text class="text-xs text-center mt-6">请在手机 AstroBox 插件「电子书」上传文件</text>
+          </div>
+
+          <div class="btn-secondary mt-8" onclick="openSync">
+            <text class="btn-text">前往 AstroBox 同步中心</text>
+          </div>
+          <text class="text-xs text-center mt-8">阅读页左划可快速进入阅读设置</text>
+        </div>
+      </scroll>
+
+      <!-- ==================== 2. 上下滑动沉浸阅读视图（从右向左划进设置） ==================== -->
+      <div if="{{view === 'read'}}" class="reader-wrap" onswipe="onReadSwipe" style="background-color: {{themeBg}};">
+        <scroll id="readerScroll" class="reader-scroll" scroll-y="true" bounces="true" onscroll="onReaderScroll" onscrollbottom="onReaderBottom">
+          <div class="reader-inner">
+            <div class="col-full" onclick="toggleHud">
+              <text class="ch-heading" style="color: {{themeHeading}};">{{ curChapterTitle }}</text>
+              <text class="ch-meta" style="color: {{themeSub}};">{{ curChapterPos }} · {{ curPct }}%</text>
+
+              <text
+                class="para-text"
+                for="{{p in chapterParas}}"
+                style="font-size: {{fontSize}}px; line-height: {{lineHeight}}px; color: {{themeFg}};"
+              >{{ p }}</text>
+            </div>
+
+            <div class="end-nav">
+              <div if="{{hasNextChapter}}" class="btn-primary" onclick="nextChapter">
+                <text class="btn-text">{{ nextBtnLabel }}</text>
+              </div>
+              <text if="{{!hasNextChapter}}" class="end-tip" style="color: {{themeSub}};">已读完当前已同步章节</text>
+              <div class="row-between mt-8">
+                <div class="btn-sm flex-1 mr-6" onclick="prevChapter">
+                  <text class="btn-sm-text">上一章</text>
+                </div>
+                <div class="btn-sm flex-1 mr-6" onclick="openToc">
+                  <text class="btn-sm-text">目录</text>
+                </div>
+                <div class="btn-sm flex-1" onclick="openOpt(false)">
+                  <text class="btn-sm-text">设置</text>
+                </div>
+              </div>
+            </div>
+          </div>
+        </scroll>
+      </div>
+
+      <div if="{{view === 'read' && showHud}}" class="hud-bottom">
+        <div class="hud-bar">
+          <div class="hud-round" onclick="prevChapter">
+            <image class="ic-22" src="/common/icons/ic_back.png"></image>
+          </div>
+          <div class="hud-mid-btn hud-toc-hide-pill" onclick="openToc">
+            <text class="hud-btn-txt">目录</text>
+          </div>
+          <div class="hud-mid-btn {{curBookmarked ? 'hud-bm-on' : ''}}" onclick="toggleBookmark">
+            <text class="hud-btn-txt">{{ curBookmarked ? "已签" : "书签" }}</text>
+          </div>
+          <div class="col-center flex-1">
+            <text class="hud-btn-txt">{{ curChapterShort }}</text>
+            <text class="hud-sub">{{ curPct }}%</text>
+          </div>
+          <div class="hud-mid-btn" onclick="openOpt(false)">
+            <text class="hud-btn-txt">设置</text>
+          </div>
+          <div class="hud-round" onclick="nextChapter">
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== 3. 分页章节目录视图 ==================== -->
+      <scroll if="{{view === 'toc'}}" class="scroll-body" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div class="row-between mb-6 full-w">
+            <div class="btn-sm flex-1 mr-6 {{tocTab === 'all' ? 'btn-sm-active' : ''}}" onclick="setTocTab('all')">
+              <text class="btn-sm-text">全部目录</text>
+            </div>
+            <div class="btn-sm flex-1 {{tocTab === 'bm' ? 'btn-sm-active' : ''}}" onclick="setTocTab('bm')">
+              <text class="btn-sm-text">书签 ({{ bookBookmarkCount }})</text>
+            </div>
+          </div>
+
+          <div class="card-row">
+            <text class="text-xs flex-1">{{ tocSummaryText }}</text>
+            <text class="text-xs text-blue">{{ tocPage + 1 }}/{{ tocTotalPages }}页</text>
+          </div>
+
+          <div if="{{tocTotalPages > 1}}" class="row-between mb-6 full-w">
+            <div class="btn-sm flex-1 mr-6" onclick="stepTocPage(-1)">
+              <text class="btn-sm-text">上一页</text>
+            </div>
+            <div class="btn-sm flex-1" onclick="stepTocPage(1)">
+              <text class="btn-sm-text">下一页</text>
+            </div>
+          </div>
+
+          <div
+            class="card-row {{ch.active ? 'card-active' : ''}}"
+            for="{{ch in tocPageItems}}"
+            onclick="jumpChapter(ch)"
+          >
+            <text class="text-md flex-1 book-title {{ch.synced ? '' : 'toc-dim'}}">{{ ch.title }}</text>
+            <text class="text-xs ml-6 {{ch.synced ? 'text-green' : 'toc-dim'}}">{{ ch.badge }}</text>
+          </div>
+
+          <div class="btn-danger mt-8" onclick="openOpt(true)">
+            <text class="btn-text">删除本书</text>
+          </div>
+          <div class="btn-secondary mt-8" onclick="backFromToc">
+            <text class="btn-text">{{ activeBook.syncedCount > 0 ? "返回阅读" : "返回书架" }}</text>
+          </div>
+        </div>
+      </scroll>
+
+      <!-- ==================== 4. 阅读设置与删除 ==================== -->
+      <scroll if="{{view === 'opt'}}" class="scroll-body" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div class="card">
+            <div class="row-between mb-6">
+              <text class="text-sm">颜色亮度 ({{ dimPct }}%)</text>
+              <text class="text-xs text-blue">不走系统</text>
+            </div>
+            <div class="dim-prev" style="background-color: {{themeBg}};">
+              <text class="text-sm" style="color: {{themeFg}};">夜间调色预览 · 越暗越护眼</text>
+            </div>
+            <div class="row-between mt-6">
+              <div class="btn-sm flex-1 mr-4" onclick="stepDim(-1)">
+                <text class="btn-sm-text">更暗</text>
+              </div>
+              <div class="btn-sm flex-1 mr-4 {{dimPct <= 8 ? 'btn-sm-active' : ''}}" onclick="setDim(5)">
+                <text class="btn-sm-text">极暗</text>
+              </div>
+              <div class="btn-sm flex-1" onclick="stepDim(1)">
+                <text class="btn-sm-text">更亮</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <text class="text-sm mb-6">字号大小 ({{ fontSize }}px)</text>
+            <div class="row-between">
+              <div class="btn-sm flex-1 mr-6" onclick="changeFont(-2)">
+                <text class="btn-sm-text">A-</text>
+              </div>
+              <div class="btn-sm flex-1" onclick="changeFont(2)">
+                <text class="btn-sm-text">A+</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <text class="text-sm mb-6">护眼阅读主题</text>
+            <div class="row-wrap">
+              <div
+                class="btn-sm mr-4 mb-4 {{themeId === t.id ? 'btn-sm-active' : ''}}"
+                for="{{t in themeOpts}}"
+                onclick="setTheme(t.id)"
+              >
+                <text class="btn-sm-text">{{ t.name }}</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <text class="text-sm mb-6">自动向上滚屏</text>
+            <div class="row-wrap">
+              <div
+                class="btn-sm mr-4 mb-4 {{autoSpeed === idx ? 'btn-sm-active' : ''}}"
+                for="{{(idx, lbl) in autoSpeedOpts}}"
+                onclick="setAutoSpeed(idx)"
+              >
+                <text class="btn-sm-text">{{ lbl }}</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-row" onclick="toggleBookmark">
+            <text class="text-md flex-1">{{ curBookmarked ? "取消本章书签" : "收藏本章书签" }}</text>
+            <text class="text-md {{curBookmarked ? 'text-amber' : 'text-blue'}}">{{ curBookmarked ? "已签" : "添加" }}</text>
+          </div>
+
+          <div class="card-row" onclick="toggleKeepAwake">
+            <text class="text-md flex-1">阅读时屏幕常亮</text>
+            <text class="text-md {{keepAwake ? 'text-blue' : 'text-sm'}}">{{ keepAwake ? "开启" : "关闭" }}</text>
+          </div>
+
+          <div if="{{!confirmDel}}" class="col-full">
+            <div class="btn-danger mt-8" onclick="setConfirmDel(true)">
+              <text class="btn-text">删除本书</text>
+            </div>
+            <div class="btn-secondary mt-8" onclick="backToRead">
+              <text class="btn-text">返回阅读</text>
+            </div>
+          </div>
+
+          <div if="{{confirmDel}}" class="card mt-8">
+            <text class="text-md text-center">确认删除「{{ activeBook.title }}」？</text>
+            <text class="text-xs text-center mt-6">同时删除目录与全部已同步章节</text>
+            <div class="row-between mt-10">
+              <div class="btn-secondary flex-1 mr-6" onclick="setConfirmDel(false)">
+                <text class="btn-text">取消</text>
+              </div>
+              <div class="btn-danger flex-1" onclick="confirmDelete">
+                <text class="btn-text">确认删除</text>
+              </div>
+            </div>
+          </div>
+        </div>
+      </scroll>
+    </stack>
+
+    <!-- 顶层悬浮遮罩与顶栏：永远处于外层 stack 最顶层，确保返回按钮在所有视图必有响应 -->
+    <image if="{{view !== 'read'}}" class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      if="{{view !== 'read' || showHud}}"
+      title="{{hdrTitle}}"
+      custom-back="{{true}}"
+      right-icon="{{view === 'shelf' ? 'sync' : ''}}"
+      right-text="{{view === 'read' ? '目录' : ''}}"
+      right-type="primary"
+      onbackclick="onHeaderBack"
+      onrightclick="onHeaderRight"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, setJson} from "../../common/utils/storage"
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {initInterconnect, subscribeSyncState, cancelAwakeTimer} from "../../common/utils/interconnect-ebook"
+import {
+  loadEbookIndex,
+  readBookToc,
+  readChapterContent,
+  isChapterSynced,
+  firstSyncedChapterIdx,
+  updateEbookProgress,
+  deleteEbookById,
+  formatWordCount
+} from "../../common/utils/ebook-store"
+import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+
+const TOC_PAGE_SIZE = 30
+const DIM_LEVELS = [5, 8, 12, 18, 26, 38, 52, 70, 85, 100]
+
+const THEMES = {
+  dark: {bg: "#000000", fg: "#ececf0", heading: "#ffffff", sub: "#7a7a80"},
+  warm: {bg: "#262016", fg: "#ecd9ba", heading: "#f8ebd2", sub: "#887c68"},
+  green: {bg: "#12231b", fg: "#c8e6d5", heading: "#e4f7ec", sub: "#708277"},
+  light: {bg: "#f4f1ea", fg: "#1c1c1e", heading: "#000000", sub: "#666668"}
+}
+
+function scaleHex(hex, pct) {
+  const k = Math.max(5, Math.min(100, Number(pct) || 100)) / 100
+  let out = "#"
+  for (let i = 1; i < 7; i += 2) {
+    const v = Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k)))
+    out += (v < 16 ? "0" : "") + v.toString(16)
+  }
+  return out
+}
+
+const SAMPLE_EBOOK = {
+  id: "eb_sample_welcome",
+  title: "电子书指南",
+  ext: "txt",
+  totalChapters: 1,
+  syncedCount: 1,
+  length: 58,
+  chapterIdx: 0,
+  progress: 0,
+  chapters: [{title: "使用说明", uri: "", length: 58, sampleText: "用手机 AstroBox 插件上传电子书（支持超级极速同步）。\n\n阅读页左划进设置，轻点呼出菜单，支持软件调暗护眼与自动滚屏。"}],
+  updatedAt: 0
+}
+
+function splitParagraphs(text) {
+  const lines = String(text || "").trim().split("\n")
+  const out = []
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim()
+    if (!t) continue
+    for (let pos = 0; pos < t.length; ) {
+      let end = Math.min(t.length, pos + 240)
+      if (end < t.length) {
+        for (let k = end; k >= pos + 140; k--) {
+          if ("。！？；".indexOf(t.charAt(k - 1)) >= 0) {
+            end = k
+            break
+          }
+        }
+      }
+      out.push(t.slice(pos, end))
+      pos = end
+    }
+  }
+  return out.length ? out : ["（暂无正文）"]
+}
+
+function enrichBookMeta(b) {
+  const leg = Array.isArray(b.chapters) ? b.chapters.length : 0
+  const totalChapters = Math.max(1, Number(b.totalChapters) || leg || 1)
+  const syncedCount = b.syncedCount !== undefined ? Number(b.syncedCount) || 0 : leg
+  const ext = String(b.ext || "txt").toUpperCase()
+  const chDesc = syncedCount < totalChapters ? `已导${syncedCount}/${totalChapters}章` : `${totalChapters}章`
+  return Object.assign({}, b, {
+    totalChapters,
+    syncedCount,
+    metaLine: `${ext} · ${chDesc} · ${formatWordCount(b.length || 0)}`,
+    progress: Math.max(0, Math.min(100, Number(b.progress) || 0))
+  })
+}
+
+export default {
+  private: {
+    view: "shelf", // shelf | read | toc | opt
+    hdrTitle: "电子书",
+    themeOpts: [
+      {id: "dark", name: "黑"},
+      {id: "warm", name: "暖"},
+      {id: "green", name: "绿"},
+      {id: "light", name: "白"}
+    ],
+    autoSpeedOpts: ["关闭", "慢", "中", "快"],
+    books: [],
+    activeBook: {
+      id: "",
+      title: "",
+      extLabel: "TXT",
+      sizeLabel: "0字",
+      metaLine: "",
+      totalChapters: 1,
+      syncedCount: 0,
+      progress: 0
+    },
+    syncBanner: "",
+    syncBannerSub: "",
+    showHud: false,
+    fontSize: 26,
+    lineHeight: 40,
+    dimPct: 100,
+    themeId: "dark",
+    themeBg: "#000000",
+    themeFg: "#ececf0",
+    themeHeading: "#ffffff",
+    themeSub: "#7a7a80",
+    curChapterIdx: 0,
+    curChapterTitle: "",
+    curChapterPos: "第 1/1 章",
+    curChapterShort: "1/1",
+    curPct: 0,
+    hasNextChapter: false,
+    nextBtnLabel: "下一章",
+    chapterParas: [],
+    tocAllIndices: [],
+    tocPageItems: [],
+    tocPage: 0,
+    tocTotalPages: 1,
+    tocSummaryText: "",
+    tocTab: "all", // all | bm
+    curBookmarked: false,
+    bookBookmarkCount: 0,
+    autoSpeed: 0, // 0 off | 1 slow | 2 mid | 3 fast
+    keepAwake: false,
+    confirmDel: false
+  },
+  onInit() {
+    initInterconnect(true)
+    this._tocMap = {}
+    this._bookmarks = {}
+    this._autoTimer = null
+    this._scrollPosY = 0
+    this._lastShelfRefresh = 0
+    this._prefsLoaded = false
+    const prof = getDeviceProfile()
+    this.fontSize = prof.isPill ? 20 : 26
+    this.lineHeight = Math.round(this.fontSize * 1.52)
+    initDeviceProfile((realProf) => {
+      if (!this._prefsLoaded && realProf) {
+        this.fontSize = realProf.isPill ? 20 : 26
+        this.lineHeight = Math.round(this.fontSize * 1.52)
+      }
+    })
+
+    getJson("ebook_bookmarks", {}, (bm) => {
+      this._bookmarks = bm && typeof bm === "object" ? bm : {}
+    })
+
+    getJson("ebook_prefs", null, (prefs) => {
+      if (prefs && typeof prefs === "object") {
+        if (prefs.fontSize >= 18 && prefs.fontSize <= 38) {
+          this._prefsLoaded = true
+          this.fontSize = Number(prefs.fontSize)
+          this.lineHeight = Math.round(this.fontSize * 1.52)
+        }
+        if (prefs.dimPct >= 5 && prefs.dimPct <= 100) this.dimPct = Number(prefs.dimPct)
+        if (prefs.themeId && THEMES[prefs.themeId]) this.themeId = prefs.themeId
+        this.applyTheme(this.themeId)
+        if (prefs.keepAwake) this.keepAwake = true
+      }
+    })
+
+    this._unsubSync = subscribeSyncState((st) => {
+      if (!st) return
+      if (st.phase === "syncing") {
+        this.syncBanner = `${st.label || "正在同步"} ${st.progress || 0}%`
+        this.syncBannerSub = st.subLabel || st.itemName || ""
+        const now = Date.now()
+        if (this.view === "shelf" && now - this._lastShelfRefresh > 2000) {
+          this._lastShelfRefresh = now
+          this.loadShelf()
+        }
+      } else {
+        this.syncBanner = ""
+        this.syncBannerSub = ""
+        if (st.phase === "success") {
+          this.loadShelf(true)
+        }
+      }
+    })
+  },
+  onShow() {
+    initInterconnect(true)
+    if (this.view === "shelf") {
+      this.loadShelf()
+    } else if (this.view === "read") {
+      if (this.keepAwake || this.autoSpeed > 0) setKeepScreenOn(true)
+      if (this.autoSpeed > 0 && !this.showHud) this.startAutoScroll()
+    }
+  },
+  onHide() {
+    this.stopAutoScroll()
+    cancelAwakeTimer()
+    setKeepScreenOn(false)
+  },
+  onDestroy() {
+    this.stopAutoScroll()
+    cancelAwakeTimer()
+    setKeepScreenOn(false)
+    this.chapterParas = []
+    this._tocMap = {}
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  onBackPress() {
+    if (this.view === "shelf") return false
+    this.onHeaderBack()
+    return true
+  },
+  loadShelf(refreshActive) {
+    loadEbookIndex((arr) => {
+      this.books = arr.map(enrichBookMeta)
+      if (this.activeBook && this.activeBook.id) {
+        for (let i = 0; i < this.books.length; i++) {
+          if (this.books[i].id === this.activeBook.id) {
+            this.activeBook = this.books[i]
+            if (refreshActive && (this.view === "toc" || this.view === "read")) {
+              readBookToc(this.activeBook, (tocMap) => {
+                this._tocMap = tocMap || {}
+                if (this.view === "toc") this.rebuildTocIndices()
+                if (this.view === "read") {
+                  const nextIdx = this.findAdjacentSynced(this.curChapterIdx, 1)
+                  this.hasNextChapter = nextIdx >= 0
+                  this.nextBtnLabel = nextIdx === this.curChapterIdx + 1 ? "下一章" : `跳至第 ${nextIdx + 1} 章`
+                }
+              })
+            }
+            break
+          }
+        }
+      }
+    }, SAMPLE_EBOOK)
+  },
+  setView(v) {
+    this.view = v
+    if (v === "shelf") this.hdrTitle = "电子书"
+    else if (v === "read") this.hdrTitle = (this.activeBook && this.activeBook.title) || "电子书"
+    else if (v === "toc") this.hdrTitle = "章节目录"
+    else this.hdrTitle = "阅读设置"
+  },
+  onHeaderBack() {
+    if (this.view === "read") this.closeBook()
+    else if (this.view === "toc") this.backFromToc()
+    else if (this.view === "opt") this.backToRead()
+    else router.back()
+  },
+  onHeaderRight() {
+    if (this.view === "shelf") this.openSync()
+    else if (this.view === "read") this.openToc()
+  },
+  openSync() {
+    vibrateShort()
+    router.push({uri: "/pages/sync", params: {}})
+  },
+  applyTheme(id) {
+    const t = THEMES[id] || THEMES.dark
+    const p = this.dimPct
+    this.themeId = id
+    this.themeBg = scaleHex(t.bg, p)
+    this.themeFg = scaleHex(t.fg, p)
+    this.themeHeading = scaleHex(t.heading, p)
+    this.themeSub = scaleHex(t.sub, p)
+  },
+  setDim(pct) {
+    vibrateShort()
+    this.dimPct = Math.max(5, Math.min(100, Number(pct) || 100))
+    this.applyTheme(this.themeId)
+    this.savePrefs()
+  },
+  stepDim(dir) {
+    vibrateShort()
+    let idx = DIM_LEVELS.length - 1
+    for (let i = 0; i < DIM_LEVELS.length; i++) {
+      if (this.dimPct <= DIM_LEVELS[i]) {
+        idx = i
+        break
+      }
+    }
+    const next = Math.max(0, Math.min(DIM_LEVELS.length - 1, idx + Number(dir || 0)))
+    this.dimPct = DIM_LEVELS[next]
+    this.applyTheme(this.themeId)
+    this.savePrefs()
+  },
+  savePrefs() {
+    setJson("ebook_prefs", {fontSize: this.fontSize, themeId: this.themeId, dimPct: this.dimPct, keepAwake: this.keepAwake})
+  },
+  onReadSwipe(e) {
+    if (this.view !== "read" || !e) return
+    if (e.direction === "left") {
+      this.showHud = false
+      this.openOpt(false)
+    }
+  },
+  scrollReaderTop() {
+    this._scrollPosY = 0
+    try {
+      const el = this.$element("readerScroll")
+      if (el && typeof el.scrollTo === "function") {
+        el.scrollTo({top: 0, behavior: "instant"})
+      }
+    } catch (e) {
+      // ignore if scrollTo unavailable
+    }
+  },
+  onReaderScroll(ev) {
+    if (ev && typeof ev.scrollY === "number") {
+      this._scrollPosY = Math.max(0, ev.scrollY)
+    }
+  },
+  startAutoScroll() {
+    this.stopAutoScroll()
+    if (!this.autoSpeed || this.view !== "read" || this.showHud) return
+    setKeepScreenOn(true)
+    const speedMap = [0, 24, 48, 92] // px per second
+    const pxPerSec = speedMap[this.autoSpeed] || 24
+    let acc = 0
+    let lastTs = Date.now()
+    let cachedEl = null
+    this._autoTimer = setInterval(() => {
+      if (this.view !== "read" || this.showHud) {
+        this.stopAutoScroll()
+        return
+      }
+      const now = Date.now()
+      const dt = Math.min(80, Math.max(8, now - lastTs))
+      lastTs = now
+      acc += (pxPerSec * dt) / 1000
+      const dy = Math.floor(acc)
+      if (dy < 1) return
+      acc -= dy
+      try {
+        if (!cachedEl) cachedEl = this.$element("readerScroll")
+        if (cachedEl) {
+          if (typeof cachedEl.scrollBy === "function") {
+            cachedEl.scrollBy({top: dy, behavior: "instant"})
+          } else if (typeof cachedEl.scrollTo === "function") {
+            this._scrollPosY += dy
+            cachedEl.scrollTo({top: this._scrollPosY, behavior: "instant"})
+          }
+        }
+      } catch (e) {
+        cachedEl = null
+      }
+    }, 25)
+  },
+  onReaderBottom() {
+    if (this._autoTimer) {
+      this.stopAutoScroll()
+    }
+  },
+  stopAutoScroll() {
+    if (this._autoTimer) {
+      clearInterval(this._autoTimer)
+      this._autoTimer = null
+    }
+    setKeepScreenOn(!!this.keepAwake && this.view === "read")
+  },
+  setAutoSpeed(sp) {
+    vibrateShort()
+    this.autoSpeed = Number(sp) || 0
+    if (this.autoSpeed > 0) {
+      showToast("返回阅读后自动向上滚屏")
+    } else {
+      this.stopAutoScroll()
+      showToast("已关闭自动滚屏")
+    }
+  },
+  getBookBookmarks(bookId) {
+    if (!bookId || !this._bookmarks) return []
+    const arr = this._bookmarks[bookId]
+    return Array.isArray(arr) ? arr : []
+  },
+  syncBookmarkState() {
+    const bid = this.activeBook ? this.activeBook.id : ""
+    const list = this.getBookBookmarks(bid)
+    this.bookBookmarkCount = list.length
+    this.curBookmarked = list.indexOf(this.curChapterIdx) >= 0
+  },
+  toggleBookmark() {
+    vibrateShort()
+    const bid = this.activeBook ? this.activeBook.id : ""
+    if (!bid) return
+    const list = this.getBookBookmarks(bid).slice()
+    const pos = list.indexOf(this.curChapterIdx)
+    if (pos >= 0) {
+      list.splice(pos, 1)
+      showToast("已取消本章书签")
+    } else {
+      list.push(this.curChapterIdx)
+      list.sort((a, b) => a - b)
+      showToast("已收藏本章书签")
+    }
+    this._bookmarks[bid] = list
+    setJson("ebook_bookmarks", this._bookmarks)
+    this.syncBookmarkState()
+  },
+  getChapterTitle(idx) {
+    if (this._tocMap && this._tocMap[idx]) return this._tocMap[idx]
+    const chs = Array.isArray(this.activeBook.chapters) ? this.activeBook.chapters : null
+    if (chs && chs[idx] && chs[idx].title) return chs[idx].title
+    return `第 ${idx + 1} 章`
+  },
+  findAdjacentSynced(fromIdx, step) {
+    const book = this.activeBook
+    const total = Math.max(1, Number(book.totalChapters) || 1)
+    let i = fromIdx + step
+    while (i >= 0 && i < total) {
+      if (isChapterSynced(book, i)) return i
+      i += step
+    }
+    return -1
+  },
+  openBook(book) {
+    if (!book) return
+    vibrateShort()
+    this.activeBook = book
+    this.confirmDel = false
+    this.showHud = false
+    this._tocMap = {}
+
+    readBookToc(book, (tocMap) => {
+      this._tocMap = tocMap || {}
+      const total = Math.max(1, Number(book.totalChapters) || 1)
+      let startIdx = Math.max(0, Math.min(total - 1, Number(book.chapterIdx) || 0))
+      if (!isChapterSynced(book, startIdx)) {
+        const firstOk = firstSyncedChapterIdx(book)
+        if (isChapterSynced(book, firstOk)) {
+          startIdx = firstOk
+        } else {
+          // Catalog synced, no chapter content yet -> show TOC directly
+          this.openToc()
+          showToast("目录已同步，正文尚未导入")
+          return
+        }
+      }
+      if (this.keepAwake) setKeepScreenOn(true)
+      this.setView("read")
+      this.loadChapter(startIdx)
+    })
+  },
+  loadChapter(idx) {
+    const book = this.activeBook
+    const total = Math.max(1, Number(book.totalChapters) || 1)
+    const target = Math.max(0, Math.min(total - 1, Number(idx) || 0))
+    const nextIdx = this.findAdjacentSynced(target, 1)
+
+    this.curChapterIdx = target
+    this.curChapterTitle = this.getChapterTitle(target)
+    this.curChapterPos = `第 ${target + 1}/${total} 章`
+    this.curChapterShort = `${target + 1}/${total}`
+    this.curPct = Math.round(((target + 1) / total) * 100)
+    this.hasNextChapter = nextIdx >= 0
+    this.nextBtnLabel = nextIdx === target + 1 ? "下一章" : `跳至第 ${nextIdx + 1} 章`
+    this.chapterParas = ["正在加载章节..."]
+
+    readChapterContent(book, target, (text) => {
+      this.chapterParas = splitParagraphs(text)
+      this.scrollReaderTop()
+      this.syncBookmarkState()
+      if (this.autoSpeed > 0 && !this.showHud) this.startAutoScroll()
+      const legacyCh = Array.isArray(book.chapters) ? book.chapters[target] : null
+      if (book.id && !(legacyCh && legacyCh.sampleText !== undefined)) {
+        updateEbookProgress(book.id, target, this.curPct)
+      }
+    })
+  },
+  closeBook() {
+    vibrateShort()
+    this.stopAutoScroll()
+    setKeepScreenOn(false)
+    this.chapterParas = []
+    this.setView("shelf")
+    this.loadShelf()
+  },
+  prevChapter() {
+    vibrateShort()
+    const prevIdx = this.findAdjacentSynced(this.curChapterIdx, -1)
+    if (prevIdx >= 0) {
+      this.showHud = false
+      this.loadChapter(prevIdx)
+    } else {
+      showToast("已是第一篇已导入章节")
+    }
+  },
+  nextChapter() {
+    vibrateShort()
+    const nextIdx = this.findAdjacentSynced(this.curChapterIdx, 1)
+    if (nextIdx >= 0) {
+      this.showHud = false
+      this.loadChapter(nextIdx)
+    } else {
+      showToast("后续章节尚未导入，可在手机端继续同步")
+    }
+  },
+  toggleHud() {
+    this.showHud = !this.showHud
+    if (this.showHud) this.stopAutoScroll()
+    else if (this.autoSpeed > 0) this.startAutoScroll()
+  },
+  renderTocPage(pageIdx) {
+    const all = this.tocAllIndices || []
+    const totalPages = Math.max(1, Math.ceil(all.length / TOC_PAGE_SIZE))
+    const p = Math.max(0, Math.min(totalPages - 1, Number(pageIdx) || 0))
+    this.tocPage = p
+    this.tocTotalPages = totalPages
+    const start = p * TOC_PAGE_SIZE
+    const end = Math.min(all.length, start + TOC_PAGE_SIZE)
+    const items = []
+    for (let i = start; i < end; i++) {
+      const idx = all[i]
+      const synced = isChapterSynced(this.activeBook, idx)
+      items.push({
+        idx,
+        title: this.getChapterTitle(idx),
+        active: idx === this.curChapterIdx,
+        synced,
+        badge: synced ? `#${idx + 1}` : "未导"
+      })
+    }
+    this.tocPageItems = items
+  },
+  openToc() {
+    vibrateShort()
+    this.stopAutoScroll()
+    this.tocTab = "all"
+    this.syncBookmarkState()
+    this.rebuildTocIndices()
+    this.confirmDel = false
+    this.setView("toc")
+  },
+  setTocTab(t) {
+    vibrateShort()
+    this.tocTab = t
+    this.rebuildTocIndices()
+  },
+  rebuildTocIndices() {
+    const book = this.activeBook
+    let all = []
+    if (this.tocTab === "bm") {
+      all = this.getBookBookmarks(book.id).slice()
+      this.tocSummaryText = all.length > 0 ? `已收藏 ${all.length} 个书签` : "暂无书签，阅读时可轻点添加"
+    } else {
+      const idxSet = {}
+      const mapKeys = Object.keys(this._tocMap || {})
+      for (let i = 0; i < mapKeys.length; i++) {
+        const n = Number(mapKeys[i])
+        if (!isNaN(n) && n >= 0) idxSet[n] = true
+      }
+      const ranges = Array.isArray(book.syncedRanges) ? book.syncedRanges : []
+      for (let i = 0; i < ranges.length; i++) {
+        const r = ranges[i]
+        if (Array.isArray(r) && r.length >= 2) {
+          for (let j = Number(r[0]); j <= Number(r[1]); j++) {
+            if (!isNaN(j) && j >= 0) idxSet[j] = true
+          }
+        }
+      }
+      all = Object.keys(idxSet)
+        .map((k) => Number(k))
+        .sort((a, b) => a - b)
+      if (all.length === 0) {
+        const total = Math.max(1, Number(book.totalChapters) || 1)
+        for (let i = 0; i < total; i++) all.push(i)
+      }
+      this.tocSummaryText = `目录 ${all.length} 章 · 已导 ${book.syncedCount || 0} 章`
+    }
+    this.tocAllIndices = all
+    const curPos = all.indexOf(this.curChapterIdx)
+    const initialPage = curPos >= 0 ? Math.floor(curPos / TOC_PAGE_SIZE) : 0
+    this.renderTocPage(initialPage)
+  },
+  stepTocPage(d) {
+    vibrateShort()
+    const next = this.tocPage + Number(d || 0)
+    if (next >= 0 && next < this.tocTotalPages) this.renderTocPage(next)
+  },
+  openOpt(askDel) {
+    vibrateShort()
+    this.stopAutoScroll()
+    this.syncBookmarkState()
+    this.confirmDel = !!askDel
+    this.setView("opt")
+  },
+  backToRead() {
+    vibrateShort()
+    this.confirmDel = false
+    this.showHud = false
+    if (this.activeBook && this.activeBook.syncedCount > 0 && this.chapterParas.length > 0) {
+      this.setView("read")
+      setKeepScreenOn(!!this.keepAwake || this.autoSpeed > 0)
+      if (this.autoSpeed > 0) this.startAutoScroll()
+    } else {
+      this.setView("toc")
+    }
+  },
+  backFromToc() {
+    vibrateShort()
+    this.confirmDel = false
+    this.showHud = false
+    if (this.activeBook && this.activeBook.syncedCount > 0 && this.chapterParas.length > 0) {
+      this.setView("read")
+      setKeepScreenOn(!!this.keepAwake || this.autoSpeed > 0)
+      if (this.autoSpeed > 0) this.startAutoScroll()
+    } else {
+      this.closeBook()
+    }
+  },
+  jumpChapter(ch) {
+    vibrateShort()
+    if (!ch) return
+    if (!ch.synced) {
+      showToast(`第 ${ch.idx + 1} 章尚未导入，请在手机插件同步`)
+      return
+    }
+    if (this.keepAwake) setKeepScreenOn(true)
+    this.setView("read")
+    this.showHud = false
+    this.loadChapter(ch.idx)
+  },
+  changeFont(delta) {
+    vibrateShort()
+    const next = Math.max(18, Math.min(38, this.fontSize + Number(delta || 0)))
+    this.fontSize = next
+    this.lineHeight = Math.round(next * 1.52)
+    this.savePrefs()
+  },
+  setTheme(id) {
+    vibrateShort()
+    this.applyTheme(id)
+    this.savePrefs()
+  },
+  toggleKeepAwake() {
+    vibrateShort()
+    this.keepAwake = !this.keepAwake
+    setKeepScreenOn(this.keepAwake && this.view === "read")
+    this.savePrefs()
+  },
+  setConfirmDel(v) {
+    vibrateShort()
+    this.confirmDel = !!v
+  },
+  confirmDelete() {
+    vibrateShort()
+    const bid = this.activeBook ? this.activeBook.id : ""
+    setKeepScreenOn(false)
+    deleteEbookById(bid, () => {
+      this.chapterParas = []
+      this._tocMap = {}
+      this.confirmDel = false
+      this.setView("shelf")
+      this.loadShelf()
+      showToast("已删除电子书")
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.sync-live-card {
+  border-color: rgba(43, 134, 255, 0.55);
+  background-color: #132138;
+}
+
+.book-title {
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.book-pct {
+  font-size: 22px;
+  font-weight: bold;
+  color: #2b86ff;
+}
+
+.toc-dim {
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.full-w {
+  width: 100%;
+}
+
+.dim-prev {
+  width: 100%;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  align-items: center;
+  justify-content: center;
+}
+
+.reader-wrap,
+.reader-scroll {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+}
+
+.reader-inner {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 52px 16px 110px 16px;
+}
+
+.ch-heading {
+  font-size: 30px;
+  font-weight: bold;
+  line-height: 40px;
+}
+
+.ch-meta {
+  font-size: 17px;
+  margin-top: 6px;
+  margin-bottom: 16px;
+}
+
+.para-text {
+  width: 100%;
+  margin-bottom: 14px;
+}
+
+.end-nav {
+  width: 100%;
+  flex-direction: column;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top-width: 1px;
+  border-top-color: rgba(255, 255, 255, 0.14);
+}
+
+.end-tip {
+  font-size: 18px;
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.hud-bottom {
+  position: absolute;
+  bottom: 12px;
+  left: 0;
+  width: 100%;
+  padding: 0 8px;
+}
+
+.hud-bar {
+  width: 100%;
+  height: 68px;
+  border-radius: 34px;
+  background-color: rgba(24, 24, 30, 0.94);
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  padding: 0 8px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hud-round {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background-color: #28282e;
+  background-image: url("/common/icons/btn_circle_dark.png");
+  background-size: 100% 100%;
+  align-items: center;
+  justify-content: center;
+  margin: 0 2px;
+}
+
+.hud-mid-btn {
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 22px;
+  background-color: #282832;
+  align-items: center;
+  justify-content: center;
+  margin: 0 2px;
+}
+
+.hud-bm-on {
+  background-color: #5c3b12;
+  border: 1px solid #fbbf24;
+}
+
+.mr-4 {
+  margin-right: 4px;
+}
+
+.hud-btn-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.hud-sub {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.ml-6 {
+  margin-left: 6px;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .reader-inner {
+    padding: 42px 8px 94px 8px;
+  }
+  .ch-heading {
+    font-size: 21px;
+    line-height: 28px;
+  }
+  .ch-meta {
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+  .hud-bottom {
+    padding: 0 4px;
+  }
+  .hud-bar {
+    height: 48px;
+    border-radius: 24px;
+    padding: 0 3px;
+  }
+  .hud-toc-hide-pill {
+    display: none;
+  }
+  .hud-round {
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+  }
+  .hud-mid-btn {
+    height: 28px;
+    padding: 0 5px;
+    border-radius: 14px;
+  }
+  .hud-btn-txt {
+    font-size: 12px;
+  }
+  .hud-sub {
+    font-size: 10px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .reader-inner {
+    padding: 88px 46px 124px 46px;
+  }
+  .hud-bottom {
+    bottom: 24px;
+    padding: 0 48px;
+  }
+}
+</style>

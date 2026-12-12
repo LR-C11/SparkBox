@@ -1,0 +1,153 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card col-center pomo-hero">
+          <text class="text-sm {{pomoPhase === 'focus' ? 'text-red' : 'text-green'}}">
+            {{ pomoPhase === "focus" ? "专注时段" : "短暂休息" }} · 今日 {{ pomoDone }} 番茄
+          </text>
+          <text class="big-num mt-6">{{ pomoDisplay }}</text>
+          <div class="bar-track mt-10">
+            <div class="bar-fill" style="width: {{pomoPct}}%; background-color: {{pomoPhase === 'focus' ? '#ff375f' : '#19ce79'}};"></div>
+          </div>
+        </div>
+
+        <div class="row-between mt-6">
+          <div class="btn-primary flex-1 mr-6" onclick="togglePomo">
+            <text class="btn-text">{{ pomoRunning ? "暂停" : "开始专注" }}</text>
+          </div>
+          <div class="btn-secondary" onclick="resetPomo">
+            <text class="btn-text">重置</text>
+          </div>
+        </div>
+
+        <div class="row-wrap mt-8">
+          <div class="chip {{pomoMins === 15 ? 'chip-active' : ''}}" onclick="setPomoMins(15)"><text class="chip-text">15分</text></div>
+          <div class="chip {{pomoMins === 25 ? 'chip-active' : ''}}" onclick="setPomoMins(25)"><text class="chip-text">25分</text></div>
+          <div class="chip {{pomoMins === 45 ? 'chip-active' : ''}}" onclick="setPomoMins(45)"><text class="chip-text">45分</text></div>
+          <div class="chip" onclick="switchPomoPhase"><text class="chip-text">切换休息</text></div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="番茄专注钟" right-icon="refresh" onrightclick="resetPomo"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getJson, setJson} from "../../common/utils/storage"
+import {formatDateStr} from "../../common/engines/lunar"
+import {vibrateShort, vibrateLong, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    pomoMins: 25,
+    pomoPhase: "focus",
+    pomoSecLeft: 1500,
+    pomoDisplay: "25:00",
+    pomoPct: 0,
+    pomoRunning: false,
+    pomoDone: 0
+  },
+  onInit() {
+    const now = new Date()
+    this._todayKey = formatDateStr(now.getFullYear(), now.getMonth() + 1, now.getDate())
+    getJson("pomo_stats", {date: "", count: 0}, (st) => {
+      this.pomoDone = st && st.date === this._todayKey ? st.count : 0
+    })
+    this.updatePomoView()
+  },
+  onHide() {
+    this.stopTimer()
+  },
+  onDestroy() {
+    this.stopTimer()
+    triggerGC()
+  },
+  stopTimer() {
+    if (this._pomoTimer) {
+      clearInterval(this._pomoTimer)
+      this._pomoTimer = null
+    }
+    this.pomoRunning = false
+    setKeepScreenOn(false)
+  },
+  setPomoMins(m) {
+    vibrateShort()
+    this.pomoMins = m
+    this.pomoPhase = "focus"
+    this.resetPomo()
+  },
+  switchPomoPhase() {
+    vibrateShort()
+    this.pomoPhase = this.pomoPhase === "focus" ? "break" : "focus"
+    this.resetPomo()
+  },
+  togglePomo() {
+    vibrateShort()
+    if (this.pomoRunning) {
+      this.stopTimer()
+    } else {
+      this.pomoRunning = true
+      setKeepScreenOn(true)
+      this._pomoTimer = setInterval(() => {
+        if (this.pomoSecLeft > 0) {
+          this.pomoSecLeft--
+          this.updatePomoView()
+        } else {
+          vibrateLong(true)
+          this.stopTimer()
+          if (this.pomoPhase === "focus") {
+            this.pomoDone++
+            setJson("pomo_stats", {date: this._todayKey, count: this.pomoDone})
+            showToast("完成一个番茄，休息 5 分钟")
+            this.pomoPhase = "break"
+            this.pomoSecLeft = 300
+          } else {
+            showToast("休息结束，继续专注")
+            this.pomoPhase = "focus"
+            this.pomoSecLeft = this.pomoMins * 60
+          }
+          this.updatePomoView()
+        }
+      }, 1000)
+    }
+  },
+  resetPomo() {
+    this.stopTimer()
+    this.pomoSecLeft = this.pomoPhase === "focus" ? this.pomoMins * 60 : 300
+    this.updatePomoView()
+  },
+  updatePomoView() {
+    const total = this.pomoPhase === "focus" ? this.pomoMins * 60 : 300
+    const m = Math.floor(this.pomoSecLeft / 60)
+    const s = this.pomoSecLeft % 60
+    this.pomoDisplay = `${m < 10 ? "0" + m : m}:${s < 10 ? "0" + s : s}`
+    this.pomoPct = Math.round(((total - this.pomoSecLeft) / Math.max(1, total)) * 100)
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.pomo-hero {
+  padding-top: 22px;
+  padding-bottom: 22px;
+}
+
+.big-num {
+  font-size: 62px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .big-num {
+    font-size: 42px;
+  }
+}
+</style>

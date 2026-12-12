@@ -1,0 +1,275 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+<import name="sb-keypad" src="../../components/sb-keypad.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll id="codesScroll" class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- 1. Saved Codes List -->
+        <div if="{{view === 'list'}}" class="col-full">
+          <div class="card-row" for="{{c in codes}}" tid="id" onclick="openCode(c)">
+            <div class="col flex-1">
+              <text class="text-md">{{ c.label }}</text>
+              <text class="text-xs mt-4 code-val-line">{{ c.value }}</text>
+            </div>
+            <div class="fmt-tag">
+              <text class="fmt-txt">{{ c.format === "barcode" ? "条码" : "QR" }}</text>
+            </div>
+          </div>
+
+          <div class="btn-secondary mt-8" onclick="goSync">
+            <text class="btn-text">通过 AstroBox 推送付款/会员码</text>
+          </div>
+        </div>
+
+        <!-- 2. Show QR / Code128 Barcode -->
+        <div if="{{view === 'show'}}" class="col-full col-center">
+          <text class="text-md mb-8">{{ activeCode.label }}</text>
+
+          <div if="{{activeCode.format !== 'barcode'}}" class="qr-card">
+            <qrcode value="{{activeCode.value}}" style="width: {{qrSize}}px; height: {{qrSize}}px; color: #000000; background-color: #ffffff;"></qrcode>
+          </div>
+
+          <div if="{{activeCode.format === 'barcode'}}" class="qr-card barcode-card">
+            <barcode value="{{activeCode.value}}" style="width: {{barcodeW}}px; height: 110px; color: #000000; background-color: #ffffff;"></barcode>
+          </div>
+
+          <text class="text-sm mt-10 text-center">{{ activeCode.value }}</text>
+          <text class="text-xs mt-4 text-center">屏幕已自动提亮以利扫码</text>
+        </div>
+
+        <!-- 3. Add Custom Code -->
+        <div if="{{view === 'add'}}" class="col-full">
+          <div class="row-between mb-8">
+            <div class="btn-sm flex-1 mr-6 {{newFmt === 'qrcode' ? 'btn-sm-active' : ''}}" onclick="setFmt('qrcode')">
+              <text class="btn-sm-text">二维码 QR</text>
+            </div>
+            <div class="btn-sm flex-1 {{newFmt === 'barcode' ? 'btn-sm-active' : ''}}" onclick="setFmt('barcode')">
+              <text class="btn-sm-text">条形码 Code128</text>
+            </div>
+          </div>
+
+          <div class="card">
+            <text class="text-xs">{{ newFmt === "barcode" ? "Code128 限 20 字节内英文数字" : "输入文本/链接/卡号" }}</text>
+            <text class="text-md text-blue mt-6">{{ newVal || "点击下方键盘输入" }}</text>
+          </div>
+
+          <sb-keypad
+            mode="text"
+            show-confirm="{{true}}"
+            onkey="onKey"
+            onbackspace="onBack"
+            onclear="onClear"
+            onconfirm="saveCode"
+          ></sb-keypad>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="{{view === 'add' ? '新建生码' : '快捷生码'}}"
+      custom-back="{{view !== 'list'}}"
+      onbackclick="backToList"
+      right-icon="{{view === 'list' ? 'plus' : view === 'show' ? 'trash' : 'check'}}"
+      right-type="{{view === 'show' ? 'danger' : 'primary'}}"
+      onrightclick="onRightAction"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, setJson} from "../../common/utils/storage"
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {
+  vibrateShort,
+  showToast,
+  boostScreenBrightness,
+  restoreScreenBrightness,
+  triggerGC
+} from "../../common/utils/hardware"
+
+const DEFAULT_CODES = [
+  {id: "qr_repo", label: "SuperBox 开源项目", value: "https://github.com/superbox-vela/SuperBox", format: "qrcode"},
+  {id: "bar_demo", label: "会员卡示例 (Code128)", value: "SUPERBOX2026", format: "barcode"}
+]
+
+export default {
+  private: {
+    view: "list",
+    codes: [],
+    activeCode: {id: "", label: "", value: "", format: "qrcode"},
+    qrSize: 220,
+    barcodeW: 260,
+    newFmt: "qrcode",
+    newVal: ""
+  },
+  onInit() {
+    this._lastSyncAt = 0
+    this._confirmDelAt = 0
+    const applyProf = (prof) => {
+      if (!prof) return
+      this.qrSize = prof.qrSize
+      this.barcodeW = prof.isPill ? Math.max(144, prof.width - 24) : Math.min(280, prof.width - 48)
+    }
+    applyProf(getDeviceProfile())
+    initDeviceProfile(applyProf)
+    this._unsubSync = subscribeSyncState((st) => {
+      if (st && st.lastSyncAt && st.lastSyncAt !== this._lastSyncAt) {
+        this._lastSyncAt = st.lastSyncAt
+        this.loadCodes()
+      }
+    })
+  },
+  loadCodes() {
+    getJson("saved_codes", null, (arr) => {
+      this.codes = Array.isArray(arr) ? arr : DEFAULT_CODES.slice()
+    })
+  },
+  resetScroll() {
+    try {
+      const el = this.$element("codesScroll")
+      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
+    } catch (e) {}
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadCodes()
+  },
+  onHide() {
+    restoreScreenBrightness()
+  },
+  onDestroy() {
+    restoreScreenBrightness()
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  onBackPress() {
+    if (this.view !== "list") {
+      this.backToList()
+      return true
+    }
+    return false
+  },
+  backToList() {
+    restoreScreenBrightness()
+    this._confirmDelAt = 0
+    this.view = "list"
+    this.resetScroll()
+  },
+  openCode(c) {
+    vibrateShort()
+    this.activeCode = c
+    this._confirmDelAt = 0
+    boostScreenBrightness(true, 255)
+    this.view = "show"
+    this.resetScroll()
+  },
+  onRightAction() {
+    if (this.view === "list") {
+      this.newVal = ""
+      this.view = "add"
+      this.resetScroll()
+    } else if (this.view === "show") {
+      const now = Date.now()
+      if (now - this._confirmDelAt > 3000) {
+        this._confirmDelAt = now
+        showToast("再点一次确认删除")
+        return
+      }
+      this._confirmDelAt = 0
+      const targetId = this.activeCode.id
+      getJson("saved_codes", null, (latest) => {
+        const cur = Array.isArray(latest) ? latest : this.codes
+        const next = cur.filter((x) => x && x.id !== targetId)
+        this.codes = next
+        setJson("saved_codes", next)
+        showToast("已删除")
+        this.backToList()
+      })
+    } else if (this.view === "add") {
+      this.saveCode()
+    }
+  },
+  setFmt(f) {
+    vibrateShort()
+    this.newFmt = f
+    if (f === "barcode" && this.newVal.length > 20) this.newVal = this.newVal.slice(0, 20)
+  },
+  onKey(e) {
+    const ch = e && e.detail ? e.detail.key : ""
+    const maxLen = this.newFmt === "barcode" ? 20 : 120
+    if (this.newVal.length < maxLen) this.newVal += ch
+  },
+  onBack() {
+    this.newVal = this.newVal.slice(0, -1)
+  },
+  onClear() {
+    this.newVal = ""
+  },
+  saveCode() {
+    const val = this.newVal.trim()
+    if (!val) {
+      showToast("内容不能为空")
+      return
+    }
+    if (this.newFmt === "barcode" && !/^[\x20-\x7E]{1,20}$/.test(val)) {
+      showToast("条码仅支持 20 位内英文数字")
+      return
+    }
+    getJson("saved_codes", null, (latest) => {
+      const list = Array.isArray(latest) ? latest.slice() : this.codes.slice()
+      list.unshift({
+        id: "c_" + Date.now(),
+        label: this.newFmt === "barcode" ? "条码 " + val.slice(0, 8) : "二维码 " + val.slice(0, 8),
+        value: val,
+        format: this.newFmt
+      })
+      this.codes = list.slice(0, 20)
+      setJson("saved_codes", this.codes)
+      showToast("已保存")
+      this.view = "list"
+      this.resetScroll()
+    })
+  },
+  goSync() {
+    router.push({uri: "/pages/sync", params: {}})
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.code-val-line {
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.fmt-tag {
+  background-color: #0d6eff;
+  border-radius: 14px;
+  padding-left: 10px;
+  padding-right: 10px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  margin-left: 8px;
+}
+
+.fmt-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.barcode-card {
+  width: 100%;
+  padding-top: 22px;
+  padding-bottom: 22px;
+}
+</style>

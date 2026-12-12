@@ -1,0 +1,193 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card-row timer-bar">
+          <text class="text-md">{{ matchClock }}</text>
+          <div class="row">
+            <div class="btn-sm mr-6 {{matchRunning ? 'btn-sm-active' : ''}}" onclick="toggleMatchTimer">
+              <text class="btn-sm-text">{{ matchRunning ? "暂停" : "计时" }}</text>
+            </div>
+            <div class="btn-sm" onclick="swapSides"><text class="btn-sm-text">换边</text></div>
+          </div>
+        </div>
+
+        <div class="score-split">
+          <div class="team-box team-red">
+            <div class="team-tap" onclick="addScore('red', 1)">
+              <text class="team-label">红队</text>
+              <text class="team-score">{{ redScore }}</text>
+            </div>
+            <div class="row mt-6">
+              <div class="mini-btn mr-6" onclick="addScore('red', -1)"><text class="mini-txt">-1</text></div>
+              <div class="mini-btn" onclick="addScore('red', 2)"><text class="mini-txt">+2</text></div>
+            </div>
+          </div>
+
+          <div class="team-box team-blue">
+            <div class="team-tap" onclick="addScore('blue', 1)">
+              <text class="team-label">蓝队</text>
+              <text class="team-score">{{ blueScore }}</text>
+            </div>
+            <div class="row mt-6">
+              <div class="mini-btn mr-6" onclick="addScore('blue', -1)"><text class="mini-txt">-1</text></div>
+              <div class="mini-btn" onclick="addScore('blue', 2)"><text class="mini-txt">+2</text></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="btn-secondary mt-8" onclick="resetScores">
+          <text class="btn-text">归零重置</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="记分牌" right-icon="refresh" onrightclick="resetScores"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    redScore: 0,
+    blueScore: 0,
+    matchSec: 0,
+    matchClock: "00:00",
+    matchRunning: false
+  },
+  onHide() {
+    this.stopTimer()
+  },
+  onDestroy() {
+    this.stopTimer()
+    triggerGC()
+  },
+  stopTimer() {
+    if (this._matchTimer) {
+      clearInterval(this._matchTimer)
+      this._matchTimer = null
+    }
+    this.matchRunning = false
+  },
+  addScore(side, delta) {
+    vibrateShort()
+    if (side === "red") this.redScore = Math.max(0, this.redScore + delta)
+    else this.blueScore = Math.max(0, this.blueScore + delta)
+  },
+  swapSides() {
+    vibrateShort()
+    const t = this.redScore
+    this.redScore = this.blueScore
+    this.blueScore = t
+  },
+  toggleMatchTimer() {
+    vibrateShort()
+    if (this.matchRunning) {
+      this.stopTimer()
+    } else {
+      this.matchRunning = true
+      this._matchTimer = setInterval(() => {
+        this.matchSec++
+        const m = Math.floor(this.matchSec / 60)
+        const s = this.matchSec % 60
+        this.matchClock = `${m < 10 ? "0" + m : m}:${s < 10 ? "0" + s : s}`
+      }, 1000)
+    }
+  },
+  resetScores() {
+    vibrateShort()
+    this.redScore = 0
+    this.blueScore = 0
+    this.matchSec = 0
+    this.matchClock = "00:00"
+    this.stopTimer()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.timer-bar {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.score-split {
+  width: 100%;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.team-box {
+  width: 48%;
+  border-radius: 32px;
+  padding: 14px;
+  flex-direction: column;
+  align-items: center;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+}
+
+.team-tap {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.team-red {
+  background-color: #42141a;
+  border-color: rgba(255, 90, 90, 0.56);
+}
+
+.team-blue {
+  background-color: #10264a;
+  border-color: rgba(96, 165, 255, 0.56);
+}
+
+.team-label {
+  font-size: 22px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.team-score {
+  font-size: 54px;
+  font-weight: bold;
+  color: #ffffff;
+  margin-top: 4px;
+}
+
+.mini-btn {
+  width: 52px;
+  height: 38px;
+  border-radius: 19px;
+  background-color: rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  align-items: center;
+  justify-content: center;
+}
+
+.mini-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .score-split {
+    flex-direction: column;
+  }
+  .team-box {
+    width: 100%;
+    margin-bottom: 8px;
+    border-radius: 22px;
+  }
+  .team-score {
+    font-size: 42px;
+  }
+}
+</style>

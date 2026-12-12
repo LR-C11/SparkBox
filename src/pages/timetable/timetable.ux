@@ -1,0 +1,208 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-wrap mb-8">
+          <div
+            class="chip {{ttDay === d.idx ? 'chip-active' : ''}}"
+            for="{{d in weekTabs}}"
+            onclick="selectTtDay(d.idx)"
+          >
+            <text class="chip-text">{{ d.label }}</text>
+          </div>
+        </div>
+
+        <div if="{{showAdd}}" class="card">
+          <text class="text-sm mb-6">选择上课时段</text>
+          <div class="row-wrap">
+            <div
+              class="chip {{selSlot === s ? 'chip-active' : ''}}"
+              for="{{s in timeSlots}}"
+              onclick="pickSlot(s)"
+            >
+              <text class="chip-text">{{ s }}</text>
+            </div>
+          </div>
+
+          <text class="text-sm mt-6 mb-6">选择课程名称</text>
+          <div class="row-wrap">
+            <div
+              class="chip {{selCourse === c ? 'chip-active' : ''}}"
+              for="{{c in coursePresets}}"
+              onclick="pickCourse(c)"
+            >
+              <text class="chip-text">{{ c }}</text>
+            </div>
+          </div>
+
+          <div class="btn-primary mt-8" onclick="confirmAddClass">
+            <text class="btn-text">添加到{{ dayLabel }}课表</text>
+          </div>
+        </div>
+
+        <div
+          class="card"
+          for="{{(idx, c) in todayClasses}}"
+          onlongpress="removeClass(idx)"
+        >
+          <div class="row-between">
+            <text class="text-md flex-1 tt-name">{{ c.name }}</text>
+            <text class="text-sm text-blue ml-6">{{ c.time }}</text>
+          </div>
+          <text if="{{c.room}}" class="text-xs mt-4">{{ c.room }}</text>
+        </div>
+
+        <div if="{{todayClasses.length === 0 && !showAdd}}" class="card col-center empty-tt">
+          <text class="text-md">{{ dayLabel }}暂无课程安排</text>
+          <text class="text-xs mt-6 text-center">点右上角 + 自主添加，或通过 AstroBox 同步课表</text>
+        </div>
+
+        <text if="{{todayClasses.length > 0}}" class="text-xs text-center mt-6">长按课程卡片可删除</text>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="课程表"
+      right-icon="{{showAdd ? 'close' : 'plus'}}"
+      right-type="primary"
+      onrightclick="toggleAdd"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getJson, setJson} from "../../common/utils/storage"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+const EMPTY_TIMETABLE = {0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []}
+const WEEK_TABS = [
+  {idx: 1, label: "周一"},
+  {idx: 2, label: "周二"},
+  {idx: 3, label: "周三"},
+  {idx: 4, label: "周四"},
+  {idx: 5, label: "周五"},
+  {idx: 6, label: "周六"},
+  {idx: 0, label: "周日"}
+]
+
+export default {
+  private: {
+    ttDay: 1,
+    dayLabel: "周一",
+    weekTabs: WEEK_TABS,
+    todayClasses: [],
+    showAdd: false,
+    timeSlots: ["08:00-09:40", "10:00-11:40", "14:00-15:40", "16:00-17:40", "19:00-20:40"],
+    coursePresets: ["高等数学", "大学英语", "数据结构", "操作系统", "计算机网络", "线性代数", "大学物理", "体育", "实验课", "专业选修", "晚自习"],
+    selSlot: "08:00-09:40",
+    selCourse: "高等数学"
+  },
+  onInit() {
+    initInterconnect(true)
+    this._ttData = Object.assign({}, EMPTY_TIMETABLE)
+    this.ttDay = new Date().getDay()
+    this.updateDayLabel()
+    this._unsubSync = subscribeSyncState((st) => {
+      if (st && st.phase === "success") {
+        this.loadTimetable()
+      }
+    })
+    this.loadTimetable()
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadTimetable()
+  },
+  onDestroy() {
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  loadTimetable() {
+    getJson("timetable", EMPTY_TIMETABLE, (data) => {
+      this._ttData = data && typeof data === "object" ? Object.assign({}, EMPTY_TIMETABLE, data) : Object.assign({}, EMPTY_TIMETABLE)
+      const list = this._ttData[this.ttDay] || this._ttData[String(this.ttDay)]
+      this.todayClasses = Array.isArray(list) ? list : []
+    })
+  },
+  updateDayLabel() {
+    for (let i = 0; i < WEEK_TABS.length; i++) {
+      if (WEEK_TABS[i].idx === this.ttDay) {
+        this.dayLabel = WEEK_TABS[i].label
+        return
+      }
+    }
+  },
+  toggleAdd() {
+    this.showAdd = !this.showAdd
+  },
+  selectTtDay(idx) {
+    vibrateShort()
+    this.ttDay = idx
+    this.updateDayLabel()
+    const list = this._ttData[idx] || this._ttData[String(idx)]
+    this.todayClasses = Array.isArray(list) ? list : []
+  },
+  pickSlot(s) {
+    vibrateShort()
+    this.selSlot = s
+  },
+  pickCourse(c) {
+    vibrateShort()
+    this.selCourse = c
+  },
+  confirmAddClass() {
+    vibrateShort()
+    const arr = (Array.isArray(this._ttData[this.ttDay]) ? this._ttData[this.ttDay] : []).slice()
+    arr.push({time: this.selSlot, name: this.selCourse, room: ""})
+    arr.sort((a, b) => String(a.time).localeCompare(String(b.time)))
+    this._ttData[this.ttDay] = arr
+    this.todayClasses = arr
+    setJson("timetable", this._ttData)
+    this.showAdd = false
+    showToast(`已添加「${this.selCourse}」`)
+  },
+  removeClass(idx) {
+    vibrateShort()
+    const now = Date.now()
+    const key = `${this.ttDay}:${idx}`
+    if (this._delKey !== key || now - (this._delAt || 0) > 3000) {
+      this._delKey = key
+      this._delAt = now
+      showToast("再长按一次删除该课程")
+      return
+    }
+    this._delKey = ""
+    const arr = (Array.isArray(this._ttData[this.ttDay]) ? this._ttData[this.ttDay] : []).slice()
+    const removed = arr.splice(idx, 1)[0]
+    this._ttData[this.ttDay] = arr
+    this.todayClasses = arr
+    setJson("timetable", this._ttData)
+    if (removed) showToast(`已删除「${removed.name}」`)
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.tt-name {
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.ml-6 {
+  margin-left: 6px;
+}
+
+.empty-tt {
+  padding-top: 28px;
+  padding-bottom: 28px;
+}
+</style>

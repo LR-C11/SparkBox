@@ -1,0 +1,143 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-between mb-8">
+          <div class="btn-sm flex-1 mr-6 {{dcTab === 'offset' ? 'btn-sm-active' : ''}}" onclick="setDcTab('offset')">
+            <text class="btn-sm-text">日期推算</text>
+          </div>
+          <div class="btn-sm flex-1 {{dcTab === 'diff' ? 'btn-sm-active' : ''}}" onclick="setDcTab('diff')">
+            <text class="btn-sm-text">间隔天数</text>
+          </div>
+        </div>
+
+        <div if="{{dcTab === 'offset'}}" class="col-full">
+          <div class="card col-center">
+            <text class="text-xs">基准：{{ baseDateStr }} {{ dcDelta >= 0 ? "之后" : "之前" }} {{ dcDeltaAbs }} 天</text>
+            <text class="text-xl text-blue mt-8">{{ offsetResultDate }}</text>
+            <text class="text-sm mt-4">{{ offsetResultSub }}</text>
+          </div>
+          <div class="row-wrap mt-6">
+            <div class="chip" onclick="shiftOffset(-365)"><text class="chip-text">-1年</text></div>
+            <div class="chip" onclick="shiftOffset(-30)"><text class="chip-text">-30天</text></div>
+            <div class="chip" onclick="shiftOffset(-7)"><text class="chip-text">-7天</text></div>
+            <div class="chip" onclick="shiftOffset(-1)"><text class="chip-text">-1天</text></div>
+            <div class="chip" onclick="shiftOffset(1)"><text class="chip-text">+1天</text></div>
+            <div class="chip" onclick="shiftOffset(7)"><text class="chip-text">+7天</text></div>
+            <div class="chip" onclick="shiftOffset(30)"><text class="chip-text">+30天</text></div>
+            <div class="chip" onclick="shiftOffset(100)"><text class="chip-text">+100天</text></div>
+            <div class="chip" onclick="shiftOffset(365)"><text class="chip-text">+1年</text></div>
+          </div>
+          <div class="btn-secondary mt-6" onclick="resetDcOffset"><text class="btn-text">重置为今天</text></div>
+        </div>
+
+        <div if="{{dcTab === 'diff'}}" class="col-full">
+          <div class="card col-center">
+            <text class="text-xs">{{ diffStartStr }} 至 {{ diffEndStr }}</text>
+            <text class="text-xl text-green mt-8">{{ diffResultDays }} 天</text>
+            <text class="text-sm mt-4">约 {{ diffWeeksText }}</text>
+          </div>
+          <div class="card">
+            <text class="text-xs mb-6">调整结束日期</text>
+            <div class="row-wrap dc-btn-row">
+              <div class="btn-sm dc-btn" onclick="shiftDiffEnd(-30)"><text class="btn-sm-text">-月</text></div>
+              <div class="btn-sm dc-btn" onclick="shiftDiffEnd(-1)"><text class="btn-sm-text">-天</text></div>
+              <div class="btn-sm dc-btn" onclick="shiftDiffEnd(1)"><text class="btn-sm-text">+天</text></div>
+              <div class="btn-sm dc-btn" onclick="shiftDiffEnd(30)"><text class="btn-sm-text">+月</text></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="日期计算"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {addDays, diffDays, formatDateStr} from "../../common/engines/lunar"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    dcTab: "offset",
+    baseDateStr: "",
+    dcDelta: 100,
+    dcDeltaAbs: 100,
+    offsetResultDate: "",
+    offsetResultSub: "",
+    diffStartStr: "",
+    diffEndStr: "",
+    diffResultDays: 0,
+    diffWeeksText: ""
+  },
+  onInit() {
+    const now = new Date()
+    this._y = now.getFullYear()
+    this._m = now.getMonth() + 1
+    this._d = now.getDate()
+    this._diffEndDelta = 30
+    this.baseDateStr = formatDateStr(this._y, this._m, this._d)
+    this.diffStartStr = this.baseDateStr
+    this.updateDateOffset()
+    this.updateDateDiff()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  setDcTab(t) {
+    vibrateShort()
+    this.dcTab = t
+  },
+  shiftOffset(delta) {
+    vibrateShort()
+    this.dcDelta += delta
+    this.updateDateOffset()
+  },
+  resetDcOffset() {
+    vibrateShort()
+    this.dcDelta = 0
+    this.updateDateOffset()
+  },
+  updateDateOffset() {
+    this.dcDeltaAbs = Math.abs(this.dcDelta)
+    const res = addDays(this._y, this._m, this._d, this.dcDelta)
+    this.offsetResultDate = formatDateStr(res.year, res.month, res.day)
+    this.offsetResultSub = `${res.weekday} · 农历 ${res.lunar.monthText}${res.lunar.dayText}`
+  },
+  shiftDiffEnd(delta) {
+    vibrateShort()
+    this._diffEndDelta += delta
+    this.updateDateDiff()
+  },
+  updateDateDiff() {
+    const end = addDays(this._y, this._m, this._d, this._diffEndDelta)
+    this.diffEndStr = formatDateStr(end.year, end.month, end.day)
+    const d = Math.abs(diffDays(this._y, this._m, this._d, end.year, end.month, end.day))
+    this.diffResultDays = d
+    this.diffWeeksText = `${Math.floor(d / 7)} 周零 ${d % 7} 天`
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.dc-btn-row {
+  justify-content: space-between;
+}
+
+.dc-btn {
+  margin-bottom: 6px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .dc-btn {
+    width: 48%;
+    padding: 0 4px;
+  }
+}
+</style>

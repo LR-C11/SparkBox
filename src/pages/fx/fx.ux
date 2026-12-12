@@ -1,0 +1,319 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- 主换算显示卡片 -->
+        <div class="card fx-hero">
+          <div class="row-between">
+            <div class="cur-pill" onclick="cycleFrom">
+              <text class="cur-code">{{ fromCode }}</text>
+              <text class="cur-name">{{ fromName }}</text>
+            </div>
+            <div class="swap-btn" onclick="swapPair">
+              <text class="swap-txt">互换</text>
+            </div>
+            <div class="cur-pill" onclick="cycleTo">
+              <text class="cur-code">{{ toCode }}</text>
+              <text class="cur-name">{{ toName }}</text>
+            </div>
+          </div>
+
+          <div class="row-between mt-10">
+            <text class="text-sm flex-1 fx-line-trim">{{ amountStr }} {{ fromCode }}</text>
+            <text class="text-xs text-blue fx-line-trim">{{ rateLabel }}</text>
+          </div>
+          <text class="result-big mt-6">{{ resultStr }} {{ toCode }}</text>
+          <text class="text-xs mt-4">{{ updatedText }}</text>
+        </div>
+
+        <!-- 快捷金额 -->
+        <div class="row-wrap mt-6">
+          <div class="chip" for="{{amt in quickAmounts}}" onclick="setAmount(amt)">
+            <text class="chip-text">{{ amt }}</text>
+          </div>
+        </div>
+
+        <!-- 紧凑数字键盘 -->
+        <div class="card mt-6">
+          <div class="row-between mb-6">
+            <div class="k-btn mr-4" onclick="tapKey('1')"><text class="k-txt">1</text></div>
+            <div class="k-btn mr-4" onclick="tapKey('2')"><text class="k-txt">2</text></div>
+            <div class="k-btn" onclick="tapKey('3')"><text class="k-txt">3</text></div>
+          </div>
+          <div class="row-between mb-6">
+            <div class="k-btn mr-4" onclick="tapKey('4')"><text class="k-txt">4</text></div>
+            <div class="k-btn mr-4" onclick="tapKey('5')"><text class="k-txt">5</text></div>
+            <div class="k-btn" onclick="tapKey('6')"><text class="k-txt">6</text></div>
+          </div>
+          <div class="row-between mb-6">
+            <div class="k-btn mr-4" onclick="tapKey('7')"><text class="k-txt">7</text></div>
+            <div class="k-btn mr-4" onclick="tapKey('8')"><text class="k-txt">8</text></div>
+            <div class="k-btn" onclick="tapKey('9')"><text class="k-txt">9</text></div>
+          </div>
+          <div class="row-between">
+            <div class="k-btn mr-4" onclick="tapKey('.')"><text class="k-txt">.</text></div>
+            <div class="k-btn mr-4" onclick="tapKey('0')"><text class="k-txt">0</text></div>
+            <div class="k-btn k-del" onclick="tapBack"><text class="k-txt">退格</text></div>
+          </div>
+        </div>
+
+        <div class="btn-secondary mt-8" onclick="openSync">
+          <text class="btn-text">通过 AstroBox 同步实时汇率</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="汇率换算" right-text="清零" onrightclick="clearAmount"></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson} from "../../common/utils/storage"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+const CURRENCIES = [
+  {code: "CNY", name: "人民币"},
+  {code: "USD", name: "美元"},
+  {code: "HKD", name: "港币"},
+  {code: "JPY", name: "日元"},
+  {code: "EUR", name: "欧元"},
+  {code: "GBP", name: "英镑"},
+  {code: "KRW", name: "韩元"},
+  {code: "TWD", name: "新台币"}
+]
+
+// Offline fallback rates relative to 1 CNY (replaced automatically when AstroBox pushes live rates)
+const DEFAULT_RATES_CNY = {
+  CNY: 1,
+  USD: 0.138,
+  HKD: 1.078,
+  JPY: 21.1,
+  EUR: 0.128,
+  GBP: 0.109,
+  KRW: 192.0,
+  TWD: 4.46
+}
+
+export default {
+  private: {
+    fromIdx: 1, // USD
+    toIdx: 0, // CNY
+    fromCode: "USD",
+    fromName: "美元",
+    toCode: "CNY",
+    toName: "人民币",
+    amountStr: "100",
+    resultStr: "724.64",
+    rateLabel: "1 USD = 7.2464 CNY",
+    updatedText: "内置参考汇率 · 支持插件联网更新",
+    quickAmounts: ["10", "50", "100", "500", "1000"]
+  },
+  onInit() {
+    this._rates = Object.assign({}, DEFAULT_RATES_CNY)
+    initInterconnect(true)
+    this._unsub = subscribeSyncState((st) => {
+      if (st && st.phase === "success") this.loadRates()
+    })
+    this.recalc()
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadRates()
+  },
+  onDestroy() {
+    if (this._unsub) {
+      this._unsub()
+      this._unsub = null
+    }
+    triggerGC()
+  },
+  loadRates() {
+    getJson("fx_rates", null, (saved) => {
+      if (saved && saved.rates && typeof saved.rates === "object") {
+        this._rates = Object.assign({}, DEFAULT_RATES_CNY, saved.rates)
+        if (saved.updatedAt) {
+          const d = new Date(Number(saved.updatedAt))
+          const mo = d.getMonth() + 1
+          const day = d.getDate()
+          const hh = d.getHours() < 10 ? "0" + d.getHours() : d.getHours()
+          const mm = d.getMinutes() < 10 ? "0" + d.getMinutes() : d.getMinutes()
+          this.updatedText = `实时汇率更新于 ${mo}/${day} ${hh}:${mm}`
+        } else {
+          this.updatedText = "已同步最新实时汇率"
+        }
+      }
+      this.recalc()
+    })
+  },
+  recalc() {
+    const fc = CURRENCIES[this.fromIdx]
+    const tc = CURRENCIES[this.toIdx]
+    this.fromCode = fc.code
+    this.fromName = fc.name
+    this.toCode = tc.code
+    this.toName = tc.name
+    const rFrom = Number(this._rates[fc.code]) || 1
+    const rTo = Number(this._rates[tc.code]) || 1
+    const unitRate = rTo / rFrom
+    const amt = parseFloat(this.amountStr) || 0
+    const res = amt * unitRate
+    this.rateLabel = `1 ${fc.code} = ${unitRate >= 10 ? unitRate.toFixed(2) : unitRate.toFixed(4)} ${tc.code}`
+    this.resultStr = res >= 10000 ? res.toFixed(1) : res.toFixed(2)
+  },
+  cycleFrom() {
+    vibrateShort()
+    this.fromIdx = (this.fromIdx + 1) % CURRENCIES.length
+    this.recalc()
+  },
+  cycleTo() {
+    vibrateShort()
+    this.toIdx = (this.toIdx + 1) % CURRENCIES.length
+    this.recalc()
+  },
+  swapPair() {
+    vibrateShort()
+    const t = this.fromIdx
+    this.fromIdx = this.toIdx
+    this.toIdx = t
+    this.recalc()
+  },
+  setAmount(val) {
+    vibrateShort()
+    this.amountStr = String(val)
+    this.recalc()
+  },
+  tapKey(k) {
+    vibrateShort()
+    if (k === "." && this.amountStr.indexOf(".") >= 0) return
+    if (this.amountStr === "0" && k !== ".") this.amountStr = k
+    else if (this.amountStr.length < 10) this.amountStr += k
+    this.recalc()
+  },
+  tapBack() {
+    vibrateShort()
+    this.amountStr = this.amountStr.length > 1 ? this.amountStr.slice(0, -1) : "0"
+    this.recalc()
+  },
+  clearAmount() {
+    vibrateShort()
+    this.amountStr = "0"
+    this.recalc()
+  },
+  openSync() {
+    vibrateShort()
+    router.push({uri: "/pages/sync", params: {}})
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.fx-hero {
+  background-color: #132138;
+  border-color: rgba(43, 134, 255, 0.45);
+}
+
+.cur-pill {
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background-color: #1d2c4a;
+}
+
+.cur-code {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.cur-name {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.swap-btn {
+  padding: 8px 12px;
+  border-radius: 16px;
+  background-color: #0d6eff;
+}
+
+.swap-txt {
+  font-size: 16px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.result-big {
+  font-size: 36px;
+  font-weight: bold;
+  color: #19ce79;
+}
+
+.k-btn {
+  flex: 1;
+  height: 48px;
+  border-radius: 14px;
+  background-color: #25252d;
+  align-items: center;
+  justify-content: center;
+}
+
+.k-del {
+  background-color: #3b2025;
+}
+
+.k-txt {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.mr-4 {
+  margin-right: 4px;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+.fx-line-trim {
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+@media screen and (shape: pill-shaped) {
+  .result-big {
+    font-size: 24px;
+  }
+  .cur-pill {
+    padding: 5px 6px;
+    border-radius: 12px;
+  }
+  .cur-code {
+    font-size: 15px;
+  }
+  .cur-name {
+    font-size: 11px;
+  }
+  .swap-btn {
+    padding: 5px 6px;
+    border-radius: 12px;
+  }
+  .swap-txt {
+    font-size: 12px;
+  }
+  .k-btn {
+    height: 38px;
+  }
+  .k-txt {
+    font-size: 17px;
+  }
+}
+</style>

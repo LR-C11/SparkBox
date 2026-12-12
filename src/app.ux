@@ -1,0 +1,25 @@
+<script>
+import {initDeviceProfile} from "./common/utils/device"
+import {initInterconnect, registerEbookHandler} from "./common/utils/interconnect"
+import {handleEbookMessage} from "./common/utils/ebook-sync"
+import {loadSettings} from "./common/utils/storage"
+
+export default {
+  onCreate() {
+    initDeviceProfile()
+    loadSettings()
+    registerEbookHandler(handleEbookMessage)
+    initInterconnect()
+  },
+  onError(err) {
+    console.warn("SuperBox caught runtime error:", err && err.message ? err.message : String(err))
+  },
+  onDestroy() {
+    if (typeof global !== "undefined" && typeof global.runGC === "function") {
+      try {
+        global.runGC()
+      } catch (e) {}
+    }
+  }
+}
+</script>

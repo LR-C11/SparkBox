@@ -1,0 +1,198 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div if="{{showAddTarget}}" class="card">
+          <text class="text-sm mb-8">快速添加目标日</text>
+          <div class="row-wrap">
+            <div class="chip" for="{{p in targetPresets}}" onclick="addTargetPreset(p)">
+              <text class="chip-text">{{ p.name }}</text>
+            </div>
+          </div>
+          <div class="row-between mt-8">
+            <div class="btn-sm" onclick="shiftCustomTarget(-7)"><text class="btn-sm-text">-7天</text></div>
+            <text class="text-sm">{{ customTargetDate }}</text>
+            <div class="btn-sm" onclick="shiftCustomTarget(7)"><text class="btn-sm-text">+7天</text></div>
+          </div>
+          <div class="btn-primary mt-8" onclick="addCustomTarget">
+            <text class="btn-text">添加自定义目标日</text>
+          </div>
+        </div>
+
+        <div class="card-row" for="{{t in targetViews}}" tid="id" onlongpress="deleteTarget(t)">
+          <div class="col flex-1">
+            <text class="text-md">{{ t.name }}</text>
+            <text class="text-xs mt-4">{{ t.date }} · {{ t.tag }}</text>
+          </div>
+          <div class="col target-num-box">
+            <text class="target-days {{t.isFuture ? 'text-blue' : 'text-amber'}}">{{ t.absDays }}</text>
+            <text class="text-xs">天</text>
+          </div>
+        </div>
+        <text class="text-xs text-center mt-6">长按可删除 · 支持 AstroBox 推送</text>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="目标纪念日" right-icon="{{showAddTarget ? 'close' : 'plus'}}" right-type="primary" onrightclick="toggleAdd"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getJson, setJson} from "../../common/utils/storage"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {formatDateStr, parseDateStr, diffDays, addDays} from "../../common/engines/lunar"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+const DEFAULT_TARGETS = [
+  {id: "t1", name: "元旦新年", date: "2027-01-01", type: "countdown"},
+  {id: "t2", name: "高考倒计时", date: "2027-06-07", type: "countdown"},
+  {id: "t3", name: "开始使用 SuperBox", date: "2026-12-05", type: "anniversary"}
+]
+
+export default {
+  private: {
+    targets: [],
+    targetViews: [],
+    showAddTarget: false,
+    customTargetDate: "2027-01-01",
+    targetPresets: [
+      {name: "国庆假期", date: "2027-10-01", type: "countdown"},
+      {name: "劳动节", date: "2027-05-01", type: "countdown"},
+      {name: "百日纪念", date: "2026-09-01", type: "anniversary"}
+    ]
+  },
+  onInit() {
+    const now = new Date()
+    this._customDelta = 30
+    this._lastSyncAt = 0
+    this._delConfirmId = ""
+    this._delConfirmAt = 0
+    const future = addDays(now.getFullYear(), now.getMonth() + 1, now.getDate(), 30)
+    this.customTargetDate = formatDateStr(future.year, future.month, future.day)
+    this._unsubSync = subscribeSyncState((st) => {
+      if (st && st.lastSyncAt && st.lastSyncAt !== this._lastSyncAt) {
+        this._lastSyncAt = st.lastSyncAt
+        this.loadTargets()
+      }
+    })
+  },
+  loadTargets() {
+    getJson("targets", null, (list) => {
+      this.targets = Array.isArray(list) ? list : DEFAULT_TARGETS.slice()
+      this.renderTargets()
+    })
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadTargets()
+  },
+  onDestroy() {
+    if (this._unsubSync) {
+      this._unsubSync()
+      this._unsubSync = null
+    }
+    triggerGC()
+  },
+  toggleAdd() {
+    this.showAddTarget = !this.showAddTarget
+  },
+  renderTargets() {
+    const now = new Date()
+    const y = now.getFullYear()
+    const m = now.getMonth() + 1
+    const d = now.getDate()
+    const out = []
+    for (let i = 0; i < this.targets.length; i++) {
+      const t = this.targets[i]
+      const p = parseDateStr(t.date)
+      const diff = p ? diffDays(y, m, d, p.year, p.month, p.day) : 0
+      const isFuture = diff >= 0
+      out.push({
+        id: t.id,
+        name: t.name,
+        date: t.date,
+        isFuture,
+        absDays: Math.abs(diff),
+        tag: diff === 0 ? "就是今天" : isFuture ? "还有" : "已过去"
+      })
+    }
+    this.targetViews = out
+  },
+  addTargetPreset(p) {
+    vibrateShort()
+    getJson("targets", null, (latest) => {
+      const list = Array.isArray(latest) ? latest.slice() : this.targets.slice()
+      list.unshift({id: "t_" + Date.now(), name: p.name, date: p.date, type: p.type})
+      this.targets = list.slice(0, 20)
+      setJson("targets", this.targets)
+      this.renderTargets()
+      this.showAddTarget = false
+    })
+  },
+  shiftCustomTarget(delta) {
+    vibrateShort()
+    this._customDelta += delta
+    const now = new Date()
+    const res = addDays(now.getFullYear(), now.getMonth() + 1, now.getDate(), this._customDelta)
+    this.customTargetDate = formatDateStr(res.year, res.month, res.day)
+  },
+  addCustomTarget() {
+    vibrateShort()
+    getJson("targets", null, (latest) => {
+      const list = Array.isArray(latest) ? latest.slice() : this.targets.slice()
+      list.unshift({
+        id: "t_" + Date.now(),
+        name: this._customDelta >= 0 ? "倒数目标日" : "重要纪念日",
+        date: this.customTargetDate,
+        type: this._customDelta >= 0 ? "countdown" : "anniversary"
+      })
+      this.targets = list.slice(0, 20)
+      setJson("targets", this.targets)
+      this.renderTargets()
+      this.showAddTarget = false
+      showToast("已添加")
+    })
+  },
+  deleteTarget(t) {
+    vibrateShort()
+    const now = Date.now()
+    if (this._delConfirmId !== t.id || now - this._delConfirmAt > 3000) {
+      this._delConfirmId = t.id
+      this._delConfirmAt = now
+      showToast(`再长按一次删除「${t.name}」`)
+      return
+    }
+    this._delConfirmId = ""
+    getJson("targets", null, (latest) => {
+      const cur = Array.isArray(latest) ? latest : this.targets
+      this.targets = cur.filter((x) => x && x.id !== t.id)
+      setJson("targets", this.targets)
+      this.renderTargets()
+      showToast(`已删除「${t.name}」`)
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.target-num-box {
+  align-items: flex-end;
+  margin-left: 10px;
+}
+
+.target-days {
+  font-size: 36px;
+  font-weight: bold;
+}
+
+@media screen and (shape: pill-shaped) {
+  .target-days {
+    font-size: 26px;
+  }
+}
+</style>

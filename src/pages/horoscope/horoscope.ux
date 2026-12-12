@@ -1,0 +1,163 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card-row">
+          <div class="btn-icon-circle" onclick="shiftZodiac(-1)">
+            <image class="ic-22" src="/common/icons/ic_back.png"></image>
+          </div>
+          <div class="col-center flex-1">
+            <text class="text-lg">{{ horoName }}</text>
+            <text class="text-xs mt-4">{{ horoDate }} · {{ horoElem }}象 · 守护{{ horoRuler }}</text>
+          </div>
+          <div class="btn-icon-circle" onclick="shiftZodiac(1)">
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+        </div>
+
+        <div class="card">
+          <text class="text-xs text-blue mb-6">今日真实天文星象</text>
+          <div class="row-between stat-line">
+            <text class="text-sm">太阳所在</text>
+            <text class="text-md">{{ sunSignName }}</text>
+          </div>
+          <div class="row-between stat-line">
+            <text class="text-sm">今日月相</text>
+            <text class="text-md text-amber">{{ moonName }} ({{ moonIllum }}%)</text>
+          </div>
+          <div class="row-between">
+            <text class="text-sm">月龄周期</text>
+            <text class="text-sm">第 {{ moonAge }} / 29.5 天</text>
+          </div>
+        </div>
+
+        <div class="card">
+          <text class="text-xs mb-6">每日趣味指数（仅供娱乐参考）</text>
+          <div class="row-between stat-line" for="{{row in horoRows}}">
+            <text class="text-sm">{{ row.label }}</text>
+            <div class="row">
+              <image
+                class="star-ic"
+                for="{{on in row.stars}}"
+                src="{{on ? '/common/icons/ic_star_fill.png' : '/common/icons/ic_star.png'}}"
+              ></image>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between stat-line">
+            <text class="text-sm">幸运色 / 数字</text>
+            <text class="text-md">{{ horoColor }} · {{ horoNum }}</text>
+          </div>
+          <div class="row-between stat-line">
+            <text class="text-sm text-green">今日建议</text>
+            <text class="text-md">{{ horoDo }}</text>
+          </div>
+          <div class="row-between">
+            <text class="text-sm text-red">注意避免</text>
+            <text class="text-md">{{ horoAvoid }}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="星座与月相"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {getDailyHoroscope} from "../../common/data/horoscope"
+import {loadSettings, saveSettings} from "../../common/utils/storage"
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    zodiacIdx: 0,
+    horoName: "",
+    horoDate: "",
+    horoElem: "",
+    horoRuler: "",
+    sunSignName: "",
+    moonName: "",
+    moonIllum: 0,
+    moonAge: 0,
+    horoRows: [],
+    horoColor: "",
+    horoNum: 1,
+    horoDo: "",
+    horoAvoid: ""
+  },
+  onInit() {
+    this.renderHoroscope()
+    this.syncZodiac()
+  },
+  onShow() {
+    this.syncZodiac()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  syncZodiac() {
+    loadSettings((cfg) => {
+      const idx = Number(cfg && cfg.zodiacIndex) || 0
+      if (idx !== this.zodiacIdx) {
+        this.zodiacIdx = idx
+        this.renderHoroscope()
+      }
+    })
+  },
+  renderHoroscope() {
+    const h = getDailyHoroscope(this.zodiacIdx)
+    this.horoName = h.zodiac.name
+    this.horoDate = h.zodiac.date
+    this.horoElem = h.zodiac.elem
+    this.horoRuler = h.zodiac.ruler
+    this.sunSignName = h.sunSign.name
+    this.moonName = h.moon.name
+    this.moonIllum = h.moon.illum
+    this.moonAge = h.moon.age
+    this.horoRows = [
+      {label: "综合运势", stars: h.starArray(h.overall)},
+      {label: "感情桃花", stars: h.starArray(h.love)},
+      {label: "学业事业", stars: h.starArray(h.work)},
+      {label: "财富指数", stars: h.starArray(h.wealth)}
+    ]
+    this.horoColor = h.luckyColor
+    this.horoNum = h.luckyNum
+    this.horoDo = h.doTip
+    this.horoAvoid = h.avoidTip
+  },
+  shiftZodiac(delta) {
+    vibrateShort()
+    this.zodiacIdx = (this.zodiacIdx + delta + 12) % 12
+    saveSettings({zodiacIndex: this.zodiacIdx})
+    this.renderHoroscope()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.stat-line {
+  margin-bottom: 12px;
+}
+
+.star-ic {
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .star-ic {
+    width: 16px;
+    height: 16px;
+    margin-left: 2px;
+  }
+}
+</style>

@@ -1,0 +1,21 @@
+/.nyc_output
+/coverage
+/node_modules
+/sign
+/dist
+/build
+.husky/
+
+# AstroBox V4 plugin build outputs & Python caches
+/astrobox-plugin/dist
+/astrobox-plugin/*.abp
+**/__pycache__/
+*.pyc
+*.wasm
+*.rpk
+
+# Local test & dev runtime state
+/superbox-backup.json
+/superbox-config.json
+.DS_Store
+Thumbs.db

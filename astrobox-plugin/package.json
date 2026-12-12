@@ -1,0 +1,10 @@
+{
+  "name": "superbox-astrobox-v4-plugin",
+  "version": "1.0.11",
+  "type": "module",
+  "description": "AstroBox V4 Companion Plugin for SuperBox Xiaomi Vela Toolbox",
+  "scripts": {
+    "build": "python scripts/build_dist.py",
+    "package": "python scripts/build_dist.py --package"
+  }
+}

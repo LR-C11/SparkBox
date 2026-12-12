@@ -1,0 +1,115 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card col-center bench-hero">
+          <text class="text-xs">QuickJS 综合算力评分</text>
+          <text class="bench-score mt-6">{{ benchScore }}</text>
+          <text class="text-sm text-green mt-4">{{ benchTier }}</text>
+        </div>
+
+        <div class="btn-primary mb-8" onclick="runBenchmark">
+          <text class="btn-text">{{ benchRunning ? "测试运行中..." : "开始性能跑分" }}</text>
+        </div>
+
+        <div class="card" if="{{benchItems.length > 0}}">
+          <div class="row-between bench-row" for="{{b in benchItems}}">
+            <text class="text-sm">{{ b.name }}</text>
+            <text class="text-sm text-amber">{{ b.ms }} ms</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="性能测试" right-icon="refresh" onrightclick="runBenchmark"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+import {sha1Bytes} from "../../common/engines/security"
+
+export default {
+  private: {
+    benchRunning: false,
+    benchScore: "--",
+    benchTier: "点击按钮开始评估设备性能",
+    benchItems: []
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  runBenchmark() {
+    if (this.benchRunning) return
+    vibrateShort()
+    this.benchRunning = true
+    this.benchTier = "正在执行整数/浮点/哈希测试..."
+
+    setTimeout(() => {
+      const results = []
+      let t0 = Date.now()
+      let primes = 0
+      for (let n = 2; n < 4500; n++) {
+        let isP = true
+        for (let k = 2; k * k <= n; k++) {
+          if (n % k === 0) {
+            isP = false
+            break
+          }
+        }
+        if (isP) primes++
+      }
+      const primeMs = Math.max(1, Date.now() - t0)
+      results.push({name: `质数筛 (${primes}个)`, ms: primeMs})
+
+      t0 = Date.now()
+      let acc = 0
+      for (let i = 0; i < 12000; i++) acc += Math.sin(i * 0.01) * Math.cos(i * 0.02)
+      const floatMs = Math.max(1, Date.now() - t0)
+      results.push({name: `浮点三角 (${acc.toFixed(0)})`, ms: floatMs})
+
+      t0 = Date.now()
+      const sample = new Uint8Array([83, 117, 112, 101, 114, 66, 111, 120])
+      for (let i = 0; i < 300; i++) sha1Bytes(sample)
+      const hashMs = Math.max(1, Date.now() - t0)
+      results.push({name: "SHA-1 哈希 x300", ms: hashMs})
+
+      t0 = Date.now()
+      const arr = []
+      for (let i = 0; i < 2000; i++) arr.push((i * 1103515245 + 12345) & 0x7fff)
+      arr.sort((a, b) => a - b)
+      const sortMs = Math.max(1, Date.now() - t0)
+      results.push({name: "数组排序 (2000项)", ms: sortMs})
+
+      const totalMs = primeMs + floatMs + hashMs + sortMs
+      const score = Math.round(120000 / Math.max(8, totalMs))
+      this.benchItems = results
+      this.benchScore = String(score)
+      this.benchTier = score > 3000 ? "旗舰级性能" : score > 1200 ? "流畅主力表现" : "轻量化稳定运行"
+      this.benchRunning = false
+    }, 60)
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.bench-hero {
+  padding-top: 22px;
+  padding-bottom: 22px;
+}
+
+.bench-score {
+  font-size: 62px;
+  font-weight: bold;
+  color: #2b86ff;
+}
+
+.bench-row {
+  margin-bottom: 8px;
+}
+</style>

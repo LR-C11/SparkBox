@@ -1,0 +1,241 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="row-between mb-6 full-w">
+          <div class="btn-sm flex-1 mr-6 {{deckMode === 'builtin' ? 'btn-sm-active' : ''}}" onclick="setDeck('builtin')">
+            <text class="btn-sm-text">内置英语</text>
+          </div>
+          <div class="btn-sm flex-1 {{deckMode === 'custom' ? 'btn-sm-active' : ''}}" onclick="setDeck('custom')">
+            <text class="btn-sm-text">{{ customDeckLabel }}</text>
+          </div>
+        </div>
+
+        <div if="{{hasCards}}" class="col-full">
+          <div class="card vocab-card" onclick="flipVocab">
+            <text class="text-xs">已掌握 {{ masteredCount }} / {{ vocabTotal }} · 点击翻转</text>
+            <text class="vocab-word mt-12">{{ vocabWord }}</text>
+            <text if="{{vocabPhonetic}}" class="text-sm text-blue mt-4">{{ vocabPhonetic }}</text>
+            <div if="{{vocabRevealed}}" class="vocab-meaning mt-12">
+              <text class="text-md text-center">{{ vocabMeaning }}</text>
+            </div>
+            <text if="{{!vocabRevealed}}" class="text-xs mt-12">点击卡片查看背面释义/答案</text>
+          </div>
+
+          <div class="row-between mt-8 full-w">
+            <div class="btn-secondary flex-1 mr-8" onclick="markVocab(false)">
+              <text class="btn-text">再背一次</text>
+            </div>
+            <div class="btn-success flex-1" onclick="markVocab(true)">
+              <text class="btn-text">已掌握</text>
+            </div>
+          </div>
+        </div>
+
+        <div if="{{!hasCards}}" class="card col-center empty-box">
+          <text class="text-md">暂无自定义词卡</text>
+          <text class="text-xs text-center mt-6">请在手机 AstroBox 插件「词卡弹幕」上传 TXT/CSV 单词或考点问答表</text>
+          <div class="btn-primary mt-10 full-w" onclick="openSync">
+            <text class="btn-text">前往 AstroBox 导入词卡</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="词卡与闪卡" right-icon="refresh" onrightclick="resetProgress"></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {VOCAB_DECK} from "../../common/data/vocab"
+import {getJson, setJson} from "../../common/utils/storage"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    deckMode: "builtin", // builtin | custom
+    customDeckLabel: "我的词卡",
+    hasCards: true,
+    vocabIdx: 0,
+    vocabTotal: VOCAB_DECK.length,
+    vocabWord: "",
+    vocabPhonetic: "",
+    vocabMeaning: "",
+    vocabRevealed: false,
+    masteredCount: 0
+  },
+  onInit() {
+    this._mastered = []
+    this._customDeck = {deck: "我的词卡", items: []}
+    initInterconnect(true)
+    this._unsub = subscribeSyncState((st) => {
+      if (st && st.phase === "success") this.loadAll()
+    })
+    this.loadAll()
+  },
+  onShow() {
+    initInterconnect(true)
+    this.loadAll()
+  },
+  onDestroy() {
+    if (this._unsub) {
+      this._unsub()
+      this._unsub = null
+    }
+    triggerGC()
+  },
+  loadAll() {
+    getJson("vocab_mastered", [], (arr) => {
+      this._mastered = Array.isArray(arr) ? arr : []
+      getJson("custom_flashcards", {deck: "我的词卡", items: []}, (cf) => {
+        if (cf && Array.isArray(cf.items)) {
+          this._customDeck = cf
+          this.customDeckLabel = cf.items.length > 0 ? `${String(cf.deck || "我的词卡").slice(0, 6)}(${cf.items.length})` : "我的词卡"
+        }
+        this.renderVocab()
+      })
+    })
+  },
+  setDeck(m) {
+    vibrateShort()
+    this.deckMode = m
+    this.vocabIdx = 0
+    this.renderVocab()
+  },
+  renderVocab() {
+    if (this.deckMode === "custom") {
+      const items = this._customDeck && Array.isArray(this._customDeck.items) ? this._customDeck.items : []
+      if (items.length === 0) {
+        this.hasCards = false
+        this.vocabTotal = 0
+        this.masteredCount = 0
+        return
+      }
+      this.hasCards = true
+      this.vocabTotal = items.length
+      let okCnt = 0
+      for (let i = 0; i < items.length; i++) if (items[i] && items[i].ok) okCnt++
+      this.masteredCount = okCnt
+      const cur = items[this.vocabIdx % items.length]
+      this.vocabWord = String(cur.q || "")
+      this.vocabPhonetic = `第 ${(this.vocabIdx % items.length) + 1} 张 · ${this._customDeck.deck || "自定义"}`
+      this.vocabMeaning = String(cur.a || "")
+      this.vocabRevealed = false
+      return
+    }
+    this.hasCards = true
+    this.vocabTotal = VOCAB_DECK.length
+    this.masteredCount = this._mastered.length
+    const item = VOCAB_DECK[this.vocabIdx % VOCAB_DECK.length]
+    this.vocabWord = item[0]
+    this.vocabPhonetic = item[1]
+    this.vocabMeaning = item[2]
+    this.vocabRevealed = false
+  },
+  flipVocab() {
+    vibrateShort()
+    this.vocabRevealed = !this.vocabRevealed
+  },
+  markVocab(known) {
+    vibrateShort()
+    if (this.deckMode === "custom") {
+      const items = this._customDeck && Array.isArray(this._customDeck.items) ? this._customDeck.items : []
+      if (items.length === 0) return
+      const idx = this.vocabIdx % items.length
+      if (items[idx].ok !== !!known) {
+        items[idx].ok = !!known
+        setJson("custom_flashcards", this._customDeck)
+      }
+      this.vocabIdx = (idx + 1) % items.length
+      this.renderVocab()
+      return
+    }
+    const cur = this.vocabIdx % VOCAB_DECK.length
+    const pos = this._mastered.indexOf(cur)
+    if (known && pos < 0) {
+      this._mastered.push(cur)
+      setJson("vocab_mastered", this._mastered)
+    } else if (!known && pos >= 0) {
+      this._mastered.splice(pos, 1)
+      setJson("vocab_mastered", this._mastered)
+    }
+    this.vocabIdx = (cur + 1) % VOCAB_DECK.length
+    this.renderVocab()
+  },
+  resetProgress() {
+    vibrateShort()
+    const now = Date.now()
+    if (now - (this._resetAt || 0) > 3000) {
+      this._resetAt = now
+      showToast("再点一次确认重置进度")
+      return
+    }
+    this._resetAt = 0
+    this.vocabIdx = 0
+    if (this.deckMode === "custom") {
+      const items = this._customDeck && Array.isArray(this._customDeck.items) ? this._customDeck.items : []
+      for (let i = 0; i < items.length; i++) items[i].ok = false
+      setJson("custom_flashcards", this._customDeck)
+      this.renderVocab()
+      showToast("已重置自定义词卡进度")
+      return
+    }
+    this._mastered = []
+    setJson("vocab_mastered", [])
+    this.renderVocab()
+    showToast("已重置英语词卡进度")
+  },
+  openSync() {
+    vibrateShort()
+    router.push({uri: "/pages/sync", params: {}})
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.full-w {
+  width: 100%;
+}
+
+.vocab-card {
+  align-items: center;
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+
+.vocab-word {
+  font-size: 32px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.vocab-meaning {
+  width: 100%;
+  background-color: #162238;
+  border-radius: 20px;
+  padding: 14px;
+}
+
+.empty-box {
+  padding-top: 26px;
+  padding-bottom: 26px;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .vocab-word {
+    font-size: 22px;
+  }
+}
+</style>

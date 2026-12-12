@@ -1,0 +1,147 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card-row">
+          <text class="text-sm">第 {{ reactRound }}/5 轮</text>
+          <text class="text-sm text-green">平均 {{ reactAvg }}</text>
+        </div>
+
+        <div class="react-pad" style="background-color: {{reactBg}};" onclick="hitReaction">
+          <text class="react-title">{{ reactTitle }}</text>
+          <text class="text-sm mt-6 text-center">{{ reactSub }}</text>
+        </div>
+
+        <div if="{{reactRecords.length > 0}}" class="card mt-8">
+          <text class="text-xs mb-4">本轮记录 (ms)</text>
+          <div class="row-wrap">
+            <div class="chip" for="{{r in reactRecords}}">
+              <text class="chip-text">{{ r }} ms</text>
+            </div>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="反应测验" right-icon="refresh" onrightclick="resetReaction"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {vibrateShort, vibrateLong, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    reactState: "idle",
+    reactBg: "#202024",
+    reactTitle: "点击开始",
+    reactSub: "屏幕变绿瞬间立刻点击",
+    reactRound: 0,
+    reactRecords: [],
+    reactAvg: "--"
+  },
+  onHide() {
+    this.stopTimer()
+    if (this.reactState === "wait" || this.reactState === "go") {
+      this.reactState = "idle"
+      this.reactBg = "#202024"
+      this.reactTitle = "点击开始"
+      this.reactSub = "屏幕变绿瞬间立刻点击"
+    }
+  },
+  onDestroy() {
+    this.stopTimer()
+    triggerGC()
+  },
+  stopTimer() {
+    if (this._reactTimer) {
+      clearTimeout(this._reactTimer)
+      this._reactTimer = null
+    }
+  },
+  hitReaction() {
+    if (this.reactState === "idle" || this.reactState === "result" || this.reactState === "early") {
+      if (this.reactRecords.length >= 5) {
+        this.reactRecords = []
+        this.reactRound = 0
+        this.reactAvg = "--"
+      }
+      this.reactState = "wait"
+      this.reactBg = "#b81d24"
+      this.reactTitle = "等待变绿..."
+      this.reactSub = "千万别提前点击"
+      const delay = 1400 + Math.floor(Math.random() * 2400)
+      this._reactTimer = setTimeout(() => {
+        this.reactState = "go"
+        this.reactBg = "#19ce79"
+        this.reactTitle = "就是现在!"
+        this.reactSub = "立刻点击"
+        this._reactGoAt = Date.now()
+        vibrateShort()
+      }, delay)
+    } else if (this.reactState === "wait") {
+      this.stopTimer()
+      this.reactState = "early"
+      this.reactBg = "#ff9500"
+      this.reactTitle = "抢跑了"
+      this.reactSub = "点击重新开始本轮"
+      vibrateLong()
+    } else if (this.reactState === "go") {
+      const rt = Date.now() - this._reactGoAt
+      vibrateShort()
+      const recs = this.reactRecords.slice()
+      recs.push(rt)
+      this.reactRecords = recs
+      this.reactRound = recs.length
+      let sum = 0
+      for (let i = 0; i < recs.length; i++) sum += recs[i]
+      this.reactAvg = `${Math.round(sum / recs.length)} ms`
+      this.reactState = "result"
+      this.reactBg = "#0d6eff"
+      this.reactTitle = `${rt} ms`
+      this.reactSub = recs.length >= 5 ? "5轮完成，点击重新测验" : "点击继续下一轮"
+    }
+  },
+  resetReaction() {
+    this.stopTimer()
+    this.reactState = "idle"
+    this.reactBg = "#202024"
+    this.reactTitle = "点击开始"
+    this.reactSub = "屏幕变绿瞬间立刻点击"
+    this.reactRound = 0
+    this.reactRecords = []
+    this.reactAvg = "--"
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.react-pad {
+  width: 100%;
+  height: 230px;
+  border-radius: 36px;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.react-title {
+  font-size: 40px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+@media screen and (shape: pill-shaped) {
+  .react-title {
+    font-size: 28px;
+  }
+}
+</style>
