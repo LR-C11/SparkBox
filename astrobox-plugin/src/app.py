@@ -1,4 +1,4 @@
-"""SuperBox Companion — Official AstroBox V4 Plugin (API Level 4 / WASI Preview 3).
+"""SuperBox Companion — Official AstroBox Plugin (WASI Preview 3).
 
 Target Xiaomi Vela QuickApp: `com.lrc.superbox`
 Features (100% real data & real networking via WASI Preview 3 HTTP client):
@@ -4732,7 +4732,7 @@ async def fetch_and_push_live_feed() -> None:
         rerender()
 
 
-# ── UI Rendering (AstroBox V4 Modern Dark-Glass UI Builder) ────────────
+# ── UI Rendering (AstroBox Modern Dark-Glass UI Builder) ───────────────
 
 
 def update_text_card() -> None:
@@ -6292,7 +6292,7 @@ def render_ui_tree(element_id: str) -> None:
 
 
 async def pick_local_file_bytes() -> Tuple[Optional[str], Optional[bytes], str]:
-    """Open native mobile/desktop file picker via AstroBox V4 dialog.pick_file."""
+    """Open native mobile/desktop file picker via AstroBox dialog.pick_file."""
     try:
         res = await dialog.pick_file(
             dialog.PickConfig(read=True, copy_to=None),
@@ -6429,14 +6429,14 @@ async def push_habit_items(items: List[str], mode: str = "add") -> bool:
     return False
 
 
-# ── AstroBox V4 Exported Interfaces (MUST be named Lifecycle & Event) ──
+# ── AstroBox Exported Interfaces (MUST be named Lifecycle & Event) ─────
 
 
 class Lifecycle(exports.Lifecycle):
     async def on_load(self) -> None:
         # Keep on_load completely non-interactive (zero permission dialogs during .abp install)
         # so AstroBox's activate_staged_plugin() succeeds immediately on all platforms.
-        STATE.host_info = "AstroBox V4"
+        STATE.host_info = "AstroBox"
         load_saved_config()
         load_saved_backup()
         try:

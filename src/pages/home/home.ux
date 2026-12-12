@@ -111,7 +111,7 @@ export default {
     todayText: "",
     lunarText: "",
     syncConnected: false,
-    syncStatusText: "AstroBox V4 手机传文与资讯中转",
+    syncStatusText: "AstroBox 手机传文与资讯中转",
     recentList: [],
     pinnedList: [],
     categories: [],
@@ -120,7 +120,7 @@ export default {
   onInit() {
     this._unsubSync = subscribeSyncState((st) => {
       this.syncConnected = !!st.connected
-      this.syncStatusText = st.connected ? "已连接手机 AstroBox V4" : "点此进入手机互联同步"
+      this.syncStatusText = st.connected ? "已连接手机 AstroBox" : "点此进入手机互联同步"
     })
     this.refreshDate()
   },

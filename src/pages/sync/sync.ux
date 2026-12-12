@@ -24,8 +24,8 @@
         </div>
 
         <div class="card mt-14">
-          <text class="text-sm text-blue">AstroBox V4 互联协议</text>
-          <text class="text-xs mt-6 guide-line">1. 在手机或电脑端 AstroBox 导入 SuperBox V4 插件 (.abp)</text>
+          <text class="text-sm text-blue">AstroBox 插件同步</text>
+          <text class="text-xs mt-6 guide-line">1. 在手机或电脑端 AstroBox 导入 SuperBox 插件 (.abp)</text>
           <text class="text-xs mt-4 guide-line">2. 确认包名 com.lrc.superbox 已连接</text>
           <text class="text-xs mt-4 guide-line">3. 支持推送：便签、歌词长文、电子书、课表、打卡、目标日、生码、TOTP、资讯</text>
         </div>

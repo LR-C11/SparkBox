@@ -189,8 +189,8 @@ test("Offline datasets: 240+ waste items, 118 elements, 60+ cities, ALL 366 real
   assert.ok(getDailyHoroscope(3).overall >= 3)
 })
 
-// 7. AstroBox V4 Protocol & Live Feed Parsers
-await test("AstroBox V4 protocol & live feed parsers: chunking, otpauth, stock secid, real API parsing", async () => {
+// 7. AstroBox Protocol & Live Feed Parsers
+await test("AstroBox protocol & live feed parsers: chunking, otpauth, stock secid, real API parsing", async () => {
   const text = "A".repeat(2100)
   const chunks = buildChunkPackets("lyrics", "测试歌词", text, 900)
   assert.equal(chunks.length, 3)
@@ -607,8 +607,8 @@ await test("Compiled Vela runtime smoke test: 70 independent pages (<80KB each) 
   assert.equal(oversized.length, 0, "Oversized page bundles (>80KB, OOM risk!):\n" + oversized.join("\n"))
 })
 
-// 17. AstroBox V4 Plugin Package Integrity Gate
-await test("AstroBox V4 plugin manifest, Python source, and packaged .abp integrity", () => {
+// 17. AstroBox Plugin Package Integrity Gate
+await test("AstroBox plugin manifest, Python source, and packaged .abp integrity", () => {
   const pluginManifest = JSON.parse(fs.readFileSync(path.join("astrobox-plugin", "manifest.json"), "utf8"))
   const appManifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   assert.equal(pluginManifest.api_level, 4)

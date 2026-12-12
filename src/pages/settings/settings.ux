@@ -135,7 +135,7 @@
 
           <div class="card mt-6">
             <text class="text-sm text-blue">方式说明</text>
-            <text class="text-xs mt-6 about-line">1. 插件同步：经手机 AstroBox V4 插件蓝牙中转，适合无 Wi-Fi 手环或自定义任意城市/股票。</text>
+            <text class="text-xs mt-6 about-line">1. 插件同步：经手机 AstroBox 插件蓝牙中转，适合无 Wi-Fi 手环或自定义任意城市/股票。</text>
             <text class="text-xs mt-4 about-line">2. Fetch 直连：手表通过 @system.fetch 直接联网拉取，无需打开手机插件。</text>
           </div>
         </div>

@@ -3,7 +3,7 @@ import {setJson} from "./storage"
 
 /**
  * Watch-side Direct Fetch Live Feeds (100% Real Data via Xiaomi Vela @system.fetch)
- * Mirrors the AstroBox V4 companion feed schema so both Plugin sync and Direct Fetch
+ * Mirrors the AstroBox companion feed schema so both Plugin sync and Direct Fetch
  * share the exact same watch UI & split KV storage keys.
  */
 

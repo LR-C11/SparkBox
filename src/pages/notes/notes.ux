@@ -163,7 +163,7 @@ const DEFAULT_NOTES = [
   {
     id: "welcome_1",
     title: "欢迎使用 SuperBox",
-    content: "支持手环/手表直接新建便签、生成二维码扫码分享，也可通过手机 AstroBox V4 插件双向同步长文本。",
+    content: "支持手环/手表直接新建便签、生成二维码扫码分享，也可通过手机 AstroBox 插件双向同步长文本。",
     updatedAt: 1700000000000
   }
 ]

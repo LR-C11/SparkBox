@@ -106,7 +106,7 @@ function findMissingSeqs(store, tot, isArr) {
 }
 
 /**
- * SuperBox <-> AstroBox v4 Interconnect Protocol Manager
+ * SuperBox <-> AstroBox Interconnect Protocol Manager
  * Multi-VM safe for Xiaomi Vela (every page runs in an isolated QuickJS VM):
  *  - Auto-initializes interconnect.instance() lazily on every page VM
  *  - Rebinds native callbacks on page onShow() via initInterconnect(true)

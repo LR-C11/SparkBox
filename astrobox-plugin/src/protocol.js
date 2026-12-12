@@ -1,6 +1,6 @@
 /**
- * SuperBox <-> AstroBox V4 Shared Interconnect Protocol (v1)
- * Pure JS module shared by AstroBox V4 plugin and unit tests.
+ * SuperBox <-> AstroBox Shared Interconnect Protocol (v1)
+ * Pure JS module shared by AstroBox plugin and unit tests.
  */
 
 export const WATCH_PKG_NAME = "com.lrc.superbox"

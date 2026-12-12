@@ -51,7 +51,7 @@
             <div if="{{!hasWeather}}" class="card col-center empty-sync">
               <image class="status-icon-lg" src="/common/icons/sq_wait_conn.png"></image>
               <text class="text-md mt-10 text-center">尚未同步实时天气</text>
-              <text class="text-xs mt-6 text-center">连接手机 AstroBox V4 插件后，将从 Open-Meteo 拉取真实多日天气并缓存</text>
+              <text class="text-xs mt-6 text-center">连接手机 AstroBox 插件后，将从 Open-Meteo 拉取真实多日天气并缓存</text>
             </div>
           </div>
 
@@ -72,7 +72,7 @@
             <div if="{{newsList.length === 0}}" class="card col-center empty-sync">
               <image class="status-icon-lg" src="/common/icons/sq_wait_conn.png"></image>
               <text class="text-md mt-10 text-center">尚未同步实时新闻</text>
-              <text class="text-xs mt-6 text-center">连接手机 AstroBox V4 插件后点击刷新即可获取实时热点与正文摘要</text>
+              <text class="text-xs mt-6 text-center">连接手机 AstroBox 插件后点击刷新即可获取实时热点与正文摘要</text>
             </div>
           </div>
 
@@ -95,7 +95,7 @@
             <div if="{{stockList.length === 0}}" class="card col-center empty-sync">
               <image class="status-icon-lg" src="/common/icons/sq_wait_conn.png"></image>
               <text class="text-md mt-10 text-center">尚未同步实时股市</text>
-              <text class="text-xs mt-6 text-center">在 AstroBox V4 插件输入自选股代码，即可实时拉取东方财富完整盘口</text>
+              <text class="text-xs mt-6 text-center">在 AstroBox 插件输入自选股代码，即可实时拉取东方财富完整盘口</text>
             </div>
           </div>
 
@@ -201,7 +201,7 @@ export default {
     detailMode: "", // "" | "weather" | "news" | "stock"
     detailIdx: 0,
     headerTitle: "实时资讯",
-    statusLine: "等待通过 AstroBox V4 或 Fetch 直连同步",
+    statusLine: "等待通过 AstroBox 或 Fetch 直连同步",
     weatherSyncMode: "plugin",
     newsSyncMode: "plugin",
     stockSyncMode: "plugin",
@@ -282,7 +282,7 @@ export default {
             this.hasWeather = false
             this.newsList = []
             this.stockList = []
-            this.statusLine = "未同步，请通过 AstroBox V4 手机插件拉取"
+            this.statusLine = "未同步，请通过 AstroBox 手机插件拉取"
             return
           }
           this.applyFeedObjects(saved.weather, saved.news, saved.stocks, saved.updatedAt)

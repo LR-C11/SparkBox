@@ -33,7 +33,7 @@
         <div class="btn-secondary" onclick="sendCmd('shutter')">
           <text class="btn-text">遥控拍照快门</text>
         </div>
-        <text class="text-xs text-center mt-8">通过 AstroBox V4 转发至 Webhook / pc-bridge.mjs 执行真实按键</text>
+        <text class="text-xs text-center mt-8">通过 AstroBox 插件转发至 Webhook / pc-bridge.mjs 执行真实按键</text>
       </div>
     </scroll>
 

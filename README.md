@@ -1,6 +1,6 @@
 # SuperBox · 小米手环/手表上的全能开源工具箱
 
-**SuperBox** 是一款面向 **Xiaomi Vela OS** 手环/手表打造的高稳定、低内存、全形态自适应、开源多功能工具箱快应用，并原生配套 **AstroBox V4** 手机互联插件。
+**SuperBox** 是一款面向 **Xiaomi Vela OS** 手环/手表打造的高稳定、低内存、全形态自适应、开源多功能工具箱快应用，本项目部分功能需通过 **AstroBox** 插件进行同步。
 
 ---
 
@@ -13,7 +13,7 @@
   - **请注意 界面样式 在Vela 4或更旧设备上面运行可能会出现问题**
 - **HyperOS 设计语言**：纯黑 `#000000` 省电背景、`#262626` 大圆角卡片、`#0D6EFF` 主题蓝、顶部实时时钟与圆形功能键、全屏阅读工具栏、白底自动提亮扫码卡片、5 态同步界面。
 - **66 项完整可用工具（70 个独立页面）**：离线优先、内置纯 JS 科学算法与紧凑知识库，无外部网络也能稳定运行。
-- **AstroBox 手机互联 + Fetch 直连**：内置 `astrobox-plugin/` 配套插件（`wasi_version: 3`, `api_level: 4`, `v1.0.11`），支持电子书（TXT/EPUB/DOCX 章节极速同步 + LZ77/FEC 抗丢包）、便签与剪贴板快推、长文/歌词分片传输、课表/打卡/词卡/票夹/待办/生码/TOTP/汇率/整机备份恢复、天气/新闻/股市中转（亦支持手表直连 Fetch）及远程翻页控制。
+- **AstroBox 插件同步 + Fetch 直连**：本项目部分功能需通过 AstroBox 插件进行同步（内置 `astrobox-plugin/` 配套插件，`v1.0.11`），支持电子书（TXT/EPUB/DOCX 章节极速同步 + LZ77/FEC 抗丢包）、便签与剪贴板快推、长文/歌词分片传输、课表/打卡/词卡/票夹/待办/生码/TOTP/汇率/整机备份恢复、天气/新闻/股市中转（亦支持手表直连 Fetch）及远程翻页控制。
 - **稳定性**：遵循官方内存优化规范，所有传感器、定时器、马达震动、屏幕亮度/常亮均在 `onHide` / `onDestroy` 自动释放与恢复。
 
 ---
@@ -48,7 +48,7 @@ SuperBox/
 │   │   └── data/                     # 紧凑离线知识与查询词库
 │   └── pages/                        # 70 个完全独立的语义化页面（66 独立工具 + 4 核心页，<name>/<name>.ux）
 ├── quickapp.config.js                # Vela 低内存构建配置（关闭内联 sourcemap + SWC 压缩 + JSC 字节码打包）
-├── astrobox-plugin/                  # 配套 AstroBox V4 插件源码（Python -> WASI Preview 3, v1.0.11）
+├── astrobox-plugin/                  # 配套 AstroBox 插件源码（Python -> WASI, v1.0.11）
 ├── tests/superbox.test.mjs           # 核心引擎与互联协议单元测试
 ├── CONTRIBUTING.md
 └── LICENSE                           # AGPL-3.0

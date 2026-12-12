@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * SuperBox Zero-Dependency Local Remote Bridge (127.0.0.1:8765)
- * Receives real HTTP POST { cmd } forwarded from the AstroBox V4 SuperBox plugin
+ * Receives real HTTP POST { cmd } forwarded from the AstroBox SuperBox plugin
  * and executes genuine OS-level keystrokes (PPT/Slide Left/Right, Media Play/Pause,
  * System Volume Up/Down, Screenshot/Shutter) on Windows, macOS, and Linux.
  *

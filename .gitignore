@@ -6,7 +6,7 @@
 /build
 .husky/
 
-# AstroBox V4 plugin build outputs & Python caches
+# AstroBox plugin build outputs & Python caches
 /astrobox-plugin/dist
 /astrobox-plugin/*.abp
 **/__pycache__/
