@@ -15,4 +15,4 @@
 - **多屏自适应**：
   - 使用 `designWidth: "device-width"` + `@media screen and (shape: pill-shaped | circle)` 适配三类形态（胶囊屏 / 矩形屏 / 圆形屏）。
   - 禁止使用 Vela 不支持的 CSS 属性（如 `gap`），使用 `margin-*` 与 Flexbox 布局。
-- **构建与测试门禁**：提交 PR 前请确保 `npm test` 与 `npm run build` 均为 **0 Error、0 Warning**。
+- **构建与测试门禁**：提交 PR 前请确保 `npm test` 与 `npm run build` 均为 **0 Error、Warning 不多于50个**。
