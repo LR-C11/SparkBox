@@ -50,7 +50,7 @@ SuperBox/
 ├── astrobox-plugin/                  # 配套 AstroBox V4 插件源码 (API Level 4)
 ├── tests/superbox.test.mjs           # 核心引擎与互联协议单元测试
 ├── CONTRIBUTING.md
-└── LICENSE                           # MIT
+└── LICENSE                           # AGPL-3.0
 ```
 
 ---
@@ -65,7 +65,7 @@ npm test
 
 ### 2. 构建小米 Vela `.rpk` 安装包
 ```bash
-npm run build      # 低内存优化调试包 -> dist/com.superbox.vela.toolbox.debug.1.0.0.rpk
+npm run build      # 低内存优化调试包 -> dist/com.lrc.superbox.debug.1.0.18.rpk
 npm run release    # 正式发布包（需配置 sign/ 签名证书）
 npm run build:jsc  # 正式发布包（QuickJS 字节码模式）
 ```
@@ -78,4 +78,4 @@ npm run build:jsc  # 正式发布包（QuickJS 字节码模式）
 
 ## 开源协议
 
-本项目基于 [MIT License](LICENSE) 开源，欢迎 Star、Issue 与 PR！
+本项目基于 [GNU AGPL-3.0 License](LICENSE) 开源，欢迎 Star、Issue 与 PR！

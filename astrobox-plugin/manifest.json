@@ -4,7 +4,7 @@
   "version": "1.0.11",
   "description": "SuperBox 手表/手环互联插件：电子书、便签、课表、打卡、票夹、词卡、资讯与备份同步。",
   "author": "LRC",
-  "website": "https://github.com/superbox-vela/SuperBox",
+  "website": "https://github.com/LR-C11/SuperBox",
   "entry": "plugin.wasm",
   "wasi_version": 3,
   "api_level": 4,

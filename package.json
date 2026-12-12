@@ -2,7 +2,7 @@
   "name": "SuperBox",
   "version": "1.0.0",
   "description": "SuperBox - Open-source Xiaomi Vela QuickApp multi-function toolbox for all Xiaomi bands and watches",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=16.0.0"
   },
