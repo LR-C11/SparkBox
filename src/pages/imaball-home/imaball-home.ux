@@ -1,0 +1,351 @@
+<template>
+  <div class="index-page" @swipe="onSwipe">
+    <image class="bg-img" src="/common/imaball/bg.png"></image>
+    <text class="exit-btn" @click="exitToCollab">返回</text>
+    <text class="coins-text">金币: {{ coins }}</text>
+
+    <text class="start-btn" value="开始游戏" @click="startGame"></text>
+    <text class="equipment-btn" value="临阵装备箱" @click="openEquipmentBox"></text>
+    <text class="upgrade-btn" value="角色升级" @click="openUpgrade"></text>
+    <text class="warehouse-btn" value="仓库" @click="openWarehouse"></text>
+    <text class="shop-btn" value="商店" @click="openShop"></text>
+    <text class="about" value="关于" @click="openAbout"></text>
+
+    <div class="modal-overlay" if="{{ showResumeDialog }}">
+      <div class="modal-box">
+        <text class="modal-title">是否继续已保存的进度？</text>
+        <div class="modal-btns">
+          <input type="button" class="modal-btn-half" value="取消" @click="cancelResume" />
+          <input
+            type="button"
+            class="modal-btn-half confirm-btn"
+            value="确认"
+            @click="confirmResume"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from "@system.router"
+import {
+  getImaballData,
+  getPlayerMaxHp,
+  loadImaballMeta,
+  saveImaballMeta,
+  loadGame,
+  applySaveToDataApp,
+  clearGame
+} from "../../common/imaball/game-save.js"
+import gameConfig from "../../common/imaball/game-config.json"
+
+export default {
+  data: {
+    coins: 800,
+    showResumeDialog: false,
+    pendingSave: null
+  },
+
+  onInit() {
+    const dataApp = getImaballData(this)
+    this.coins = typeof dataApp.coins === "number" && !isNaN(dataApp.coins) ? dataApp.coins : 800
+    loadImaballMeta(dataApp, (loaded) => {
+      this.coins = typeof loaded.coins === "number" && !isNaN(loaded.coins) ? loaded.coins : 800
+    })
+  },
+
+  onShow() {
+    const dataApp = getImaballData(this)
+    if (typeof dataApp.coins === "number" && !isNaN(dataApp.coins)) {
+      this.coins = dataApp.coins
+    } else {
+      dataApp.coins = 800
+      this.coins = 800
+    }
+  },
+
+  onSwipe(e) {
+    if (e && e.direction === "right" && !this.showResumeDialog) {
+      this.exitToCollab()
+    }
+  },
+
+  exitToCollab() {
+    router.back()
+  },
+
+  startGame() {
+    loadGame().then((save) => {
+      if (save) {
+        this.pendingSave = save
+        this.showResumeDialog = true
+      } else {
+        this.beginNewGame()
+      }
+    })
+  },
+
+  cancelResume() {
+    this.showResumeDialog = false
+    this.pendingSave = null
+    clearGame().then(() => {
+      this.beginNewGame()
+    })
+  },
+
+  confirmResume() {
+    this.showResumeDialog = false
+    const save = this.pendingSave
+    this.pendingSave = null
+    if (!save) {
+      this.beginNewGame()
+      return
+    }
+
+    const dataApp = getImaballData(this)
+    dataApp.pendingItemEffects = []
+    dataApp.battleSnapshot = null
+    dataApp.battleResult = null
+    dataApp.defeatedMonsterId = null
+    dataApp.openedTreasureId = null
+    dataApp.defeatedMonsterX = null
+    dataApp.defeatedMonsterY = null
+
+    applySaveToDataApp(dataApp, save)
+
+    router.replace({
+      uri: "/pages/imaball-game",
+      params: {
+        resumeFromSave: "1"
+      }
+    })
+  },
+
+  beginNewGame() {
+    const dataApp = getImaballData(this)
+    const maxHp = getPlayerMaxHp(dataApp)
+    const ammoLvl = dataApp.upgrades && dataApp.upgrades.bullet ? dataApp.upgrades.bullet.initialAmmo : 0
+    const ammoRule = gameConfig.upgradeRules.initialAmmo
+
+    dataApp.floor = 1
+    dataApp.monsters = null
+    dataApp.treasures = null
+    dataApp.savedBallX = null
+    dataApp.savedBallY = null
+    dataApp.remainingHp = null
+    dataApp.battleResult = null
+    dataApp.battleSnapshot = null
+    dataApp.defeatedMonsterId = null
+    dataApp.openedTreasureId = null
+    dataApp.defeatedMonsterX = null
+    dataApp.defeatedMonsterY = null
+    dataApp.playerHp = maxHp
+    dataApp.bulletAmmo = ammoRule.base + ammoLvl * ammoRule.perLevel
+
+    const equipmentBox = dataApp.equipmentBox || { items: [], sellables: [] }
+    dataApp.inventory = {
+      items: Array.isArray(equipmentBox.items) ? equipmentBox.items.map((x) => ({ ...x })) : [],
+      skills: [],
+      sellables: Array.isArray(equipmentBox.sellables) ? equipmentBox.sellables.map((x) => ({ ...x })) : []
+    }
+
+    dataApp.equipmentBox = {
+      items: [],
+      sellables: []
+    }
+    saveImaballMeta(dataApp)
+
+    dataApp.pendingItemEffects = []
+    dataApp.activeEffects = {
+      speedBoost: 0,
+      damageBoost: 0,
+      invincible: false,
+      damageReduction: 0,
+      enemySpeedDebuff: 0,
+      enemyFrozen: false
+    }
+
+    router.replace({
+      uri: "/pages/imaball-game"
+    })
+  },
+
+  openWarehouse() {
+    router.replace({ uri: "/pages/imaball-warehouse" })
+  },
+
+  openEquipmentBox() {
+    router.replace({ uri: "/pages/imaball-equipment" })
+  },
+
+  openUpgrade() {
+    router.replace({ uri: "/pages/imaball-upgrade" })
+  },
+
+  openShop() {
+    router.replace({ uri: "/pages/imaball-shop" })
+  },
+
+  openAbout() {
+    router.replace({ uri: "/pages/imaball-about" })
+  }
+}
+</script>
+
+<style>
+.index-page {
+  position: relative;
+  width: 336px;
+  height: 480px;
+  background-color: #000000;
+}
+
+.bg-img {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 336px;
+  height: 480px;
+}
+
+.exit-btn {
+  position: absolute;
+  left: 18px;
+  top: 16px;
+  width: 78px;
+  height: 42px;
+  line-height: 42px;
+  text-align: center;
+  font-size: 24px;
+  color: rgba(255, 255, 255, 0.85);
+  background-color: rgba(0, 0, 0, 0.45);
+  border-radius: 16px;
+}
+
+.coins-text {
+  position: absolute;
+  left: 0px;
+  top: 150px;
+  width: 336px;
+  text-align: center;
+  height: 44px;
+  font-size: 33px;
+  font-weight: 500;
+  color: #ffffff;
+}
+
+.start-btn {
+  position: absolute;
+  left: 25px;
+  top: 236px;
+  width: 176px;
+  height: 58px;
+  font-size: 44px;
+  font-weight: 100;
+  color: #ffffff;
+}
+
+.equipment-btn {
+  position: absolute;
+  left: 25px;
+  top: 289px;
+  width: 220px;
+  height: 58px;
+  font-size: 44px;
+  font-weight: 300;
+  color: #ffffff;
+}
+
+.upgrade-btn {
+  position: absolute;
+  left: 25px;
+  top: 342px;
+  width: 176px;
+  height: 58px;
+  font-size: 44px;
+  font-weight: 300;
+  color: #ffffff;
+}
+
+.warehouse-btn {
+  position: absolute;
+  left: 25px;
+  top: 392px;
+  width: 88px;
+  height: 58px;
+  font-size: 44px;
+  font-weight: 300;
+  color: #ffffff;
+}
+
+.shop-btn {
+  position: absolute;
+  left: 124px;
+  top: 392px;
+  width: 88px;
+  height: 58px;
+  font-size: 44px;
+  font-weight: 300;
+  color: #ffffff;
+}
+
+.about {
+  position: absolute;
+  left: 222px;
+  top: 392px;
+  width: 88px;
+  height: 58px;
+  font-size: 44px;
+  font-weight: 300;
+  color: #ffffff;
+}
+
+.modal-overlay {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 336px;
+  height: 480px;
+  background-color: rgba(0, 0, 0, 0.7);
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.modal-box {
+  flex-direction: column;
+  align-items: center;
+}
+
+.modal-title {
+  font-size: 44px;
+  color: #ffffff;
+  font-weight: bold;
+  margin-bottom: 40px;
+  text-align: center;
+  width: 280px;
+}
+
+.modal-btns {
+  flex-direction: row;
+  justify-content: space-around;
+  width: 280px;
+}
+
+.modal-btn-half {
+  width: 120px;
+  height: 64px;
+  background-color: #333333;
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: bold;
+  border: 0px;
+  border-radius: 0px;
+}
+
+.confirm-btn {
+  background-color: #8b0000;
+}
+</style>

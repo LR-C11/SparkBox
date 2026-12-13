@@ -3,7 +3,7 @@
  * Pure JS module shared by AstroBox plugin and unit tests.
  */
 
-export const WATCH_PKG_NAME = "com.lrc.superbox"
+export const WATCH_PKG_NAME = "com.lrc.sparkbox"
 export const PROTO_VERSION = 1
 export const DEFAULT_CHUNK_SIZE = 900
 

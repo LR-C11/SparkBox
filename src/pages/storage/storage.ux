@@ -68,7 +68,7 @@
         </div>
 
         <div if="{{confirmAction === 'all'}}" class="card mt-8">
-          <text class="text-md text-center">确认清空 SuperBox 全部数据？</text>
+          <text class="text-md text-center">确认清空 SparkBox 全部数据？</text>
           <text class="text-xs text-center mt-6">将删除所有缓存、电子书、便签、课表与动态口令</text>
           <div class="row-between mt-10">
             <div class="btn-secondary flex-1 mr-6" onclick="cancelConfirm">
@@ -192,7 +192,7 @@ export default {
     this.confirmAction = ""
     clearAllDataAndFiles(clearAllStorage, () => {
       this.loadStorage()
-      showToast("已清空 SuperBox 全部数据与文件")
+      showToast("已清空 SparkBox 全部数据与文件")
     })
   }
 }

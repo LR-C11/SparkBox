@@ -2,6 +2,7 @@
 
 <template>
   <stack class="page-stack">
+    <image if="{{view === 'about' || view === 'main'}}" class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
     <scroll class="scroll-body" scroll-y="true" bounces="true">
       <div class="content-wrap">
         <!-- ==================== 1. Main Settings List ==================== -->
@@ -59,8 +60,8 @@
 
           <div class="card-row" onclick="openAbout">
             <div class="col flex-1">
-              <text class="text-md">关于 SuperBox</text>
-              <text class="text-xs mt-4">版本 {{ appVersion }} · AGPL-3.0 开源协议</text>
+              <text class="text-md">关于 SparkBox</text>
+              <text class="text-xs mt-4">方寸之间 · v{{ appVersion }}</text>
             </div>
             <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
           </div>
@@ -207,8 +208,9 @@
         <div if="{{view === 'about'}}" class="col-full">
           <div class="card-row about-hero">
             <div class="col flex-1">
-              <text class="text-lg">SuperBox</text>
-              <text class="text-sm mt-4">v{{ appVersion }} · AGPL-3.0</text>
+              <text class="text-lg">SparkBox</text>
+              <text class="about-cn mt-4">方寸之间</text>
+              <text class="about-meta mt-6">v{{ appVersion }} · AGPL-3.0</text>
               <text class="text-xs mt-4">{{ deviceSummary }}</text>
             </div>
             <image class="about-logo" src="/common/icons/sq_app_logo.png"></image>
@@ -216,7 +218,8 @@
 
           <div class="card">
             <text class="text-sm text-blue">开发者</text>
-            <text class="text-lg mt-6">LRC</text>
+            <text class="dev-names mt-8">LRC · TXCN</text>
+            <text class="dev-names mt-4">RubbishZ · 微光</text>
           </div>
         </div>
       </div>
@@ -267,7 +270,7 @@ export default {
     visibleCount: TOOLS.length,
     toolItems: [],
     deviceSummary: "",
-    appVersion: "1.0.18"
+    appVersion: "1.0.20"
   },
   onInit() {
     try {
@@ -473,6 +476,8 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
+.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; }
+
 .section-tip {
   font-size: 22px;
   color: rgba(255, 255, 255, 0.56);
@@ -490,6 +495,23 @@ export default {
   width: 64px;
   height: 64px;
   margin-left: 10px;
+}
+
+.about-cn {
+  font-size: 24px;
+  font-weight: bold;
+  color: #66b2ff;
+}
+
+.about-meta {
+  font-size: 19px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.dev-names {
+  font-size: 28px;
+  font-weight: bold;
+  color: #ffffff;
 }
 
 .cfg-check {
@@ -528,6 +550,15 @@ export default {
   }
   .birth-big {
     font-size: 32px;
+  }
+  .about-cn {
+    font-size: 17px;
+  }
+  .about-meta {
+    font-size: 14px;
+  }
+  .dev-names {
+    font-size: 20px;
   }
 }
 </style>

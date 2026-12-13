@@ -2,6 +2,7 @@
 
 <template>
   <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
     <scroll class="scroll-body" scroll-y="true" bounces="true">
       <div class="content-wrap">
         <div class="hero-glass" onclick="openSync">
@@ -41,6 +42,21 @@
           <image class="pin-icon" src="{{item.icon}}"></image>
           <text class="pin-name">{{ item.name }}</text>
           <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+        </div>
+
+        <text class="section-label">联动专区</text>
+        <div class="card-row collab-card" onclick="openCollab">
+          <div class="row flex-1">
+            <image class="tool-icon" src="/common/icons/cat_collab.png"></image>
+            <div class="col flex-1">
+              <text class="text-md">联动专区</text>
+              <text class="text-xs cat-desc">FATEX 联名专题与腕上游戏</text>
+            </div>
+          </div>
+          <div class="cat-right">
+            <text class="collab-tag">NEW</text>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
         </div>
 
         <text class="section-label">全部工具 · {{ totalToolCount }} 项</text>
@@ -90,7 +106,7 @@
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
     <sb-header
-      title="SuperBox"
+      title="SparkBox"
       show-back="{{false}}"
       right-icon="settings"
       onrightclick="openSettings"
@@ -184,6 +200,10 @@ export default {
     const extra = lunar.festival || lunar.solarTerm
     this.lunarText = `${lunar.ganZhi}${lunar.animal}年 ${lunar.monthText}${lunar.dayText}${extra ? " · " + extra : ""}`
   },
+  openCollab() {
+    vibrateShort()
+    router.push({uri: "/pages/collab", params: {}})
+  },
   openCategory(cat) {
     vibrateShort()
     router.push({uri: "/pages/category", params: {categoryId: cat.id}})
@@ -208,11 +228,16 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
+.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; }
+
 .hero-glass {
   width: 100%;
-  background-color: #14223d;
-  background-image: url("/common/icons/card_hero_glass.png");
+  background-color: rgba(20, 36, 68, 0.84);
+  background-image: url("/common/icons/card_hero_sheen.png");
   background-size: 100% 100%;
+  border: 1px solid rgba(130, 185, 255, 0.24);
+  border-top-color: rgba(215, 238, 255, 0.48);
+  border-bottom-color: rgba(80, 140, 230, 0.1);
   border-radius: 34px;
   padding: 18px 18px 18px 20px;
   margin-bottom: 8px;
@@ -260,8 +285,15 @@ export default {
 
 .pin-card {
   width: 100%;
-  background-color: #1f1f24;
-  border: 2px solid rgba(255, 255, 255, 0.16);
+  background-color: rgba(26, 31, 44, 0.78);
+  background-image: url("/common/icons/card_glass_sheen.png");
+  background-size: 100% 100%;
+  border-width: 1px;
+  border-style: solid;
+  border-top-color: rgba(255, 255, 255, 0.26);
+  border-left-color: rgba(255, 255, 255, 0.13);
+  border-right-color: rgba(255, 255, 255, 0.11);
+  border-bottom-color: rgba(255, 255, 255, 0.05);
   border-radius: 30px;
   padding: 14px 16px;
   margin-bottom: 8px;
@@ -299,6 +331,21 @@ export default {
 .cat-count {
   font-size: 21px;
   color: rgba(255, 255, 255, 0.48);
+  margin-right: 6px;
+}
+
+.collab-card {
+  background-color: rgba(30, 38, 56, 0.8);
+  border-top-color: rgba(255, 206, 120, 0.5);
+  border-left-color: rgba(255, 168, 38, 0.28);
+  border-right-color: rgba(255, 168, 38, 0.22);
+  border-bottom-color: rgba(255, 168, 38, 0.1);
+}
+
+.collab-tag {
+  font-size: 16px;
+  font-weight: bold;
+  color: #ffb444;
   margin-right: 6px;
 }
 

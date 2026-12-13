@@ -1,0 +1,412 @@
+<template>
+  <div class="upgrade-page">
+    <div class="title-bar">
+      <text class="back-text" @click="goBack">返回</text>
+      <text class="page-title">角色升级</text>
+    </div>
+
+    <div class="coins-bar">
+      <text class="coins-text">金币: {{ coins }}</text>
+    </div>
+
+    <swiper class="upgrade-swiper" index="{{ currentTab }}" loop="true" @change="onSwiperChange">
+      <div class="tab-content">
+        <text class="tab-title">角色</text>
+        <scroll class="upgrades-container" scroll-y="true" bounces="true">
+          <block for="{{ playerUpgrades }}">
+            <div class="upgrade-item">
+              <div class="upgrade-info">
+                <text class="upgrade-name">{{ $item.name }}</text>
+                <text class="upgrade-value">当前: {{ $item.currentValue }}</text>
+              </div>
+              <div class="upgrade-right">
+                <text class="upgrade-cost">{{ $item.cost }} 金币</text>
+                <input type="button" class="upgrade-btn" value="升级" @click="upgradePlayer($item.id)"></input>
+              </div>
+            </div>
+          </block>
+        </scroll>
+      </div>
+
+      <div class="tab-content">
+        <text class="tab-title">屏障</text>
+        <scroll class="upgrades-container" scroll-y="true" bounces="true">
+          <block for="{{ barrierUpgrades }}">
+            <div class="upgrade-item">
+              <div class="upgrade-info">
+                <text class="upgrade-name">{{ $item.name }}</text>
+                <text class="upgrade-value">当前: {{ $item.currentValue }}</text>
+              </div>
+              <div class="upgrade-right">
+                <text class="upgrade-cost">{{ $item.cost }} 金币</text>
+                <input type="button" class="upgrade-btn" value="升级" @click="upgradeBarrier($item.id)"></input>
+              </div>
+            </div>
+          </block>
+        </scroll>
+      </div>
+
+      <div class="tab-content">
+        <text class="tab-title">子弹</text>
+        <scroll class="upgrades-container" scroll-y="true" bounces="true">
+          <block for="{{ bulletUpgrades }}">
+            <div class="upgrade-item">
+              <div class="upgrade-info">
+                <text class="upgrade-name">{{ $item.name }}</text>
+                <text class="upgrade-value">当前: {{ $item.currentValue }}</text>
+              </div>
+              <div class="upgrade-right">
+                <text class="upgrade-cost">{{ $item.cost }} 金币</text>
+                <input type="button" class="upgrade-btn" value="升级" @click="upgradeBullet($item.id)"></input>
+              </div>
+            </div>
+          </block>
+        </scroll>
+      </div>
+
+      <div class="tab-content">
+        <text class="tab-title">背包</text>
+        <scroll class="upgrades-container" scroll-y="true" bounces="true">
+          <block for="{{ inventoryUpgrades }}">
+            <div class="upgrade-item">
+              <div class="upgrade-info">
+                <text class="upgrade-name">{{ $item.name }}</text>
+                <text class="upgrade-value">当前: {{ $item.currentValue }}</text>
+              </div>
+              <div class="upgrade-right">
+                <text class="upgrade-cost">{{ $item.cost }} 金币</text>
+                <input type="button" class="upgrade-btn" value="升级" @click="upgradeInventory($item.id)"></input>
+              </div>
+            </div>
+          </block>
+        </scroll>
+      </div>
+    </swiper>
+  </div>
+</template>
+
+<script>
+import router from "@system.router"
+import prompt from "@system.prompt"
+import { getImaballData, saveImaballMeta } from "../../common/imaball/game-save.js"
+import gameConfig from "../../common/imaball/game-config.json"
+
+const UPGRADE_KEY = {
+  player: { speed: "speed", maxHealth: "playerMaxHp" },
+  barrier: { regenSpeed: "barrierRegen", rebuildTime: "barrierRebuild", maxHealth: "barrierMaxHp" },
+  bullet: { damage: "bulletDamage", regenSpeed: "bulletReload", initialAmmo: "initialAmmo" },
+  inventory: { maxCapacity: "bagCapacity" }
+}
+
+function ruleOf(group, id) {
+  return gameConfig.upgradeRules[UPGRADE_KEY[group][id]]
+}
+
+export default {
+  data: {
+    currentTab: 0,
+    coins: 800,
+    playerUpgrades: [],
+    barrierUpgrades: [],
+    bulletUpgrades: [],
+    inventoryUpgrades: []
+  },
+
+  onInit() {
+    const dataApp = getImaballData(this)
+    this.coins = typeof dataApp.coins === "number" ? dataApp.coins : 800
+    this.refreshUpgrades()
+  },
+
+  refreshUpgrades() {
+    const dataApp = getImaballData(this)
+    const upgrades = dataApp.upgrades
+
+    this.playerUpgrades = [
+      {
+        id: "speed",
+        name: "移动速度",
+        currentValue: this.getSpeedValue(upgrades.player.speed),
+        cost: this.calculateCost(upgrades.player.speed, ruleOf("player", "speed").cost)
+      },
+      {
+        id: "maxHealth",
+        name: "血量上限",
+        currentValue: this.getMaxHealthValue(upgrades.player.maxHealth),
+        cost: this.calculateCost(upgrades.player.maxHealth, ruleOf("player", "maxHealth").cost)
+      }
+    ]
+
+    this.barrierUpgrades = [
+      {
+        id: "regenSpeed",
+        name: "回血速度",
+        currentValue: this.getRegenSpeedValue(upgrades.barrier.regenSpeed),
+        cost: this.calculateCost(upgrades.barrier.regenSpeed, ruleOf("barrier", "regenSpeed").cost)
+      },
+      {
+        id: "rebuildTime",
+        name: "重建等待时长",
+        currentValue: this.getRebuildTimeValue(upgrades.barrier.rebuildTime),
+        cost: this.calculateCost(upgrades.barrier.rebuildTime, ruleOf("barrier", "rebuildTime").cost)
+      },
+      {
+        id: "maxHealth",
+        name: "血量上限",
+        currentValue: this.getBarrierMaxHealthValue(upgrades.barrier.maxHealth),
+        cost: this.calculateCost(upgrades.barrier.maxHealth, ruleOf("barrier", "maxHealth").cost)
+      }
+    ]
+
+    this.bulletUpgrades = [
+      {
+        id: "damage",
+        name: "攻击力",
+        currentValue: this.getDamageValue(upgrades.bullet.damage),
+        cost: this.calculateCost(upgrades.bullet.damage, ruleOf("bullet", "damage").cost)
+      },
+      {
+        id: "regenSpeed",
+        name: "子弹补给速度",
+        currentValue: this.getBulletRegenValue(upgrades.bullet.regenSpeed),
+        cost: this.calculateCost(upgrades.bullet.regenSpeed, ruleOf("bullet", "regenSpeed").cost)
+      },
+      {
+        id: "initialAmmo",
+        name: "初始子弹数量",
+        currentValue: this.getInitialAmmoValue(upgrades.bullet.initialAmmo),
+        cost: this.calculateCost(upgrades.bullet.initialAmmo, ruleOf("bullet", "initialAmmo").cost)
+      }
+    ]
+
+    this.inventoryUpgrades = [
+      {
+        id: "maxCapacity",
+        name: "最大容量",
+        currentValue: this.getMaxCapacityValue(upgrades.inventory.maxCapacity),
+        cost: this.calculateCost(upgrades.inventory.maxCapacity, ruleOf("inventory", "maxCapacity").cost)
+      }
+    ]
+  },
+
+  calculateCost(level, basePrice) {
+    return Math.floor(basePrice * Math.pow(gameConfig.upgradeRules.costGrowth, level))
+  },
+
+  getSpeedValue(level) {
+    const r = ruleOf("player", "speed")
+    return (r.base + level * r.perLevel).toFixed(1)
+  },
+
+  getMaxHealthValue(level) {
+    const r = ruleOf("player", "maxHealth")
+    return r.base + level * r.perLevel
+  },
+
+  getRegenSpeedValue(level) {
+    const r = ruleOf("barrier", "regenSpeed")
+    return (r.base + level * r.perLevel).toFixed(4)
+  },
+
+  getRebuildTimeValue(level) {
+    const r = ruleOf("barrier", "rebuildTime")
+    const time = Math.max(r.min, r.base + level * r.perLevel)
+    return (time / 1000).toFixed(1) + "s"
+  },
+
+  getBarrierMaxHealthValue(level) {
+    const r = ruleOf("barrier", "maxHealth")
+    return r.base + level * r.perLevel
+  },
+
+  getDamageValue(level) {
+    const r = ruleOf("bullet", "damage")
+    return r.base + level * r.perLevel
+  },
+
+  getBulletRegenValue(level) {
+    const r = ruleOf("bullet", "regenSpeed")
+    const time = Math.max(r.min, r.base + level * r.perLevel)
+    return (time / 1000).toFixed(1) + "s"
+  },
+
+  getInitialAmmoValue(level) {
+    const r = ruleOf("bullet", "initialAmmo")
+    return r.base + level * r.perLevel
+  },
+
+  getMaxCapacityValue(level) {
+    const r = ruleOf("inventory", "maxCapacity")
+    return r.base + level * r.perLevel
+  },
+
+  goBack() {
+    router.replace({ uri: "/pages/imaball-home" })
+  },
+
+  onSwiperChange(e) {
+    this.currentTab = e.index
+  },
+
+  doUpgrade(group, id) {
+    const dataApp = getImaballData(this)
+    const level = dataApp.upgrades[group][id]
+    const cost = this.calculateCost(level, ruleOf(group, id).cost)
+    if (this.coins < cost) {
+      prompt.showToast({ message: "金币不足" })
+      return
+    }
+    dataApp.coins -= cost
+    this.coins = dataApp.coins
+    dataApp.upgrades[group][id]++
+    this.refreshUpgrades()
+    saveImaballMeta(dataApp)
+    prompt.showToast({ message: "升级成功！" })
+  },
+
+  upgradePlayer(id) {
+    this.doUpgrade("player", id)
+  },
+
+  upgradeBarrier(id) {
+    this.doUpgrade("barrier", id)
+  },
+
+  upgradeBullet(id) {
+    this.doUpgrade("bullet", id)
+  },
+
+  upgradeInventory(id) {
+    this.doUpgrade("inventory", id)
+  }
+}
+</script>
+
+<style>
+.upgrade-page {
+  flex-direction: column;
+  width: 336px;
+  height: 480px;
+  background-color: #000000;
+}
+
+.title-bar {
+  width: 336px;
+  height: 80px;
+  background-color: #000000;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 15px;
+  padding-right: 15px;
+  border-bottom-width: 1px;
+  border-bottom-color: rgba(255, 255, 255, 0.3);
+}
+
+.back-text {
+  font-size: 30px;
+  color: #ffffff;
+}
+
+.page-title {
+  font-size: 35px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.coins-bar {
+  width: 336px;
+  height: 40px;
+  background-color: rgba(0, 0, 0, 0.5);
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+}
+
+.coins-text {
+  font-size: 28px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.upgrade-swiper {
+  width: 336px;
+  height: 360px;
+}
+
+.tab-content {
+  width: 336px;
+  height: 360px;
+  flex-direction: column;
+}
+
+.tab-title {
+  width: 336px;
+  height: 40px;
+  line-height: 40px;
+  text-align: center;
+  font-size: 28px;
+  color: #ffffff;
+  background-color: #111111;
+}
+
+.upgrades-container {
+  width: 336px;
+  height: 320px;
+  flex-direction: column;
+}
+
+.upgrade-item {
+  width: 300px;
+  height: 100px;
+  background-color: #1a1a1a;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 15px;
+  padding-right: 15px;
+  margin-left: 18px;
+  margin-top: 15px;
+  border-radius: 0px;
+  border-width: 2px;
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.upgrade-info {
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.upgrade-name {
+  font-size: 26px;
+  color: #ffffff;
+  margin-bottom: 5px;
+}
+
+.upgrade-value {
+  font-size: 22px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.upgrade-right {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.upgrade-cost {
+  font-size: 22px;
+  color: #ffd700;
+  margin-bottom: 8px;
+}
+
+.upgrade-btn {
+  width: 80px;
+  height: 50px;
+  background-color: #555555;
+  color: #ffffff;
+  font-size: 26px;
+  border: 0px;
+  border-radius: 0px;
+}
+</style>

@@ -75,7 +75,7 @@ export async function defaultHttpGetJson(url) {
   if (typeof globalThis.AstroBox === "object" && globalThis.AstroBox && globalThis.AstroBox.network && typeof globalThis.AstroBox.network.fetch === "function") {
     const res = await globalThis.AstroBox.network.fetch(url, {
       method: "GET",
-      headers: {"Accept": "application/json", "User-Agent": "SuperBox-Companion/1.0"}
+      headers: {"Accept": "application/json", "User-Agent": "SparkBox-Companion/1.0"}
     })
     if (res.status < 200 || res.status >= 300) {
       throw new Error(`HTTP ${res.status}`)
@@ -85,7 +85,7 @@ export async function defaultHttpGetJson(url) {
   if (typeof globalThis.fetch === "function") {
     const res = await globalThis.fetch(url, {
       method: "GET",
-      headers: {"Accept": "application/json", "User-Agent": "SuperBox-Companion/1.0"}
+      headers: {"Accept": "application/json", "User-Agent": "SparkBox-Companion/1.0"}
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return await res.json()
@@ -293,7 +293,7 @@ const VALID_REMOTE_CMDS = ["prev", "next", "play_pause", "vol_up", "vol_down", "
 
 export async function defaultHttpPostJson(url, payload) {
   const body = JSON.stringify(payload || {})
-  const headers = {"Content-Type": "application/json", "User-Agent": "SuperBox-Companion/1.0"}
+  const headers = {"Content-Type": "application/json", "User-Agent": "SparkBox-Companion/1.0"}
   if (typeof globalThis.AstroBox === "object" && globalThis.AstroBox && globalThis.AstroBox.network && typeof globalThis.AstroBox.network.fetch === "function") {
     const res = await globalThis.AstroBox.network.fetch(url, {method: "POST", headers, body})
     return {ok: res.status >= 200 && res.status < 300, status: res.status}
@@ -315,7 +315,7 @@ export async function dispatchRemoteWebhook(webhookUrl, cmd, postJson = defaultH
     return {ok: false, detail: "请先在 AstroBox 插件填写 Webhook/桥接地址"}
   }
   try {
-    const res = await postJson(url, {cmd: cleanCmd, source: "SuperBox", ts: Date.now()})
+    const res = await postJson(url, {cmd: cleanCmd, source: "SparkBox", ts: Date.now()})
     if (res && res.ok) {
       return {ok: true, detail: `已执行 ${cleanCmd} (HTTP ${res.status || 200})`}
     }

@@ -31,7 +31,7 @@ import {vibrateShort} from "../common/utils/hardware"
 
 export default {
   props: {
-    title: {default: "SuperBox"},
+    title: {default: "SparkBox"},
     showBack: {default: true},
     rightIcon: {default: ""},
     rightText: {default: ""},
@@ -133,22 +133,22 @@ export default {
 }
 
 .sb-circle-dark {
-  background-color: #24242a;
+  background-color: transparent;
   background-image: url("/common/icons/btn_circle_dark.png");
 }
 
 .sb-circle-blue {
-  background-color: #0d6eff;
+  background-color: transparent;
   background-image: url("/common/icons/btn_circle_blue.png");
 }
 
 .sb-circle-red {
-  background-color: #fe2626;
+  background-color: transparent;
   background-image: url("/common/icons/btn_circle_red.png");
 }
 
 .sb-circle-green {
-  background-color: #19ce79;
+  background-color: transparent;
   background-image: url("/common/icons/btn_circle_green.png");
 }
 

@@ -1,8 +1,8 @@
 {
-  "package": "com.lrc.superbox",
-  "name": "SuperBox",
-  "versionName": "1.0.18",
-  "versionCode": 118,
+  "package": "com.lrc.sparkbox",
+  "name": "SparkBox",
+  "versionName": "1.0.20",
+  "versionCode": 120,
   "minPlatformVersion": 1000,
   "icon": "/common/logo.png",
   "deviceTypeList": [
@@ -316,6 +316,10 @@
         "component": "fitcalc",
         "path": "/pages/fitcalc"
       },
+      "pages/caffeine": {
+        "component": "caffeine",
+        "path": "/pages/caffeine"
+      },
       "pages/mines": {
         "component": "mines",
         "path": "/pages/mines"
@@ -335,6 +339,54 @@
       "pages/sudoku": {
         "component": "sudoku",
         "path": "/pages/sudoku"
+      },
+      "pages/collab": {
+        "component": "collab",
+        "path": "/pages/collab"
+      },
+      "pages/collab-fatex": {
+        "component": "collab-fatex",
+        "path": "/pages/collab-fatex"
+      },
+      "pages/imaball-home": {
+        "component": "imaball-home",
+        "path": "/pages/imaball-home"
+      },
+      "pages/imaball-game": {
+        "component": "imaball-game",
+        "path": "/pages/imaball-game"
+      },
+      "pages/imaball-detail": {
+        "component": "imaball-detail",
+        "path": "/pages/imaball-detail"
+      },
+      "pages/imaball-box": {
+        "component": "imaball-box",
+        "path": "/pages/imaball-box"
+      },
+      "pages/imaball-inventory": {
+        "component": "imaball-inventory",
+        "path": "/pages/imaball-inventory"
+      },
+      "pages/imaball-warehouse": {
+        "component": "imaball-warehouse",
+        "path": "/pages/imaball-warehouse"
+      },
+      "pages/imaball-shop": {
+        "component": "imaball-shop",
+        "path": "/pages/imaball-shop"
+      },
+      "pages/imaball-equipment": {
+        "component": "imaball-equipment",
+        "path": "/pages/imaball-equipment"
+      },
+      "pages/imaball-upgrade": {
+        "component": "imaball-upgrade",
+        "path": "/pages/imaball-upgrade"
+      },
+      "pages/imaball-about": {
+        "component": "imaball-about",
+        "path": "/pages/imaball-about"
       }
     }
   },

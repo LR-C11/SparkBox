@@ -27,6 +27,11 @@ import {
   createSchulteGrid,
   move2048Board
 } from "../src/common/engines/games.js"
+import {
+  CAFFEINE_DRINKS,
+  calcEntryRemaining,
+  evaluateCaffeineState
+} from "../src/common/engines/caffeine.js"
 import {getAllWasteItems, searchWasteItems, getPeriodicElements, WORLD_CITIES, formatCityTime} from "../src/common/data/lookup.js"
 import {getHistoryByDate, getDailyHoroscope} from "../src/common/data/daily.js"
 import {getMoonPhase, getSunZodiac} from "../src/common/data/horoscope.js"
@@ -398,7 +403,7 @@ await test("Vela component & layout safety: plain data Object on components, no 
   const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   assert.equal(WATCH_PKG_NAME, manifest.package, "AstroBox WATCH_PKG_NAME must match src/manifest.json package")
   const manifestRoutes = Object.keys(manifest.router.pages)
-  assert.equal(manifestRoutes.length, 70, `Expected 70 independent routes, got ${manifestRoutes.length}`)
+  assert.equal(manifestRoutes.length, 83, `Expected 83 independent routes, got ${manifestRoutes.length}`)
   for (const [route, cfg] of Object.entries(manifest.router.pages)) {
     assert.ok(cfg.component, `Missing component for ${route}`)
     assert.notEqual(cfg.component, "index", `Semantic naming violated: ${route} uses index.ux`)
@@ -407,8 +412,8 @@ await test("Vela component & layout safety: plain data Object on components, no 
   }
 })
 
-// 11. Compiled 60-Page Independent Route, Anti-OOM Size Gate & Calculator Interaction Smoke Test
-await test("Compiled Vela runtime smoke test: 70 independent pages (<80KB each) + calculator interaction", () => {
+// 11. Compiled 83-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
+await test("Compiled Vela runtime smoke test: 83 independent pages (<80KB each) + calculator & collab interaction", () => {
   if (!fs.existsSync(path.join("build", "manifest.json"))) return
   const manifest = JSON.parse(fs.readFileSync(path.join("build", "manifest.json"), "utf8"))
   const mockRequire = () => ({
@@ -506,7 +511,19 @@ await test("Compiled Vela runtime smoke test: 70 independent pages (<80KB each) 
     {label: "home", route: "pages/home", params: {}},
     {label: "category", route: "pages/category", params: {categoryId: "utility"}},
     {label: "sync", route: "pages/sync", params: {}},
-    {label: "settings", route: "pages/settings", params: {}}
+    {label: "settings", route: "pages/settings", params: {}},
+    {label: "collab", route: "pages/collab", params: {}},
+    {label: "collab-fatex", route: "pages/collab-fatex", params: {}},
+    {label: "imaball-home", route: "pages/imaball-home", params: {}},
+    {label: "imaball-game", route: "pages/imaball-game", params: {}},
+    {label: "imaball-detail", route: "pages/imaball-detail", params: {monsterLevel: "1", monsterId: "0", initialPlayerHp: "75"}},
+    {label: "imaball-box", route: "pages/imaball-box", params: {treasureId: "0", rarity: "white"}},
+    {label: "imaball-inventory", route: "pages/imaball-inventory", params: {fromPage: "game"}},
+    {label: "imaball-warehouse", route: "pages/imaball-warehouse", params: {}},
+    {label: "imaball-shop", route: "pages/imaball-shop", params: {}},
+    {label: "imaball-equipment", route: "pages/imaball-equipment", params: {}},
+    {label: "imaball-upgrade", route: "pages/imaball-upgrade", params: {}},
+    {label: "imaball-about", route: "pages/imaball-about", params: {}}
   ]
   let m
   const seenToolRoutes = new Set()
@@ -518,7 +535,7 @@ await test("Compiled Vela runtime smoke test: 70 independent pages (<80KB each) 
     seenToolRoutes.add(route)
     targets.push({label: m[1], route, params})
   }
-  assert.equal(targets.length, 70, `Expected 70 total targets (4 shell + 66 tools), got ${targets.length}`)
+  assert.equal(targets.length, 83, `Expected 83 total targets (4 shell + 67 tools + 12 collab/imaball), got ${targets.length}`)
 
   const oversized = []
   let jscModeCount = 0
@@ -599,10 +616,10 @@ await test("Compiled Vela runtime smoke test: 70 independent pages (<80KB each) 
     if (typeof def.onDestroy === "function") def.onDestroy.call(vm)
   }
   if (jscModeCount > 0) {
-    assert.equal(jscModeCount, 70, `Expected all 70 pages compiled to .jsc, got ${jscModeCount}`)
+    assert.equal(jscModeCount, 83, `Expected all 83 pages compiled to .jsc, got ${jscModeCount}`)
     assert.ok(fs.existsSync(path.join("build", "app.jsc")), "Missing compiled build/app.jsc")
   } else {
-    assert.equal(jsModeCount, 70, `Expected all 70 pages compiled to .js, got ${jsModeCount}`)
+    assert.equal(jsModeCount, 83, `Expected all 83 pages compiled to .js, got ${jsModeCount}`)
   }
   assert.equal(oversized.length, 0, "Oversized page bundles (>80KB, OOM risk!):\n" + oversized.join("\n"))
 })
@@ -658,6 +675,69 @@ await test("AstroBox plugin manifest, Python source, and packaged .abp integrity
   const storageSrc = fs.readFileSync(path.join("src", "common", "utils", "storage.js"), "utf8")
   assert.ok(storageSrc.includes("weatherSyncMode") && storageSrc.includes("newsSyncMode") && storageSrc.includes("stockSyncMode"))
   assert.ok(fs.existsSync(path.join("src", "common", "utils", "live-fetch.js")), "Missing live-fetch.js")
+})
+
+// 18. Collab Zone & FATEX imaball Integration Gate
+await test("Collab zone (home -> collab -> FATEX -> imaball) routing, asset & bugfix integrity", async () => {
+  const homeSrc = fs.readFileSync(path.join("src", "pages", "home", "home.ux"), "utf8")
+  const collabSrc = fs.readFileSync(path.join("src", "pages", "collab", "collab.ux"), "utf8")
+  const fatexSrc = fs.readFileSync(path.join("src", "pages", "collab-fatex", "collab-fatex.ux"), "utf8")
+  const imaHomeSrc = fs.readFileSync(path.join("src", "pages", "imaball-home", "imaball-home.ux"), "utf8")
+
+  assert.ok(homeSrc.includes("联动专区") && homeSrc.includes("/pages/collab"), "home must link to /pages/collab")
+  assert.ok(collabSrc.includes("FATEX") && collabSrc.includes("/pages/collab-fatex"), "collab must show FATEX and link to /pages/collab-fatex")
+  assert.equal(collabSrc.includes("SIXONE"), false, "collab page must not reference SIXONE")
+  assert.ok(fatexSrc.includes("imaball") && fatexSrc.includes("/pages/imaball-home"), "collab-fatex must show imaball and link to /pages/imaball-home")
+  assert.equal(imaHomeSrc.includes("terminate"), false, "imaball-home must not call app.terminate()")
+  assert.ok(imaHomeSrc.includes("router.back()"), "imaball-home must return cleanly via router.back()")
+
+  const imaPages = ["home", "game", "detail", "box", "inventory", "warehouse", "shop", "equipment", "upgrade", "about"]
+  for (const p of imaPages) {
+    const s = fs.readFileSync(path.join("src", "pages", `imaball-${p}`, `imaball-${p}.ux`), "utf8")
+    assert.equal(
+      /uri:\s*["']\/?pages\/(index|game|detail|box|inventory|warehouse|shop|equipment|upgrade|about)["']/.test(s),
+      false,
+      `Legacy standalone route left in imaball-${p}`
+    )
+    assert.equal(s.includes("app.dataApp"), false, `Legacy app.dataApp reference left in imaball-${p}`)
+    assert.equal(s.includes("require("), false, `Dynamic require() left in imaball-${p}`)
+  }
+
+  const {ITEMS_CONFIG, generateTreasureItems, sortItemsByRarity} = await import("../src/common/imaball/items-config.js")
+  assert.equal(Object.keys(ITEMS_CONFIG).length, 5)
+  for (const r of ["white", "blue", "purple", "red", "gold"]) {
+    const drops = generateTreasureItems(r, 5)
+    assert.equal(drops.length, 5)
+    assert.equal(sortItemsByRarity(drops.slice()).length, 5)
+  }
+  assert.ok(fs.existsSync(path.join("src", "common", "imaball", "bg.png")))
+  assert.ok(fs.existsSync(path.join("src", "common", "imaball", "about.png")))
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "cat_collab.png")))
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "collab_fatex.png")))
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "fatex_banner.png")))
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "game_imaball.png")))
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "t_coffee.png")))
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "card_glass_sheen.png")))
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "bg_glow_top.png")))
+})
+
+// 19. Caffeine Pharmacokinetics Engine Gate
+await test("Caffeine engine: half-life decay, sleep-safe solver, and multi-drink evaluation", () => {
+  assert.ok(CAFFEINE_DRINKS.length >= 9)
+  const t0 = Date.UTC(2026, 11, 13, 6, 0, 0)
+  // Exact 1 half-life (5h): 200mg -> 100mg
+  assert.ok(Math.abs(calcEntryRemaining(200, t0, t0 + 5 * 3600000, 5) - 100) < 1e-6)
+  // 200mg at t0 with 50mg threshold & 5h half-life -> exactly 10h to sleep-safe
+  const st = evaluateCaffeineState([{id: "c1", name: "大杯美式", mg: 200, ts: t0}], t0, {halfLifeHours: 5, sleepThresholdMg: 50})
+  assert.equal(st.activeMg, 200)
+  assert.equal(st.todayTotalMg, 200)
+  assert.equal(st.level, "high")
+  assert.ok(Math.abs(st.hoursToSleep - 10) < 1e-6)
+  // Below threshold -> sleep ready immediately
+  const stSafe = evaluateCaffeineState([{id: "c2", name: "可乐", mg: 35, ts: t0}], t0, {halfLifeHours: 5, sleepThresholdMg: 50})
+  assert.equal(stSafe.hoursToSleep, 0)
+  assert.equal(stSafe.level, "safe")
+  assert.equal(stSafe.sleepText, "现在即可安心入睡")
 })
 
 console.log(`\nALL ${passed} TESTS PASSED!`)

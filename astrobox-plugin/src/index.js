@@ -137,7 +137,7 @@ function renderUiTree(elementId) {
   const root = new Element("div", null).flex().padding(14).bg("#0B0B0D")
 
   const header = new Element("div", null).padding(12).radius(14).bg("#1A1A1E")
-  header.child(new Element("p", "SuperBox Companion · AstroBox").textColor("#FFFFFF"))
+  header.child(new Element("p", "SparkBox Companion · AstroBox").textColor("#FFFFFF"))
   header.child(
     new Element(
       "p",
@@ -267,7 +267,7 @@ export const lifecycle = {
   async onLoad() {
     state.hostInfo = `${platform()}/${arch()}`
     refreshDevices()
-    state.statusLog = "SuperBox 插件已加载，准备就绪"
+    state.statusLog = "SparkBox 插件已加载，准备就绪"
   }
 }
 

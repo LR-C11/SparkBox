@@ -1,0 +1,956 @@
+<template>
+  <div class="detail-page" @swipe="onSwipe">
+    <div
+      class="play-area"
+      @swipe="onSwipe"
+      @touchstart="onTouchStart"
+      @touchmove="onTouchMove"
+      @touchend="onTouchEnd"
+      @touchcancel="onTouchEnd"
+    >
+      <div class="hp-bar-vertical player-hp-bar">
+        <div class="hp-fill" style="height:{{playerHp / upgradePlayerMaxHp * 100}}%;"></div>
+      </div>
+
+      <text class="ammo-text player-ammo">{{ playerAmmo }}</text>
+
+      <div class="hp-bar-vertical ai-hp-bar">
+        <div class="hp-fill" style="height:{{aiHp / aiMaxHp * 100}}%;"></div>
+      </div>
+
+      <div class="ball player-ball" style="top:{{playerY}}px;"></div>
+
+      <div
+        class="ball ai-ball"
+        style="top:{{aiY}}px;width:{{aiSize}}px;height:{{aiSize}}px;background-color:{{aiColor}};"
+      ></div>
+
+      <div
+        class="shield-container player-shield-container"
+        if="{{playerShieldHp > 0}}"
+        style="top:{{playerShieldY}}px;"
+      >
+        <div class="shield player-shield"></div>
+        <div class="shield-hp-fill" style="height:{{playerShieldHp / upgradeBarrierMaxHp * 100}}%;"></div>
+      </div>
+
+      <div
+        class="bullet player-bullet"
+        for="{{playerBullets}}"
+        tid="id"
+        style="left:{{$item.x}}px;top:{{$item.y}}px;"
+      ></div>
+
+      <div
+        class="bullet ai-bullet"
+        for="{{aiBullets}}"
+        tid="id"
+        style="left:{{$item.x}}px;top:{{$item.y}}px;"
+      ></div>
+    </div>
+
+    <div class="bottom-zone">
+      <input type="button" class="bottom-btn" value="背包" @click="openInventory"></input>
+      <input type="button" class="bottom-btn escape-btn" value="逃跑" @click="showEscapeConfirm"></input>
+    </div>
+
+    <div class="modal-overlay" if="{{showEscapeModal}}">
+      <div class="modal-box">
+        <text class="modal-title">逃跑后背包将被洗劫一空</text>
+        <div class="modal-btns">
+          <input type="button" class="modal-btn-half" value="取消" @click="cancelEscape" />
+          <input type="button" class="modal-btn-half confirm-btn" value="确认" @click="confirmEscape" />
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay" if="{{showModal}}">
+      <div class="modal-box">
+        <text class="modal-title">{{ modalTitle }}</text>
+        <input type="button" class="modal-btn" value="确认" @click="onModalConfirm" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from "@system.router"
+import { getImaballData, clearGame } from "../../common/imaball/game-save.js"
+import { generateTreasureItems } from "../../common/imaball/items-config.js"
+import gameConfig from "../../common/imaball/game-config.json"
+
+const PLAY_WIDTH = 336
+const PLAY_HEIGHT = 400
+const BALL_SIZE = 24
+const BALL_MARGIN = 16
+const PLAYER_LEFT = BALL_MARGIN
+const AI_LEFT = PLAY_WIDTH - BALL_MARGIN - BALL_SIZE
+const DEADZONE = 20
+const BULLET_SIZE = 10
+const BULLET_SPEED = 10
+const SHIELD_WIDTH = 8
+const SHIELD_HEIGHT = 80
+const PLAYER_SHIELD_LEFT = 70
+const SCREEN_HALF = PLAY_WIDTH / 2
+const FRAME_MS = 32
+const DRAG_DIVISOR = 5
+const RAPID_FIRE_INTERVAL_MS = 150
+const BULLET_AMMO_INITIAL = gameConfig.playerBase.initialAmmo
+const HP_MAX = gameConfig.playerBase.maxHp
+const SHIELD_HP_MAX = gameConfig.playerBase.barrierMaxHp
+const DIFFICULTY_LEVELS = gameConfig.difficultyLevels
+
+let nextBulletId = 0
+let playerReloadTimer = 0
+let playerShieldRespawnTimer = 0
+let startTouchY = 0
+let touchingSide = ""
+let playerVelocityY = 0
+let touching = false
+let aiBurstRemaining = 0
+let activeTimers = []
+
+function clearAllActiveTimers() {
+  for (let i = 0; i < activeTimers.length; i++) {
+    clearTimeout(activeTimers[i])
+  }
+  activeTimers = []
+}
+
+function scheduleTimer(fn, ms) {
+  const id = setTimeout(fn, ms)
+  activeTimers.push(id)
+  return id
+}
+
+export default {
+  protected: {
+    monsterLevel: "8",
+    monsterId: "0",
+    initialPlayerHp: "75",
+    resumeBattle: ""
+  },
+
+  private: {
+    playerY: (PLAY_HEIGHT - BALL_SIZE) / 2,
+    aiY: (PLAY_HEIGHT - BALL_SIZE) / 2,
+    aiDir: 1,
+    aiFireTimer: 0,
+    playerBullets: [],
+    aiBullets: [],
+    playerHp: HP_MAX,
+    aiHp: HP_MAX,
+    playerShieldHp: SHIELD_HP_MAX,
+    playerShieldY: 0,
+    playerAmmo: BULLET_AMMO_INITIAL,
+    gameOver: false,
+    showModal: false,
+    modalTitle: "",
+    battleWon: false,
+    showEscapeModal: false,
+    speedBoostMultiplier: 1.0,
+    damageBoostMultiplier: 1.0,
+    damageReductionMultiplier: 1.0,
+    isInvincible: false,
+    enemyFrozen: false,
+    enemySlowMultiplier: 1.0,
+    moveLoop: null,
+    rapidFireLoop: null,
+    aiSize: 24,
+    aiColor: "#CC0000",
+    aiMaxHp: 300,
+    aiRange: 100,
+    aiSpeed: 2,
+    aiFireMs: 1000,
+    aiBurstCount: 1,
+    aiBurstDelay: 0,
+    aiDamage: 10,
+    aiCenterY: (PLAY_HEIGHT - BALL_SIZE) / 2,
+    aiAmmo: 0,
+    upgradePlayerSpeed: gameConfig.playerBase.speed,
+    upgradePlayerMaxHp: gameConfig.playerBase.maxHp,
+    upgradeBarrierRegen: gameConfig.playerBase.barrierRegen,
+    upgradeBarrierRebuildTime: gameConfig.playerBase.barrierRebuildMs,
+    upgradeBarrierMaxHp: gameConfig.playerBase.barrierMaxHp,
+    upgradeBulletDamage: gameConfig.playerBase.bulletDamage,
+    upgradeBulletReloadTime: gameConfig.playerBase.bulletReloadMs,
+    upgradeInitialAmmo: gameConfig.playerBase.initialAmmo
+  },
+
+  onInit() {
+    const dataApp = getImaballData(this)
+    nextBulletId = 0
+    playerReloadTimer = 0
+    playerShieldRespawnTimer = 0
+    startTouchY = 0
+    touchingSide = ""
+    playerVelocityY = 0
+    touching = false
+    aiBurstRemaining = 0
+    clearAllActiveTimers()
+
+    const upgrades = dataApp.upgrades
+    const R = gameConfig.upgradeRules
+    this.upgradePlayerSpeed = R.speed.base + upgrades.player.speed * R.speed.perLevel
+    this.upgradePlayerMaxHp = R.playerMaxHp.base + upgrades.player.maxHealth * R.playerMaxHp.perLevel
+    this.upgradeBarrierRegen = R.barrierRegen.base + upgrades.barrier.regenSpeed * R.barrierRegen.perLevel
+    this.upgradeBarrierRebuildTime = Math.max(
+      R.barrierRebuild.min,
+      R.barrierRebuild.base + upgrades.barrier.rebuildTime * R.barrierRebuild.perLevel
+    )
+    this.upgradeBarrierMaxHp = R.barrierMaxHp.base + upgrades.barrier.maxHealth * R.barrierMaxHp.perLevel
+    this.upgradeBulletDamage = R.bulletDamage.base + upgrades.bullet.damage * R.bulletDamage.perLevel
+    this.upgradeBulletReloadTime = Math.max(
+      R.bulletReload.min,
+      R.bulletReload.base + upgrades.bullet.regenSpeed * R.bulletReload.perLevel
+    )
+    this.upgradeInitialAmmo = R.initialAmmo.base + upgrades.bullet.initialAmmo * R.initialAmmo.perLevel
+
+    this.applyDifficulty()
+
+    const snap = this.resumeBattle === "1" ? dataApp.battleSnapshot : null
+    if (snap && String(snap.monsterId) === String(this.monsterId)) {
+      this.playerY = snap.playerY
+      this.aiY = snap.aiY
+      this.aiDir = snap.aiDir
+      this.aiCenterY = snap.aiCenterY
+      this.aiFireTimer = snap.aiFireTimer
+      this.playerHp = Math.min(snap.playerHp, this.upgradePlayerMaxHp)
+      this.aiHp = snap.aiHp
+      this.aiAmmo = snap.aiAmmo
+      this.playerShieldHp = snap.playerShieldHp
+      this.playerShieldY = snap.playerShieldY
+      this.playerAmmo = snap.playerAmmo
+      this.damageReductionMultiplier = snap.damageReductionMultiplier
+      dataApp.battleSnapshot = null
+    } else {
+      const hp = parseInt(this.initialPlayerHp, 10) || this.upgradePlayerMaxHp
+      this.playerHp = Math.min(hp, this.upgradePlayerMaxHp)
+      this.playerAmmo = this.upgradeInitialAmmo
+      this.playerShieldHp = this.upgradeBarrierMaxHp
+      this.aiY = this.aiCenterY
+      this.aiDir = 1
+      this.playerShieldY = Math.random() * (PLAY_HEIGHT - SHIELD_HEIGHT)
+    }
+
+    this.startMoveLoop()
+  },
+
+  onShow() {
+    if (!this.gameOver && this.moveLoop === null) {
+      this.startMoveLoop()
+    }
+
+    const dataApp = getImaballData(this)
+    if (dataApp.pendingItemEffects && dataApp.pendingItemEffects.length > 0) {
+      for (let i = 0; i < dataApp.pendingItemEffects.length; i++) {
+        const effect = dataApp.pendingItemEffects[i]
+        if (effect.type === "heal") {
+          this.playerHp = Math.min(this.playerHp + effect.value, this.upgradePlayerMaxHp)
+        } else if (effect.type === "heal_percent") {
+          this.playerHp = Math.min(
+            this.playerHp + Math.round(this.upgradePlayerMaxHp * effect.value),
+            this.upgradePlayerMaxHp
+          )
+        } else if (effect.type === "add_ammo") {
+          this.playerAmmo += effect.value
+        } else if (effect.type === "skill") {
+          this.applySkillEffect(effect.skillEffect)
+        }
+      }
+      dataApp.pendingItemEffects = []
+    }
+  },
+
+  applySkillEffect(effectName) {
+    switch (effectName) {
+      case "speed_boost_20_5s":
+        this.speedBoostMultiplier = 1.2
+        scheduleTimer(() => {
+          this.speedBoostMultiplier = 1.0
+        }, 5000)
+        break
+      case "add_ammo_20":
+        this.playerAmmo = Math.min(this.playerAmmo + 20, 999)
+        break
+      case "damage_boost_20_10s":
+        this.damageBoostMultiplier = 1.2
+        scheduleTimer(() => {
+          this.damageBoostMultiplier = 1.0
+        }, 10000)
+        break
+      case "enemy_damage_10p": {
+        const damage = Math.floor(this.aiMaxHp * 0.1)
+        this.damageAi(damage)
+        break
+      }
+      case "invincible_10s":
+        this.isInvincible = true
+        scheduleTimer(() => {
+          this.isInvincible = false
+        }, 10000)
+        break
+      case "rebuild_shield":
+        this.playerShieldHp = this.upgradeBarrierMaxHp
+        playerShieldRespawnTimer = 0
+        break
+      case "enemy_slow_20_10s":
+        this.enemySlowMultiplier = 0.8
+        scheduleTimer(() => {
+          this.enemySlowMultiplier = 1.0
+        }, 10000)
+        break
+      case "enemy_ammo_zero": {
+        const robbed = Math.floor(this.aiAmmo / 2)
+        this.aiAmmo -= robbed
+        this.playerAmmo += robbed
+        break
+      }
+      case "enemy_freeze_10s":
+        this.enemyFrozen = true
+        scheduleTimer(() => {
+          this.enemyFrozen = false
+        }, 10000)
+        break
+      case "damage_reduction_90":
+        this.damageReductionMultiplier = 0.1
+        break
+      default:
+        break
+    }
+  },
+
+  onDestroy() {
+    this.stopMoveLoop()
+    this.stopRapidFire()
+    clearAllActiveTimers()
+  },
+
+  onSwipe(e) {
+    if (e && e.direction === "right") {
+      return
+    }
+  },
+
+  openInventory() {
+    if (this.gameOver) return
+    this.stopMoveLoop()
+    this.stopRapidFire()
+    clearAllActiveTimers()
+
+    const dataApp = getImaballData(this)
+    dataApp.battleSnapshot = {
+      monsterId: String(this.monsterId),
+      playerY: this.playerY,
+      aiY: this.aiY,
+      aiDir: this.aiDir,
+      aiCenterY: this.aiCenterY,
+      aiFireTimer: this.aiFireTimer,
+      playerHp: this.playerHp,
+      aiHp: this.aiHp,
+      aiAmmo: this.aiAmmo,
+      playerShieldHp: this.playerShieldHp,
+      playerShieldY: this.playerShieldY,
+      playerAmmo: this.playerAmmo,
+      damageReductionMultiplier: this.damageReductionMultiplier
+    }
+
+    router.replace({
+      uri: "/pages/imaball-inventory",
+      params: {
+        fromPage: "detail",
+        monsterLevel: String(this.monsterLevel),
+        monsterId: String(this.monsterId),
+        currentHp: String(this.playerHp)
+      }
+    })
+  },
+
+  showEscapeConfirm() {
+    if (this.gameOver) return
+    this.stopMoveLoop()
+    this.stopRapidFire()
+    this.showEscapeModal = true
+  },
+
+  cancelEscape() {
+    this.showEscapeModal = false
+    if (!this.gameOver) {
+      this.startMoveLoop()
+    }
+  },
+
+  confirmEscape() {
+    this.showEscapeModal = false
+    clearAllActiveTimers()
+    const dataApp = getImaballData(this)
+    dataApp.inventory = {
+      items: [],
+      skills: [],
+      sellables: []
+    }
+    dataApp.battleSnapshot = null
+    dataApp.bulletAmmo = this.playerAmmo
+    dataApp.playerHp = this.playerHp
+
+    router.replace({
+      uri: "/pages/imaball-game",
+      params: {
+        battleResult: "escape",
+        defeatedMonsterId: String(this.monsterId),
+        remainingHp: String(this.playerHp)
+      }
+    })
+  },
+
+  applyDifficulty() {
+    const level = parseInt(this.monsterLevel, 10) || 8
+    let config = DIFFICULTY_LEVELS[level]
+
+    if (!config && level > 13) {
+      const base = DIFFICULTY_LEVELS[13]
+      const extraLevels = level - 13
+      config = {
+        size: base.size,
+        color: base.color,
+        hp: base.hp + extraLevels * 50,
+        range: Math.min(base.range + extraLevels * 8, 199),
+        speed: Math.min(base.speed + extraLevels * 0.1, 6),
+        fireMs: Math.max(base.fireMs - extraLevels * 20, 300),
+        burstCount: Math.min(base.burstCount + extraLevels, 12),
+        burstDelay: Math.max(base.burstDelay - extraLevels * 3, 60),
+        damage: base.damage + extraLevels * 2,
+        ammo: base.ammo + extraLevels * 40
+      }
+    } else if (!config) {
+      config = DIFFICULTY_LEVELS[8]
+    }
+
+    this.aiSize = Math.floor(config.size)
+    this.aiColor = config.color
+    this.aiMaxHp = config.hp
+    this.aiHp = config.hp
+    this.aiDamage = config.damage
+    this.aiRange = config.range
+    this.aiSpeed = config.speed
+    this.aiFireMs = config.fireMs
+    this.aiBurstCount = config.burstCount
+    this.aiBurstDelay = config.burstDelay
+    aiBurstRemaining = 0
+    this.aiAmmo = config.ammo
+
+    const maxY = PLAY_HEIGHT - this.aiSize
+    const r = this.aiRange
+    const centerMin = Math.min(r, maxY / 2)
+    const centerMax = Math.max(maxY - r, maxY / 2)
+    this.aiCenterY = centerMin + Math.random() * (centerMax - centerMin)
+  },
+
+  onTouchStart(e) {
+    if (this.gameOver || !e || !e.touches || !e.touches[0]) return
+    const touchX = e.touches[0].pageX
+    if (touchX < SCREEN_HALF) {
+      if (!touching) {
+        touchingSide = "left"
+        startTouchY = e.touches[0].pageY
+        touching = true
+      }
+    } else {
+      touchingSide = "right"
+      this.fireBullet()
+      this.startRapidFire()
+    }
+  },
+
+  onTouchMove(e) {
+    if (this.gameOver || !touching || touchingSide !== "left") return
+    if (!e || !e.touches || !e.touches[0]) return
+    const currentY = e.touches[0].pageY
+    const dy = currentY - startTouchY
+    const distance = Math.abs(dy)
+    if (distance < DEADZONE) {
+      playerVelocityY = 0
+      return
+    }
+    const baseSpeed = Math.min((distance - DEADZONE) / DRAG_DIVISOR, this.upgradePlayerSpeed)
+    const speed = baseSpeed * this.speedBoostMultiplier
+    playerVelocityY = dy > 0 ? speed : -speed
+  },
+
+  onTouchEnd() {
+    if (touchingSide === "left") {
+      touching = false
+      playerVelocityY = 0
+    } else if (touchingSide === "right") {
+      this.stopRapidFire()
+    }
+    touchingSide = ""
+  },
+
+  fireBullet() {
+    if (this.gameOver || this.playerAmmo <= 0) return
+    this.playerBullets.push({
+      id: nextBulletId++,
+      x: PLAYER_LEFT + BALL_SIZE,
+      y: this.playerY + BALL_SIZE / 2 - BULLET_SIZE / 2
+    })
+    this.playerAmmo--
+  },
+
+  startRapidFire() {
+    if (this.gameOver || this.rapidFireLoop) return
+    this.rapidFireLoop = setInterval(() => {
+      this.fireBullet()
+    }, RAPID_FIRE_INTERVAL_MS)
+  },
+
+  stopRapidFire() {
+    if (this.rapidFireLoop) {
+      clearInterval(this.rapidFireLoop)
+      this.rapidFireLoop = null
+    }
+  },
+
+  fireAiBullet() {
+    if (this.gameOver || !this.moveLoop || this.enemyFrozen) {
+      aiBurstRemaining = 0
+      return
+    }
+    if (this.aiBurstCount > 1 && aiBurstRemaining === 0) {
+      aiBurstRemaining = this.aiBurstCount
+    }
+
+    this.aiBullets.push({
+      id: nextBulletId++,
+      x: AI_LEFT,
+      y: this.aiY + this.aiSize / 2 - BULLET_SIZE / 2
+    })
+
+    if (this.aiBurstCount > 1) {
+      aiBurstRemaining--
+      if (aiBurstRemaining > 0) {
+        scheduleTimer(() => {
+          this.fireAiBullet()
+        }, this.aiBurstDelay)
+      }
+    }
+  },
+
+  startMoveLoop() {
+    if (this.moveLoop) return
+    this.moveLoop = setInterval(() => {
+      this.updatePlayer()
+      this.updateAi()
+      this.updatePlayerBullets()
+      this.updateAiBullets()
+      this.updateShieldRespawn()
+      this.updateHealthRegen()
+      this.updateAmmoReload()
+    }, FRAME_MS)
+  },
+
+  stopMoveLoop() {
+    if (this.moveLoop) {
+      clearInterval(this.moveLoop)
+      this.moveLoop = null
+    }
+  },
+
+  updatePlayer() {
+    if (playerVelocityY === 0) return
+    this.playerY += playerVelocityY
+    const maxY = PLAY_HEIGHT - BALL_SIZE
+    if (this.playerY < 0) {
+      this.playerY = 0
+      playerVelocityY = 0
+    } else if (this.playerY > maxY) {
+      this.playerY = maxY
+      playerVelocityY = 0
+    }
+  },
+
+  updateAi() {
+    if (this.enemyFrozen) return
+    const maxY = PLAY_HEIGHT - this.aiSize
+    let top = this.aiCenterY - this.aiRange
+    let bottom = this.aiCenterY + this.aiRange
+    if (top < 0) top = 0
+    if (bottom > maxY) bottom = maxY
+
+    const speed = this.aiSpeed * this.enemySlowMultiplier
+    this.aiY += this.aiDir * speed
+    if (this.aiY <= top) {
+      this.aiY = top
+      this.aiDir = 1
+    } else if (this.aiY >= bottom) {
+      this.aiY = bottom
+      this.aiDir = -1
+    }
+
+    this.aiFireTimer += FRAME_MS
+    if (this.aiFireTimer >= this.aiFireMs) {
+      this.aiFireTimer = 0
+      this.fireAiBullet()
+    }
+  },
+
+  updateShieldRespawn() {
+    if (this.playerShieldHp === 0) {
+      playerShieldRespawnTimer += FRAME_MS
+      if (playerShieldRespawnTimer >= this.upgradeBarrierRebuildTime) {
+        playerShieldRespawnTimer = 0
+        this.playerShieldHp = this.upgradeBarrierMaxHp
+        this.playerShieldY = Math.random() * (PLAY_HEIGHT - SHIELD_HEIGHT)
+      }
+    }
+  },
+
+  updateHealthRegen() {
+    if (this.playerShieldHp > 0 && this.isInShield(this.playerY, PLAYER_SHIELD_LEFT, this.playerShieldY)) {
+      this.playerHp = Math.min(this.upgradePlayerMaxHp, this.playerHp + this.upgradeBarrierRegen)
+    }
+  },
+
+  isInShield(ballY, shieldLeft, shieldY) {
+    const ballBottom = ballY + BALL_SIZE
+    const shieldBottom = shieldY + SHIELD_HEIGHT
+    return ballBottom > shieldY && ballY < shieldBottom
+  },
+
+  updatePlayerBullets() {
+    for (let i = this.playerBullets.length - 1; i >= 0; i--) {
+      const bullet = this.playerBullets[i]
+      bullet.x += BULLET_SPEED
+      if (bullet.x + BULLET_SIZE >= AI_LEFT && bullet.x <= AI_LEFT + this.aiSize) {
+        if (this.isOverlapY(bullet.y, this.aiY, this.aiSize)) {
+          this.playerBullets.splice(i, 1)
+          this.damageAi()
+          continue
+        }
+      }
+      if (bullet.x >= PLAY_WIDTH) {
+        this.playerBullets.splice(i, 1)
+      }
+    }
+  },
+
+  updateAiBullets() {
+    for (let i = this.aiBullets.length - 1; i >= 0; i--) {
+      const bullet = this.aiBullets[i]
+      const oldX = bullet.x
+      bullet.x -= BULLET_SPEED
+
+      const bulletPassedShield =
+        this.playerShieldHp > 0 && oldX > PLAYER_SHIELD_LEFT && bullet.x < PLAYER_SHIELD_LEFT + SHIELD_WIDTH
+      if (bulletPassedShield) {
+        const bulletBottom = bullet.y + BULLET_SIZE
+        const bulletTop = bullet.y
+        const shieldBottom = this.playerShieldY + SHIELD_HEIGHT
+        const shieldTop = this.playerShieldY
+        if (bulletBottom >= shieldTop && bulletTop <= shieldBottom) {
+          this.aiBullets.splice(i, 1)
+          this.damagePlayerShield()
+          continue
+        }
+      }
+
+      if (bullet.x <= PLAYER_LEFT + BALL_SIZE && bullet.x + BULLET_SIZE >= PLAYER_LEFT) {
+        if (this.isOverlapY(bullet.y, this.playerY)) {
+          this.aiBullets.splice(i, 1)
+          this.damagePlayer()
+          continue
+        }
+      }
+
+      if (bullet.x + BULLET_SIZE <= 0) {
+        this.aiBullets.splice(i, 1)
+      }
+    }
+  },
+
+  isOverlapY(bulletY, ballY, ballSize = BALL_SIZE) {
+    return bulletY + BULLET_SIZE >= ballY && bulletY <= ballY + ballSize
+  },
+
+  damageAi(customDamage) {
+    const damage =
+      customDamage !== undefined ? customDamage : Math.floor(this.upgradeBulletDamage * this.damageBoostMultiplier)
+    this.aiHp = Math.max(0, this.aiHp - damage)
+    if (this.aiHp === 0) this.endGame("玩家获胜")
+  },
+
+  damagePlayer() {
+    if (this.isInvincible) return
+    const damage = Math.floor(this.aiDamage * this.damageReductionMultiplier)
+    this.playerHp = Math.max(0, this.playerHp - damage)
+    if (this.playerHp === 0) this.endGame("AI获胜")
+  },
+
+  damagePlayerShield() {
+    this.playerShieldHp = Math.max(0, this.playerShieldHp - this.aiDamage)
+    if (this.playerShieldHp === 0) {
+      playerShieldRespawnTimer = 0
+    }
+  },
+
+  updateAmmoReload() {
+    playerReloadTimer += FRAME_MS
+    if (playerReloadTimer >= this.upgradeBulletReloadTime) {
+      playerReloadTimer = 0
+      this.playerAmmo++
+    }
+  },
+
+  endGame(resultText) {
+    if (this.gameOver) return
+    this.gameOver = true
+    this.stopMoveLoop()
+    this.stopRapidFire()
+    clearAllActiveTimers()
+
+    const dataApp = getImaballData(this)
+    dataApp.battleSnapshot = null
+    dataApp.bulletAmmo = this.playerAmmo
+    dataApp.playerHp = this.playerHp
+
+    this.battleWon = resultText === "玩家获胜"
+    this.modalTitle = this.battleWon ? "胜利" : "你死了"
+    this.showModal = true
+
+    if (this.battleWon) {
+      const floor = dataApp.floor || 1
+      let rarity = "white"
+      const tiers = gameConfig.treasureRarityTiers
+      for (let i = 0; i < tiers.length; i++) {
+        if (floor >= tiers[i].minFloor) {
+          rarity = tiers[i].rarity
+          break
+        }
+      }
+
+      let treasureX = dataApp.defeatedMonsterX
+      let treasureY = dataApp.defeatedMonsterY
+      if (treasureX === undefined || treasureX === null) {
+        treasureX = 150
+        treasureY = 180
+      }
+
+      const itemCount = 1 + Math.floor(Math.random() * 2)
+      const items = generateTreasureItems(rarity, itemCount)
+      const newTreasure = {
+        id: Date.now(),
+        x: treasureX,
+        y: treasureY,
+        rarity: rarity,
+        opened: false,
+        items: items
+      }
+
+      if (!dataApp.treasures) {
+        dataApp.treasures = []
+      }
+      dataApp.treasures.push(newTreasure)
+    } else {
+      dataApp.inventory = { items: [], skills: [], sellables: [] }
+      clearGame()
+    }
+  },
+
+  onModalConfirm() {
+    this.showModal = false
+    if (this.battleWon) {
+      router.replace({
+        uri: "/pages/imaball-game",
+        params: {
+          battleResult: "win",
+          defeatedMonsterId: String(this.monsterId),
+          remainingHp: String(this.playerHp)
+        }
+      })
+    } else {
+      router.replace({
+        uri: "/pages/imaball-home",
+        params: { fromPage: "detail_fail" }
+      })
+    }
+  }
+}
+</script>
+
+<style>
+.detail-page {
+  flex-direction: column;
+  width: 336px;
+  height: 480px;
+  background-color: #000000;
+}
+
+.play-area {
+  position: relative;
+  width: 336px;
+  height: 400px;
+  background-color: #000000;
+}
+
+.bottom-zone {
+  position: absolute;
+  bottom: 0px;
+  left: 0px;
+  width: 336px;
+  height: 80px;
+  background-color: #000000;
+  flex-direction: row;
+  justify-content: space-around;
+  align-items: center;
+}
+
+.bottom-btn {
+  width: 150px;
+  height: 56px;
+  background-color: #333333;
+  color: #ffffff;
+  font-size: 30px;
+  border: 0px;
+  border-radius: 0px;
+}
+
+.escape-btn {
+  background-color: #8b0000;
+}
+
+.hp-bar-vertical {
+  position: absolute;
+  top: 0px;
+  width: 24px;
+  height: 400px;
+  background-color: #333333;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.player-hp-bar { left: 0px; }
+.ai-hp-bar { right: 0px; }
+
+.hp-fill {
+  width: 24px;
+  background-color: rgba(255, 0, 0, 0.3);
+}
+
+.ammo-text {
+  position: absolute;
+  bottom: 8px;
+  font-size: 32px;
+  color: #ffffff;
+  text-align: center;
+  font-weight: bold;
+}
+
+.player-ammo { left: 30px; }
+
+.ball {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+}
+
+.player-ball {
+  left: 16px;
+  background-color: #ffffff;
+}
+
+.ai-ball {
+  left: 296px;
+  background-color: #999999;
+}
+
+.shield-container {
+  position: absolute;
+  width: 8px;
+  height: 80px;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.player-shield-container { left: 70px; }
+
+.shield {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 8px;
+  height: 80px;
+  background-color: rgba(255, 255, 255, 0.3);
+}
+
+.shield-hp-fill {
+  width: 8px;
+  background-color: rgba(255, 0, 0, 0.3);
+}
+
+.bullet {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+}
+
+.player-bullet { background-color: #ffffff; }
+.ai-bullet { background-color: #999999; }
+
+.modal-overlay {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 336px;
+  height: 480px;
+  background-color: rgba(0, 0, 0, 0.7);
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.modal-box {
+  flex-direction: column;
+  align-items: center;
+}
+
+.modal-title {
+  font-size: 48px;
+  color: #ffffff;
+  font-weight: bold;
+  margin-bottom: 48px;
+  text-align: center;
+  width: 280px;
+}
+
+.modal-btns {
+  flex-direction: row;
+  justify-content: space-around;
+  width: 280px;
+}
+
+.modal-btn-half {
+  width: 120px;
+  height: 64px;
+  background-color: #333333;
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: bold;
+  border: 0px;
+  border-radius: 0px;
+}
+
+.confirm-btn { background-color: #8b0000; }
+
+.modal-btn {
+  width: 180px;
+  height: 64px;
+  background-color: #333333;
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: bold;
+  border: 0px;
+  border-radius: 0px;
+}
+</style>

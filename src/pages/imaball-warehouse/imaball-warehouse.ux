@@ -1,0 +1,297 @@
+<template>
+  <div class="inventory-page">
+    <div class="title-bar">
+      <text class="back-text" @click="goBack">返回</text>
+      <text class="page-title">仓库</text>
+    </div>
+
+    <div class="coins-bar">
+      <text class="coins-text">金币: {{ coins }}</text>
+    </div>
+
+    <swiper class="inventory-swiper" index="{{ currentTab }}" loop="true" @change="onSwiperChange">
+      <div class="tab-content">
+        <text class="tab-title">道具</text>
+        <scroll class="items-container" scroll-y="true" bounces="true">
+          <block for="{{ items }}">
+            <div class="inv-item inv-item-border-{{ $item.rarity }}">
+              <div class="inv-info">
+                <text class="inv-name">{{ $item.name }} x{{ $item.count }}</text>
+                <text class="inv-desc">{{ $item.description }}</text>
+                <text class="inv-value">价值: {{ $item.value }}</text>
+              </div>
+              <div class="inv-btns">
+                <input type="button" class="inv-btn" value="带入" @click="takeItem('items', $idx)"></input>
+                <input type="button" class="inv-btn" value="售出" @click="sellItem('items', $idx)"></input>
+              </div>
+            </div>
+          </block>
+          <text class="empty-hint" if="{{ items.length === 0 }}">没有道具</text>
+        </scroll>
+      </div>
+
+      <div class="tab-content">
+        <text class="tab-title">变卖物</text>
+        <scroll class="items-container" scroll-y="true" bounces="true">
+          <block for="{{ sellables }}">
+            <div class="inv-item inv-item-border-{{ $item.rarity }}">
+              <div class="inv-info">
+                <text class="inv-name">{{ $item.name }} x{{ $item.count }}</text>
+                <text class="inv-desc">{{ $item.description }}</text>
+                <text class="inv-value">价值: {{ $item.value }}</text>
+              </div>
+              <div class="inv-btns">
+                <input type="button" class="inv-btn" value="带入" @click="takeItem('sellables', $idx)"></input>
+                <input type="button" class="inv-btn" value="售出" @click="sellItem('sellables', $idx)"></input>
+              </div>
+            </div>
+          </block>
+          <text class="empty-hint" if="{{ sellables.length === 0 }}">没有变卖物</text>
+        </scroll>
+      </div>
+    </swiper>
+  </div>
+</template>
+
+<script>
+import router from "@system.router"
+import prompt from "@system.prompt"
+import { getImaballData, saveImaballMeta } from "../../common/imaball/game-save.js"
+import { sortItemsByRarity } from "../../common/imaball/items-config.js"
+
+export default {
+  data: {
+    currentTab: 0,
+    items: [],
+    sellables: [],
+    coins: 800
+  },
+
+  onInit() {
+    const dataApp = getImaballData(this)
+    this.items = sortItemsByRarity(
+      (dataApp.warehouse.items || []).map((item) => ({
+        ...item,
+        count: item.count || 1
+      }))
+    )
+    this.sellables = sortItemsByRarity(
+      (dataApp.warehouse.sellables || []).map((item) => ({
+        ...item,
+        count: item.count || 1
+      }))
+    )
+    this.coins = typeof dataApp.coins === "number" ? dataApp.coins : 800
+  },
+
+  goBack() {
+    router.replace({ uri: "/pages/imaball-home" })
+  },
+
+  onSwiperChange(e) {
+    this.currentTab = e.index
+  },
+
+  takeItem(type, index) {
+    const dataApp = getImaballData(this)
+    const items = type === "items" ? this.items : this.sellables
+    const item = items[index]
+    if (!item) return
+
+    items.splice(index, 1)
+
+    const equipmentBox = dataApp.equipmentBox
+    const targetArray = type === "items" ? equipmentBox.items : equipmentBox.sellables
+    const existingItem = targetArray.find((e) => e.id === item.id)
+
+    if (existingItem) {
+      existingItem.count = (existingItem.count || 1) + (item.count || 1)
+    } else {
+      targetArray.push({ ...item })
+    }
+
+    if (type === "items") {
+      this.items = items
+      dataApp.warehouse.items = items
+    } else {
+      this.sellables = items
+      dataApp.warehouse.sellables = items
+    }
+
+    saveImaballMeta(dataApp)
+    prompt.showToast({
+      message: `${item.name} 已带入装备箱`
+    })
+  },
+
+  sellItem(type, index) {
+    const dataApp = getImaballData(this)
+    const items = type === "items" ? this.items : this.sellables
+    const item = items[index]
+    if (!item) return
+
+    const totalValue = Math.floor(item.value * (item.count || 1) * 0.7)
+    dataApp.coins = (typeof dataApp.coins === "number" ? dataApp.coins : 0) + totalValue
+    this.coins = dataApp.coins
+
+    items.splice(index, 1)
+
+    if (type === "items") {
+      this.items = items
+      dataApp.warehouse.items = items
+    } else {
+      this.sellables = items
+      dataApp.warehouse.sellables = items
+    }
+
+    saveImaballMeta(dataApp)
+    prompt.showToast({
+      message: `售出成功！获得 ${totalValue} 金币`
+    })
+  }
+}
+</script>
+
+<style>
+.inventory-page {
+  flex-direction: column;
+  width: 336px;
+  height: 480px;
+  background-color: #000000;
+}
+
+.title-bar {
+  width: 336px;
+  height: 80px;
+  background-color: #000000;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 15px;
+  padding-right: 15px;
+  border-bottom-width: 1px;
+  border-bottom-color: rgba(255, 255, 255, 0.3);
+}
+
+.back-text {
+  font-size: 30px;
+  color: #ffffff;
+}
+
+.page-title {
+  font-size: 35px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.coins-bar {
+  width: 336px;
+  height: 40px;
+  background-color: rgba(0, 0, 0, 0.5);
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+}
+
+.coins-text {
+  font-size: 28px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.inventory-swiper {
+  width: 336px;
+  height: 360px;
+}
+
+.tab-content {
+  width: 336px;
+  height: 360px;
+  flex-direction: column;
+}
+
+.tab-title {
+  width: 336px;
+  height: 40px;
+  line-height: 40px;
+  text-align: center;
+  font-size: 28px;
+  color: #ffffff;
+  background-color: #111111;
+}
+
+.items-container {
+  width: 336px;
+  height: 320px;
+  flex-direction: column;
+}
+
+.inv-item {
+  width: 280px;
+  margin-left: 28px;
+  margin-top: 15px;
+  padding: 15px;
+  background-color: #1a1a1a;
+  border-radius: 0px;
+  border-width: 2px;
+  border-style: solid;
+  flex-direction: column;
+}
+
+.inv-info {
+  width: 250px;
+  flex-direction: column;
+  margin-bottom: 10px;
+}
+
+.inv-name {
+  font-size: 28px;
+  color: #ffffff;
+  font-weight: bold;
+  margin-bottom: 5px;
+}
+
+.inv-desc {
+  font-size: 22px;
+  color: #cccccc;
+  margin-bottom: 5px;
+  lines: 2;
+  text-overflow: ellipsis;
+}
+
+.inv-value {
+  font-size: 22px;
+  color: #ffffff;
+}
+
+.inv-btns {
+  width: 250px;
+  flex-direction: column;
+}
+
+.inv-btn {
+  width: 250px;
+  height: 50px;
+  background-color: #333333;
+  color: #ffffff;
+  font-size: 25px;
+  border-radius: 0px;
+  border-width: 0px;
+  margin-top: 8px;
+}
+
+.empty-hint {
+  width: 336px;
+  height: 100px;
+  line-height: 100px;
+  text-align: center;
+  font-size: 25px;
+  color: #666666;
+}
+
+.inv-item-border-white { border-color: rgba(200, 200, 200, 0.5); }
+.inv-item-border-blue { border-color: rgba(100, 149, 237, 0.6); }
+.inv-item-border-purple { border-color: rgba(186, 85, 211, 0.6); }
+.inv-item-border-red { border-color: rgba(220, 20, 60, 0.7); }
+.inv-item-border-gold { border-color: rgba(255, 215, 0, 0.8); }
+</style>

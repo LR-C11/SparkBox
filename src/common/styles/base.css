@@ -41,42 +41,46 @@
   height: 36px;
 }
 
-.card {
+.card,
+.card-row {
   width: 100%;
+  background-color: rgba(26, 31, 44, 0.78);
+  background-image: url("/common/icons/card_glass_sheen.png");
+  background-size: 100% 100%;
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.12);
+  border-top-color: rgba(255, 255, 255, 0.26);
+  border-bottom-color: rgba(255, 255, 255, 0.05);
+  border-radius: 34px;
+  margin-bottom: 8px;
+}
+
+.card {
   flex-direction: column;
   align-items: stretch;
-  background-color: #1f1f24;
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  border-radius: 34px;
   padding: 18px 20px;
-  margin-bottom: 8px;
 }
 
 .card-row {
-  width: 100%;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  background-color: #1f1f24;
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  border-radius: 34px;
   padding: 16px 18px;
-  margin-bottom: 8px;
 }
 
 .card-active {
-  background-color: #0d6eff;
-  border-color: rgba(255, 255, 255, 0.34);
+  background-color: rgba(13, 110, 255, 0.84);
+  border-color: rgba(185, 225, 255, 0.45);
 }
 
 .card-success {
-  background-color: #103524;
-  border-color: rgba(25, 206, 121, 0.52);
+  background-color: rgba(16, 56, 38, 0.82);
+  border-color: rgba(95, 230, 165, 0.36);
 }
 
 .card-danger {
-  background-color: #381416;
-  border-color: rgba(254, 38, 38, 0.52);
+  background-color: rgba(62, 20, 24, 0.84);
+  border-color: rgba(255, 115, 115, 0.36);
 }
 
 .text-xl {
@@ -124,31 +128,17 @@
 .btn-danger {
   height: 68px;
   border-radius: 34px;
-  background-size: 100% 100%;
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.24);
   justify-content: center;
   align-items: center;
   padding: 0 20px;
 }
 
-.btn-primary {
-  background-color: #0d6eff;
-  background-image: url("/common/icons/btn_pill_blue.png");
-}
-
-.btn-secondary {
-  background-color: #28282e;
-  background-image: url("/common/icons/btn_pill_dark.png");
-}
-
-.btn-success {
-  background-color: #19ce79;
-  background-image: url("/common/icons/btn_pill_green.png");
-}
-
-.btn-danger {
-  background-color: #fe2626;
-  background-image: url("/common/icons/btn_pill_red.png");
-}
+.btn-primary { background-color: rgba(13, 110, 255, 0.88); }
+.btn-secondary { background-color: rgba(38, 44, 60, 0.84); }
+.btn-success { background-color: rgba(22, 186, 110, 0.88); }
+.btn-danger { background-color: rgba(236, 44, 48, 0.88); }
 
 .btn-text {
   font-size: 24px;
@@ -157,19 +147,26 @@
   text-align: center;
 }
 
-.btn-sm {
-  height: 50px;
-  border-radius: 25px;
-  background-color: #27272d;
-  border: 2px solid rgba(255, 255, 255, 0.18);
+.btn-sm,
+.chip {
+  background-color: rgba(34, 40, 56, 0.8);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.14);
+  border-top-color: rgba(255, 255, 255, 0.28);
   justify-content: center;
   align-items: center;
   padding: 0 14px;
 }
 
-.btn-sm-active {
-  background-color: #0d6eff;
-  border-color: rgba(255, 255, 255, 0.36);
+.btn-sm {
+  height: 50px;
+  border-radius: 25px;
+}
+
+.btn-sm-active,
+.chip-active {
+  background-color: rgba(13, 110, 255, 0.88);
+  border-color: rgba(190, 228, 255, 0.48);
 }
 
 .btn-sm-text {
@@ -183,7 +180,6 @@
   width: 56px;
   height: 56px;
   border-radius: 28px;
-  background-color: #28282e;
   background-image: url("/common/icons/btn_circle_dark.png");
   background-size: 100% 100%;
   align-items: center;
@@ -272,7 +268,6 @@
   width: 68px;
   height: 68px;
   border-radius: 34px;
-  background-color: #0d6eff;
   background-image: url("/common/icons/btn_circle_blue.png");
   background-size: 100% 100%;
   align-items: center;
@@ -282,17 +277,7 @@
 .chip {
   height: 44px;
   border-radius: 22px;
-  background-color: #24242a;
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  padding: 0 14px;
   margin: 0 8px 8px 0;
-  align-items: center;
-  justify-content: center;
-}
-
-.chip-active {
-  background-color: #0d6eff;
-  border-color: rgba(255, 255, 255, 0.36);
 }
 
 .chip-text {

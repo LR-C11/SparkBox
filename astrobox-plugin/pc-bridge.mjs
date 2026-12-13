@@ -93,7 +93,7 @@ const server = http.createServer((req, res) => {
         return
       }
       await executeOsCommand(cmd)
-      console.log(`[SuperBox Bridge] Executed OS key: ${cmd}`)
+      console.log(`[SparkBox Bridge] Executed OS key: ${cmd}`)
       res.writeHead(200, {"Content-Type": "application/json"})
       res.end(JSON.stringify({ok: true, cmd}))
     } catch (e) {
@@ -104,5 +104,5 @@ const server = http.createServer((req, res) => {
 })
 
 server.listen(PORT, HOST, () => {
-  console.log(`SuperBox Remote Bridge listening on http://${HOST}:${PORT}/remote (${process.platform})`)
+  console.log(`SparkBox Remote Bridge listening on http://${HOST}:${PORT}/remote (${process.platform})`)
 })

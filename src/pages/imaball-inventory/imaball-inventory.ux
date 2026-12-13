@@ -1,0 +1,371 @@
+<template>
+  <div class="inventory-page" @swipe="onSwipe">
+    <div class="title-bar">
+      <text class="back-text" @click="goBack">返回</text>
+      <text class="page-title">背包 ({{ totalCount }}/{{ maxCapacity }})</text>
+    </div>
+
+    <swiper class="inventory-swiper" index="{{ currentTab }}" loop="true" @change="onSwiperChange" @swipe="onSwipe">
+      <div class="tab-content">
+        <text class="tab-title">道具</text>
+        <scroll class="items-container" scroll-y="true" bounces="true">
+          <block for="{{ items }}">
+            <div class="inv-item inv-item-bg-{{ $item.rarity }}">
+              <div class="inv-info">
+                <text class="inv-name">{{ $item.name }} x{{ $item.count }}</text>
+                <text class="inv-desc">{{ $item.description }}</text>
+                <text class="inv-value">价值: {{ $item.value }}</text>
+              </div>
+              <div class="inv-btns">
+                <input type="button" class="inv-btn" value="使用" @click="useItem($idx)"></input>
+                <input type="button" class="inv-btn" value="丢弃" @click="discardItem('items', $idx)"></input>
+              </div>
+            </div>
+          </block>
+          <text class="empty-hint" if="{{ items.length === 0 }}">没有道具</text>
+        </scroll>
+      </div>
+
+      <div class="tab-content">
+        <text class="tab-title">技能</text>
+        <scroll class="items-container" scroll-y="true" bounces="true">
+          <block for="{{ skills }}">
+            <div class="inv-item inv-item-bg-{{ $item.rarity }}">
+              <div class="inv-info">
+                <text class="inv-name">{{ $item.name }}</text>
+                <text class="inv-desc">{{ $item.description }}</text>
+              </div>
+              <div class="inv-btns">
+                <input type="button" class="inv-btn" value="使用" disabled="{{ fromPage !== 'detail' }}" @click="useSkill($idx)"></input>
+                <input type="button" class="inv-btn" value="丢弃" @click="discardItem('skills', $idx)"></input>
+              </div>
+            </div>
+          </block>
+          <text class="empty-hint" if="{{ skills.length === 0 }}">没有技能</text>
+        </scroll>
+      </div>
+
+      <div class="tab-content">
+        <text class="tab-title">变卖物</text>
+        <scroll class="items-container" scroll-y="true" bounces="true">
+          <block for="{{ sellables }}">
+            <div class="inv-item inv-item-bg-{{ $item.rarity }}">
+              <div class="inv-info">
+                <text class="inv-name">{{ $item.name }} x{{ $item.count }}</text>
+                <text class="inv-desc">{{ $item.description }}</text>
+                <text class="inv-value">价值: {{ $item.value }}</text>
+              </div>
+              <div class="inv-btns">
+                <input type="button" class="inv-btn" value="丢弃" @click="discardItem('sellables', $idx)"></input>
+              </div>
+            </div>
+          </block>
+          <text class="empty-hint" if="{{ sellables.length === 0 }}">没有变卖物</text>
+        </scroll>
+      </div>
+    </swiper>
+  </div>
+</template>
+
+<script>
+import router from "@system.router"
+import prompt from "@system.prompt"
+import { getImaballData, getBagCapacity } from "../../common/imaball/game-save.js"
+import { sortItemsByRarity } from "../../common/imaball/items-config.js"
+
+export default {
+  protected: {
+    fromPage: "game",
+    currentTab: 0,
+    monsterLevel: "8",
+    monsterId: "0",
+    currentHp: "75"
+  },
+  private: {
+    items: [],
+    skills: [],
+    sellables: [],
+    totalCount: 0,
+    maxCapacity: 15
+  },
+
+  onInit() {
+    const dataApp = getImaballData(this)
+    this.maxCapacity = getBagCapacity(dataApp)
+    this.items = sortItemsByRarity(dataApp.inventory.items || [])
+    this.skills = sortItemsByRarity(dataApp.inventory.skills || [])
+    this.sellables = sortItemsByRarity(dataApp.inventory.sellables || [])
+    this.updateCounts()
+  },
+
+  onSwiperChange(e) {
+    this.currentTab = e.index
+  },
+
+  updateCounts() {
+    let total = 0
+    for (let i = 0; i < this.items.length; i++) total += this.items[i].count || 1
+    for (let i = 0; i < this.skills.length; i++) total += this.skills[i].count || 1
+    for (let i = 0; i < this.sellables.length; i++) total += this.sellables[i].count || 1
+    this.totalCount = total
+  },
+
+  onSwipe(e) {
+    if (e && e.direction === "right") {
+      return
+    }
+  },
+
+  goBackToSource() {
+    if (this.fromPage === "detail") {
+      router.replace({
+        uri: "/pages/imaball-detail",
+        params: {
+          monsterLevel: String(this.monsterLevel),
+          monsterId: String(this.monsterId),
+          initialPlayerHp: String(this.currentHp),
+          resumeBattle: "1"
+        }
+      })
+    } else {
+      router.replace({ uri: "/pages/imaball-game" })
+    }
+  },
+
+  goBack() {
+    this.goBackToSource()
+  },
+
+  useItem(idx) {
+    const item = this.items[idx]
+    if (!item) return
+    const dataApp = getImaballData(this)
+
+    const isBattleItem =
+      item.effect === "heal_20" ||
+      item.effect === "heal_40" ||
+      item.effect === "heal_70" ||
+      item.effect === "heal_20p" ||
+      item.effect === "heal_50p" ||
+      item.effect === "add_ammo_40" ||
+      item.effect === "add_ammo_80"
+    const isMapItem =
+      item.effect === "remove_one_enemy" ||
+      item.effect === "escape" ||
+      item.effect === "clear_all_enemies_cost_90p"
+
+    if (isBattleItem && this.fromPage !== "detail") {
+      prompt.showToast({ message: "请进入战斗后再使用" })
+      return
+    }
+    if (isMapItem && this.fromPage !== "game") {
+      prompt.showToast({ message: "请在地图探索时使用" })
+      return
+    }
+
+    if (!dataApp.pendingItemEffects) {
+      dataApp.pendingItemEffects = []
+    }
+
+    if (item.effect === "heal_20" || item.effect === "heal_40" || item.effect === "heal_70") {
+      const healAmount = item.effect === "heal_20" ? 20 : item.effect === "heal_40" ? 40 : 70
+      dataApp.pendingItemEffects.push({ type: "heal", value: healAmount })
+    } else if (item.effect === "heal_20p" || item.effect === "heal_50p") {
+      const healPercent = item.effect === "heal_20p" ? 0.2 : 0.5
+      dataApp.pendingItemEffects.push({ type: "heal_percent", value: healPercent })
+    } else if (item.effect === "add_ammo_40" || item.effect === "add_ammo_80") {
+      const ammoAmount = item.effect === "add_ammo_40" ? 40 : 80
+      dataApp.pendingItemEffects.push({ type: "add_ammo", value: ammoAmount })
+    } else if (item.effect === "remove_one_enemy") {
+      if (dataApp.monsters && dataApp.monsters.length > 0) {
+        const randomIndex = Math.floor(Math.random() * dataApp.monsters.length)
+        dataApp.monsters.splice(randomIndex, 1)
+      } else {
+        prompt.showToast({ message: "本层已无敌人" })
+        return
+      }
+    } else if (item.effect === "escape") {
+      dataApp.pendingItemEffects.push({ type: "next_floor" })
+    } else if (item.effect === "clear_all_enemies_cost_90p") {
+      if (!dataApp.monsters || dataApp.monsters.length === 0) {
+        prompt.showToast({ message: "本层已无敌人" })
+        return
+      }
+      dataApp.pendingItemEffects.push({ type: "clear_all_enemies_cost_90p" })
+    }
+
+    item.count = (item.count || 1) - 1
+    if (item.count <= 0) {
+      this.items.splice(idx, 1)
+    }
+
+    dataApp.inventory.items = this.items
+    this.updateCounts()
+    this.goBackToSource()
+  },
+
+  useSkill(idx) {
+    if (this.fromPage !== "detail") return
+    const skill = this.skills[idx]
+    if (!skill) return
+    const dataApp = getImaballData(this)
+
+    if (!dataApp.pendingItemEffects) {
+      dataApp.pendingItemEffects = []
+    }
+    dataApp.pendingItemEffects.push({
+      type: "skill",
+      skillEffect: skill.effect,
+      skillName: skill.name
+    })
+
+    this.skills.splice(idx, 1)
+    dataApp.inventory.skills = this.skills
+    this.updateCounts()
+    this.goBackToSource()
+  },
+
+  discardItem(type, idx) {
+    const dataApp = getImaballData(this)
+    const list = type === "items" ? this.items : type === "skills" ? this.skills : this.sellables
+    const target = list[idx]
+    if (!target) return
+    if (type === "skills" || (target.count || 1) <= 1) {
+      list.splice(idx, 1)
+    } else {
+      target.count -= 1
+    }
+    dataApp.inventory[type] = list
+    this.updateCounts()
+  }
+}
+</script>
+
+<style>
+.inventory-page {
+  flex-direction: column;
+  width: 336px;
+  height: 480px;
+  background-color: #000000;
+}
+
+.title-bar {
+  width: 336px;
+  height: 80px;
+  background-color: #000000;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 15px;
+  padding-right: 15px;
+  border-bottom-width: 1px;
+  border-bottom-color: rgba(255, 255, 255, 0.3);
+}
+
+.back-text {
+  font-size: 30px;
+  color: #ffffff;
+}
+
+.page-title {
+  font-size: 30px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.inventory-swiper {
+  width: 336px;
+  height: 400px;
+}
+
+.tab-content {
+  width: 336px;
+  height: 400px;
+  flex-direction: column;
+}
+
+.tab-title {
+  width: 336px;
+  height: 50px;
+  line-height: 50px;
+  text-align: center;
+  font-size: 28px;
+  color: #ffffff;
+  background-color: #111111;
+}
+
+.items-container {
+  width: 336px;
+  height: 350px;
+  flex-direction: column;
+}
+
+.inv-item {
+  width: 300px;
+  margin-left: 18px;
+  margin-top: 12px;
+  padding: 14px;
+  background-color: #222222;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  border-width: 3px;
+  border-style: solid;
+}
+
+.inv-item-bg-white { border-color: rgba(255, 255, 255, 0.8); }
+.inv-item-bg-blue { border-color: rgba(100, 180, 255, 0.8); }
+.inv-item-bg-purple { border-color: rgba(200, 100, 255, 0.8); }
+.inv-item-bg-red { border-color: rgba(255, 80, 80, 0.8); }
+.inv-item-bg-gold { border-color: rgba(255, 215, 0, 0.8); }
+
+.inv-info {
+  flex-direction: column;
+  width: 175px;
+}
+
+.inv-name {
+  font-size: 26px;
+  color: #ffffff;
+  font-weight: bold;
+  margin-bottom: 4px;
+}
+
+.inv-desc {
+  font-size: 20px;
+  color: rgba(255, 255, 255, 0.7);
+  margin-bottom: 4px;
+  lines: 2;
+  text-overflow: ellipsis;
+}
+
+.inv-value {
+  font-size: 20px;
+  color: #ffd700;
+}
+
+.inv-btns {
+  flex-direction: column;
+  width: 90px;
+}
+
+.inv-btn {
+  width: 88px;
+  height: 46px;
+  background-color: #444444;
+  color: #ffffff;
+  font-size: 24px;
+  border: 0px;
+  border-radius: 0px;
+  margin-top: 6px;
+}
+
+.empty-hint {
+  width: 336px;
+  height: 120px;
+  line-height: 120px;
+  text-align: center;
+  font-size: 26px;
+  color: rgba(255, 255, 255, 0.45);
+}
+</style>

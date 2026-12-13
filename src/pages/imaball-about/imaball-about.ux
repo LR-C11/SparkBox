@@ -1,0 +1,59 @@
+<template>
+  <div class="about-page" @swipe="onSwipe">
+    <image class="about-img" src="/common/imaball/about.png" @click="goBack"></image>
+    <div class="back-pill" @click="goBack">
+      <text class="back-pill-txt">返回</text>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from "@system.router"
+
+export default {
+  data: {},
+  onSwipe(e) {
+    if (e && e.direction === "right") {
+      this.goBack()
+    }
+  },
+  goBack() {
+    router.replace({ uri: "/pages/imaball-home" })
+  }
+}
+</script>
+
+<style>
+.about-page {
+  position: relative;
+  width: 336px;
+  height: 480px;
+  background-color: #000000;
+  flex-direction: column;
+}
+
+.about-img {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 336px;
+  height: 480px;
+}
+
+.back-pill {
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  width: 74px;
+  height: 38px;
+  border-radius: 16px;
+  background-color: rgba(0, 0, 0, 0.55);
+  justify-content: center;
+  align-items: center;
+}
+
+.back-pill-txt {
+  font-size: 22px;
+  color: #ffffff;
+}
+</style>

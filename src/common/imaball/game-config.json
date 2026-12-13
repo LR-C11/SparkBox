@@ -1,0 +1,105 @@
+{
+  "playerBase": {
+    "speed": 3.2,
+    "maxHp": 75,
+    "barrierRegen": 0.0375,
+    "barrierRebuildMs": 7500,
+    "barrierMaxHp": 50,
+    "bulletDamage": 10,
+    "bulletReloadMs": 2000,
+    "initialAmmo": 20
+  },
+  "upgradeRules": {
+    "costGrowth": 1.5,
+    "speed": { "base": 3.2, "perLevel": 1, "cost": 100 },
+    "playerMaxHp": { "base": 75, "perLevel": 10, "cost": 150 },
+    "barrierRegen": { "base": 0.0375, "perLevel": 0.025, "cost": 120 },
+    "barrierRebuild": { "base": 7500, "perLevel": -500, "min": 3000, "cost": 130 },
+    "barrierMaxHp": { "base": 50, "perLevel": 10, "cost": 140 },
+    "bulletDamage": { "base": 10, "perLevel": 2, "cost": 110 },
+    "bulletReload": { "base": 2000, "perLevel": -150, "min": 500, "cost": 100 },
+    "initialAmmo": { "base": 20, "perLevel": 5, "cost": 90 },
+    "bagCapacity": { "base": 15, "perLevel": 2, "cost": 200 }
+  },
+  "monsterConfigs": {
+    "1": { "size": 20, "color": "#FFFFFF", "hp": 50 },
+    "2": { "size": 20, "color": "#FFFFFF", "hp": 60 },
+    "3": { "size": 20, "color": "#FFB3B3", "hp": 80 },
+    "4": { "size": 20, "color": "#FFB3B3", "hp": 100 },
+    "5": { "size": 30, "color": "#FF6666", "hp": 150 },
+    "6": { "size": 30, "color": "#FF6666", "hp": 170 },
+    "7": { "size": 30, "color": "#CC0000", "hp": 190 },
+    "8": { "size": 30, "color": "#CC0000", "hp": 220 },
+    "9": { "size": 40, "color": "#FFFFFF", "hp": 280 },
+    "10": { "size": 40, "color": "#FFB3B3", "hp": 320 },
+    "11": { "size": 40, "color": "#FF6666", "hp": 360 },
+    "12": { "size": 40, "color": "#CC0000", "hp": 400 },
+    "13": { "size": 50, "color": "#CC0000", "hp": 500 }
+  },
+  "difficultyLevels": {
+    "1": { "size": 20, "color": "#FFFFFF", "hp": 80, "range": 20, "speed": 1.0, "fireMs": 3500, "burstCount": 1, "burstDelay": 200, "damage": 4, "ammo": 30 },
+    "2": { "size": 20, "color": "#FFFFFF", "hp": 100, "range": 30, "speed": 1.0, "fireMs": 3200, "burstCount": 1, "burstDelay": 200, "damage": 5, "ammo": 40 },
+    "3": { "size": 20, "color": "#FF9999", "hp": 110, "range": 40, "speed": 1.2, "fireMs": 2800, "burstCount": 2, "burstDelay": 200, "damage": 5, "ammo": 50 },
+    "4": { "size": 20, "color": "#FF9999", "hp": 130, "range": 55, "speed": 1.5, "fireMs": 2500, "burstCount": 2, "burstDelay": 200, "damage": 6, "ammo": 60 },
+    "5": { "size": 28, "color": "#FF3333", "hp": 200, "range": 70, "speed": 1.8, "fireMs": 2000, "burstCount": 2, "burstDelay": 190, "damage": 8, "ammo": 80 },
+    "6": { "size": 28, "color": "#FF3333", "hp": 230, "range": 85, "speed": 2.0, "fireMs": 1800, "burstCount": 3, "burstDelay": 180, "damage": 9, "ammo": 95 },
+    "7": { "size": 28, "color": "#CC0000", "hp": 250, "range": 100, "speed": 2.2, "fireMs": 1400, "burstCount": 3, "burstDelay": 170, "damage": 10, "ammo": 110 },
+    "8": { "size": 28, "color": "#CC0000", "hp": 280, "range": 115, "speed": 2.5, "fireMs": 1200, "burstCount": 3, "burstDelay": 160, "damage": 12, "ammo": 130 },
+    "9": { "size": 36, "color": "#FFFFFF", "hp": 350, "range": 130, "speed": 2.8, "fireMs": 1000, "burstCount": 4, "burstDelay": 150, "damage": 14, "ammo": 160 },
+    "10": { "size": 36, "color": "#FF9999", "hp": 400, "range": 145, "speed": 3.0, "fireMs": 900, "burstCount": 4, "burstDelay": 140, "damage": 16, "ammo": 190 },
+    "11": { "size": 36, "color": "#FF3333", "hp": 450, "range": 160, "speed": 3.2, "fireMs": 700, "burstCount": 5, "burstDelay": 130, "damage": 18, "ammo": 230 },
+    "12": { "size": 36, "color": "#CC0000", "hp": 500, "range": 175, "speed": 3.5, "fireMs": 600, "burstCount": 5, "burstDelay": 120, "damage": 20, "ammo": 270 },
+    "13": { "size": 44, "color": "#CC0000", "hp": 600, "range": 190, "speed": 3.8, "fireMs": 500, "burstCount": 6, "burstDelay": 110, "damage": 22, "ammo": 320 }
+  },
+  "difficultyOverflow": {
+    "hpPerLevel": 50,
+    "rangePerLevel": 8,
+    "rangeMax": 199,
+    "speedPerLevel": 0.1,
+    "speedMax": 6,
+    "fireMsPerLevel": -20,
+    "fireMsMin": 300,
+    "burstPerLevel": 1,
+    "burstMax": 12,
+    "burstDelayPerLevel": -3,
+    "burstDelayMin": 60,
+    "damagePerLevel": 2,
+    "ammoPerLevel": 40
+  },
+  "floorSpawns": {
+    "fixed": {
+      "1": [1, 1],
+      "2": [1, 2],
+      "3": [2, 2, 3],
+      "4": [3, 3, 4],
+      "5": [4, 4, 5],
+      "6": [5, 5, 6, 6],
+      "7": [6, 6, 7, 7],
+      "8": [7, 7, 8, 8],
+      "9": [8, 8, 9, 9],
+      "10": [9, 9, 10, 10],
+      "11": [10, 10, 11, 11],
+      "12": [11, 11, 12, 12],
+      "13": [13],
+      "14": [11, 11, 12, 12],
+      "15": [12, 12, 12, 13],
+      "16": [13]
+    },
+    "cycleStartFloor": 17,
+    "cycleLength": 4,
+    "cycleBaseLevel": 13,
+    "cyclePattern": {
+      "1": [0, 0],
+      "2": [0, 1],
+      "3": [1, 1, 2],
+      "4": [2, 2, 3]
+    }
+  },
+  "treasureRarityTiers": [
+    { "minFloor": 14, "rarity": "gold" },
+    { "minFloor": 11, "rarity": "red" },
+    { "minFloor": 8, "rarity": "purple" },
+    { "minFloor": 5, "rarity": "blue" },
+    { "minFloor": 2, "rarity": "white" }
+  ]
+}

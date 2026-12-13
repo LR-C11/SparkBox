@@ -135,7 +135,7 @@ import {setKeepScreenOn, vibrateShort, triggerGC} from "../../common/utils/hardw
 const NARROW_ASCII = ".,:;!|'\"ilI1()[]{}"
 
 function buildSidewaysGlyphs(text, boxPx) {
-  const s = String(text || "").trim() || "SuperBox"
+  const s = String(text || "").trim() || "SparkBox"
   const glyphs = []
   let cursorY = Math.round(boxPx * 0.25)
   let prevSpace = false
@@ -169,7 +169,7 @@ function buildSidewaysGlyphs(text, boxPx) {
 
 function buildWrapLines(text, screenW, fontSize) {
   const s = String(text || "").trim()
-  if (!s) return ["SuperBox"]
+  if (!s) return ["SparkBox"]
   const usableW = Math.max(120, screenW - 32)
   const charsPerLine = Math.max(4, Math.floor(usableW / Math.max(24, fontSize)))
   const lines = []
@@ -200,7 +200,7 @@ function buildWrapLines(text, screenW, fontSize) {
 export default {
   private: {
     marqueeFull: false,
-    marqueeText: "SuperBox 加油！永远相信美好的事情即将发生！",
+    marqueeText: "SparkBox 加油！永远相信美好的事情即将发生！",
     marqueeSpeed: 6, // px per 33ms tick: 3 (slow) | 6 (std) | 11 (fast)
     marqueeColor: "#2b86ff",
     layoutMode: "sideways", // sideways (横字90°灯牌) | wrap (横排字幕)
@@ -217,7 +217,7 @@ export default {
     displayLines: [],
     customHistory: [],
     marqueePresets: [
-      "SuperBox 全能工具箱！",
+      "SparkBox 全能工具箱！",
       "加油！冲鸭！",
       "请勿打扰 · 专注中",
       "我在地铁口等你",

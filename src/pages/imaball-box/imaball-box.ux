@@ -1,0 +1,299 @@
+<template>
+  <div class="box-page" @swipe="onSwipe">
+    <div class="title-bar">
+      <text class="back-text" @click="goBack">返回</text>
+      <text class="page-title">箱子</text>
+    </div>
+
+    <scroll class="scroll-container" scroll-y="true" bounces="true" @swipe="onSwipe">
+      <block for="{{ items }}">
+        <div class="item-container item-bg-{{ $item.rarity }}">
+          <div class="item-info">
+            <text class="item-name">{{ $item.name }}</text>
+            <text class="item-desc">{{ $item.typeLabel }} | 价值:{{ $item.value }}</text>
+          </div>
+          <div class="item-buttons">
+            <input type="button" class="item-btn" value="详情" @click="showDetail($idx)"></input>
+            <input type="button" class="item-btn" value="拾取" @click="pickupItem($idx)"></input>
+          </div>
+        </div>
+      </block>
+    </scroll>
+
+    <div class="detail-overlay" if="{{ showingDetail }}">
+      <div class="detail-content">
+        <text class="detail-title">{{ detailItem.name }}</text>
+        <text class="detail-desc">{{ detailItem.description }}</text>
+        <text class="detail-value">价值: {{ detailItem.value }}</text>
+        <input type="button" class="detail-btn" value="返回" @click="hideDetail"></input>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from "@system.router"
+import prompt from "@system.prompt"
+import { getImaballData, getBagCapacity } from "../../common/imaball/game-save.js"
+import { sortItemsByRarity } from "../../common/imaball/items-config.js"
+
+export default {
+  protected: {
+    treasureId: "0",
+    rarity: "white"
+  },
+  private: {
+    items: [],
+    showingDetail: false,
+    detailItem: {}
+  },
+
+  onInit() {
+    const dataApp = getImaballData(this)
+    const treasureIdNum = parseInt(this.treasureId, 10)
+    const list = Array.isArray(dataApp.treasures) ? dataApp.treasures : []
+    const treasure = list.find((t) => t.id === treasureIdNum)
+
+    if (treasure && treasure.items) {
+      const typeMap = {
+        item: "道具",
+        skill: "技能",
+        sellable: "变卖物"
+      }
+      this.items = sortItemsByRarity(
+        treasure.items.map((item) => ({
+          ...item,
+          typeLabel: typeMap[item.type] || item.type
+        }))
+      )
+    } else {
+      this.items = []
+    }
+  },
+
+  showDetail(idx) {
+    this.detailItem = this.items[idx]
+    this.showingDetail = true
+  },
+
+  hideDetail() {
+    this.showingDetail = false
+  },
+
+  pickupItem(idx) {
+    const item = this.items[idx]
+    if (!item) return
+    const dataApp = getImaballData(this)
+    const maxCap = getBagCapacity(dataApp)
+
+    let currentTotalCount = 0
+    for (let i = 0; i < dataApp.inventory.items.length; i++) {
+      currentTotalCount += dataApp.inventory.items[i].count || 1
+    }
+    for (let i = 0; i < dataApp.inventory.skills.length; i++) {
+      currentTotalCount += dataApp.inventory.skills[i].count || 1
+    }
+    for (let i = 0; i < dataApp.inventory.sellables.length; i++) {
+      currentTotalCount += dataApp.inventory.sellables[i].count || 1
+    }
+
+    if (currentTotalCount >= maxCap) {
+      prompt.showToast({
+        message: `背包满了 (${currentTotalCount}/${maxCap})`,
+        duration: 2000
+      })
+      return
+    }
+
+    if (item.type === "item") {
+      const existing = dataApp.inventory.items.find((i) => i.id === item.id)
+      if (existing) {
+        existing.count = (existing.count || 1) + 1
+      } else {
+        dataApp.inventory.items.push({ ...item, count: 1 })
+      }
+    } else if (item.type === "skill") {
+      dataApp.inventory.skills.push({ ...item, count: 1 })
+    } else if (item.type === "sellable") {
+      const existing = dataApp.inventory.sellables.find((i) => i.id === item.id)
+      if (existing) {
+        existing.count = (existing.count || 1) + 1
+      } else {
+        dataApp.inventory.sellables.push({ ...item, count: 1 })
+      }
+    }
+
+    this.items.splice(idx, 1)
+
+    const treasureIdNum = parseInt(this.treasureId, 10)
+    const list = Array.isArray(dataApp.treasures) ? dataApp.treasures : []
+    const treasure = list.find((t) => t.id === treasureIdNum)
+    if (treasure) {
+      treasure.items = this.items.map((it) => {
+        const rest = {}
+        for (const k in it) {
+          if (k !== "typeLabel") rest[k] = it[k]
+        }
+        return rest
+      })
+    }
+
+    if (this.items.length === 0) {
+      if (treasure) {
+        treasure.opened = true
+      }
+      router.replace({ uri: "/pages/imaball-game" })
+    }
+  },
+
+  onSwipe(e) {
+    if (e && e.direction === "right") {
+      return
+    }
+  },
+
+  goBack() {
+    router.replace({ uri: "/pages/imaball-game" })
+  }
+}
+</script>
+
+<style>
+.box-page {
+  flex-direction: column;
+  width: 336px;
+  height: 480px;
+  background-color: #000000;
+}
+
+.title-bar {
+  width: 336px;
+  height: 80px;
+  background-color: #000000;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 15px;
+  padding-right: 15px;
+  border-bottom-width: 1px;
+  border-bottom-color: rgba(255, 255, 255, 0.3);
+}
+
+.back-text {
+  font-size: 30px;
+  color: #ffffff;
+}
+
+.page-title {
+  font-size: 35px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.scroll-container {
+  width: 336px;
+  height: 400px;
+  flex-direction: column;
+}
+
+.item-container {
+  width: 300px;
+  margin-left: 18px;
+  margin-top: 12px;
+  padding: 15px;
+  background-color: #222222;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  border-width: 3px;
+  border-style: solid;
+}
+
+.item-bg-white { border-color: rgba(255, 255, 255, 0.8); }
+.item-bg-blue { border-color: rgba(100, 180, 255, 0.8); }
+.item-bg-purple { border-color: rgba(200, 100, 255, 0.8); }
+.item-bg-red { border-color: rgba(255, 80, 80, 0.8); }
+.item-bg-gold { border-color: rgba(255, 215, 0, 0.8); }
+
+.item-info {
+  flex-direction: column;
+  width: 175px;
+}
+
+.item-name {
+  font-size: 28px;
+  color: #ffffff;
+  font-weight: bold;
+  margin-bottom: 6px;
+}
+
+.item-desc {
+  font-size: 20px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.item-buttons {
+  flex-direction: column;
+  width: 90px;
+}
+
+.item-btn {
+  width: 88px;
+  height: 46px;
+  background-color: #444444;
+  color: #ffffff;
+  font-size: 24px;
+  border: 0px;
+  border-radius: 0px;
+  margin-top: 6px;
+}
+
+.detail-overlay {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 336px;
+  height: 480px;
+  background-color: rgba(0, 0, 0, 0.85);
+  justify-content: center;
+  align-items: center;
+}
+
+.detail-content {
+  width: 280px;
+  background-color: #222222;
+  padding: 24px;
+  flex-direction: column;
+  align-items: center;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+}
+
+.detail-title {
+  font-size: 32px;
+  color: #ffffff;
+  font-weight: bold;
+  margin-bottom: 14px;
+}
+
+.detail-desc {
+  font-size: 24px;
+  color: rgba(255, 255, 255, 0.85);
+  margin-bottom: 14px;
+  text-align: center;
+}
+
+.detail-value {
+  font-size: 24px;
+  color: #ffd700;
+  margin-bottom: 20px;
+}
+
+.detail-btn {
+  width: 160px;
+  height: 54px;
+  background-color: #444444;
+  color: #ffffff;
+  font-size: 26px;
+  border: 0px;
+}
+</style>

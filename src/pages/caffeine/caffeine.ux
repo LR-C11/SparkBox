@@ -1,0 +1,385 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="hero-caff">
+          <div class="row-between">
+            <text class="text-xs">当前体内残留</text>
+            <div class="status-pill status-{{ level }}">
+              <text class="status-txt">{{ levelLabel }}</text>
+            </div>
+          </div>
+          <div class="row mt-6">
+            <text class="mg-big">{{ activeMg }}</text>
+            <text class="mg-unit">mg</text>
+          </div>
+          <text class="sleep-main mt-8">{{ sleepText }}</text>
+          <text class="text-xs mt-4">{{ sleepSubText }}</text>
+          <div class="bar-track mt-10">
+            <div class="bar-fill bar-{{ level }}" style="width: {{dailyPercent}}%;"></div>
+          </div>
+          <div class="row-between mt-6">
+            <text class="text-xs">今日 {{ todayTotalMg }}mg</text>
+            <text class="text-xs">上限 400mg</text>
+          </div>
+        </div>
+
+        <text class="section-label">饮用时间</text>
+        <div class="row-wrap mb-4">
+          <div
+            class="chip {{offsetIdx === $idx ? 'chip-active' : ''}}"
+            for="{{opt in offsetOptions}}"
+            onclick="selectOffset($idx)"
+          >
+            <text class="chip-text">{{ opt.label }}</text>
+          </div>
+        </div>
+
+        <text class="section-label">一键记一杯</text>
+        <div class="drink-grid">
+          <div
+            class="drink-tile"
+            for="{{d in drinks}}"
+            tid="id"
+            onclick="logDrink(d)"
+          >
+            <text class="drink-name">{{ d.name }}</text>
+            <text class="drink-mg">{{ d.mg }} mg</text>
+          </div>
+        </div>
+
+        <text class="section-label">近期记录 ({{ recentEntries.length }})</text>
+        <div if="{{recentEntries.length === 0}}" class="card">
+          <text class="text-sm text-center">暂无咖啡因摄入记录</text>
+          <text class="text-xs text-center mt-4">点击上方饮品即可开始代谢推算</text>
+        </div>
+        <div
+          class="card-row"
+          for="{{item in recentEntries}}"
+          tid="id"
+          onclick="removeEntry(item.id)"
+        >
+          <div class="col flex-1">
+            <text class="text-md">{{ item.name }} · {{ item.mg }}mg</text>
+            <text class="text-xs mt-4">{{ item.timeText }} · 剩余约 {{ item.remMg }}mg</text>
+          </div>
+          <text class="del-txt">删</text>
+        </div>
+
+        <text class="section-label">代谢参数设置</text>
+        <div class="card">
+          <text class="text-xs">代谢半衰期（默认 5 小时）</text>
+          <div class="row-between mt-8">
+            <div
+              class="btn-sm flex-1 mr-6 {{halfLifeHours === opt.hours ? 'btn-sm-active' : ''}}"
+              for="{{opt in halfLifeOptions}}"
+              onclick="setHalfLife(opt.hours)"
+            >
+              <text class="btn-sm-text">{{ opt.label }}</text>
+            </div>
+          </div>
+
+          <text class="text-xs mt-12">安心入睡阈值（默认 50mg）</text>
+          <div class="row-between mt-8">
+            <div
+              class="btn-sm flex-1 mr-6 {{sleepThresholdMg === opt.mg ? 'btn-sm-active' : ''}}"
+              for="{{opt in thresholdOptions}}"
+              onclick="setThreshold(opt.mg)"
+            >
+              <text class="btn-sm-text">{{ opt.label }}</text>
+            </div>
+          </div>
+        </div>
+
+        <div if="{{recentEntries.length > 0}}" class="btn-secondary mt-6" onclick="clearAll">
+          <text class="btn-text">清空全部记录</text>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="咖啡因代谢"></sb-header>
+  </stack>
+</template>
+
+<script>
+import {
+  CAFFEINE_DRINKS,
+  HALF_LIFE_OPTIONS,
+  THRESHOLD_OPTIONS,
+  TIME_OFFSET_OPTIONS,
+  evaluateCaffeineState
+} from "../../common/engines/caffeine"
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    drinks: CAFFEINE_DRINKS,
+    halfLifeOptions: HALF_LIFE_OPTIONS,
+    thresholdOptions: THRESHOLD_OPTIONS,
+    offsetOptions: TIME_OFFSET_OPTIONS,
+    offsetIdx: 0,
+    halfLifeHours: 5,
+    sleepThresholdMg: 50,
+    entries: [],
+    activeMg: 0,
+    todayTotalMg: 0,
+    dailyPercent: 0,
+    level: "safe",
+    levelLabel: "安心",
+    sleepText: "现在即可安心入睡",
+    sleepSubText: "体内低于 50mg 入睡阈值",
+    recentEntries: []
+  },
+  onInit() {
+    this.loadData()
+  },
+  onShow() {
+    this.recompute()
+    if (!this._refreshTimer) {
+      this._refreshTimer = setInterval(() => {
+        this.recompute()
+      }, 30000)
+    }
+  },
+  onHide() {
+    this.stopTimer()
+  },
+  onDestroy() {
+    this.stopTimer()
+    triggerGC()
+  },
+  stopTimer() {
+    if (this._refreshTimer) {
+      clearInterval(this._refreshTimer)
+      this._refreshTimer = null
+    }
+  },
+  loadData() {
+    getJson("caffeine_prefs", {halfLifeHours: 5, sleepThresholdMg: 50}, (prefs) => {
+      if (prefs && typeof prefs === "object") {
+        this.halfLifeHours = Number(prefs.halfLifeHours) || 5
+        this.sleepThresholdMg = Number(prefs.sleepThresholdMg) || 50
+      }
+      getJson("caffeine_log", [], (list) => {
+        const now = Date.now()
+        const raw = Array.isArray(list) ? list : []
+        // Prune records older than 48h to keep storage tiny
+        this.entries = raw.filter((e) => e && typeof e.ts === "number" && now - e.ts <= 48 * 3600000)
+        this.recompute()
+      })
+    })
+  },
+  recompute() {
+    const res = evaluateCaffeineState(this.entries, Date.now(), {
+      halfLifeHours: this.halfLifeHours,
+      sleepThresholdMg: this.sleepThresholdMg
+    })
+    this.activeMg = res.activeMg
+    this.todayTotalMg = res.todayTotalMg
+    this.dailyPercent = res.dailyPercent
+    this.level = res.level
+    this.levelLabel = res.levelLabel
+    this.sleepText = res.sleepText
+    this.sleepSubText = res.sleepSubText
+    this.recentEntries = res.recentEntries
+  },
+  selectOffset(idx) {
+    vibrateShort()
+    this.offsetIdx = Number(idx) || 0
+  },
+  logDrink(drink) {
+    vibrateShort()
+    if (!drink) return
+    const offMin = TIME_OFFSET_OPTIONS[this.offsetIdx] ? TIME_OFFSET_OPTIONS[this.offsetIdx].min : 0
+    const ts = Date.now() - offMin * 60000
+    const entry = {
+      id: "cf_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+      name: drink.name,
+      mg: drink.mg,
+      ts
+    }
+    const next = [entry].concat(this.entries).slice(0, 40)
+    this.entries = next
+    setJson("caffeine_log", next)
+    this.recompute()
+    showToast(`已记录 ${drink.name} +${drink.mg}mg`)
+  },
+  removeEntry(id) {
+    vibrateShort()
+    const next = this.entries.filter((e) => e.id !== id)
+    this.entries = next
+    setJson("caffeine_log", next)
+    this.recompute()
+    showToast("已删除该条记录")
+  },
+  clearAll() {
+    vibrateShort()
+    this.entries = []
+    setJson("caffeine_log", [])
+    this.recompute()
+    showToast("已清空咖啡因记录")
+  },
+  setHalfLife(hours) {
+    vibrateShort()
+    this.halfLifeHours = hours
+    setJson("caffeine_prefs", {halfLifeHours: this.halfLifeHours, sleepThresholdMg: this.sleepThresholdMg})
+    this.recompute()
+  },
+  setThreshold(mg) {
+    vibrateShort()
+    this.sleepThresholdMg = mg
+    setJson("caffeine_prefs", {halfLifeHours: this.halfLifeHours, sleepThresholdMg: this.sleepThresholdMg})
+    this.recompute()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; }
+
+.hero-caff {
+  width: 100%;
+  flex-direction: column;
+  background-color: rgba(20, 36, 68, 0.84);
+  background-image: url("/common/icons/card_hero_sheen.png");
+  background-size: 100% 100%;
+  border: 1px solid rgba(130, 185, 255, 0.24);
+  border-top-color: rgba(215, 238, 255, 0.48);
+  border-bottom-color: rgba(80, 140, 230, 0.1);
+  border-radius: 34px;
+  padding: 18px 20px;
+  margin-bottom: 8px;
+}
+
+.status-pill {
+  height: 34px;
+  border-radius: 17px;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+}
+
+.status-safe { background-color: rgba(25, 206, 121, 0.24); }
+.status-awake { background-color: rgba(43, 134, 255, 0.28); }
+.status-high { background-color: rgba(255, 159, 26, 0.28); }
+.status-over { background-color: rgba(254, 38, 38, 0.3); }
+
+.status-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.mg-big {
+  font-size: 52px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.mg-unit {
+  font-size: 24px;
+  color: rgba(255, 255, 255, 0.65);
+  margin-left: 8px;
+  margin-top: 18px;
+}
+
+.sleep-main {
+  font-size: 24px;
+  font-weight: bold;
+  color: #8cc4ff;
+}
+
+.bar-safe { background-color: #19ce79; }
+.bar-awake { background-color: #2b86ff; }
+.bar-high { background-color: #ff9f1a; }
+.bar-over { background-color: #ff4545; }
+
+.drink-grid {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.drink-tile {
+  width: 48%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(26, 31, 44, 0.78);
+  background-image: url("/common/icons/card_glass_sheen.png");
+  background-size: 100% 100%;
+  border-width: 1px;
+  border-style: solid;
+  border-top-color: rgba(255, 255, 255, 0.26);
+  border-left-color: rgba(255, 255, 255, 0.13);
+  border-right-color: rgba(255, 255, 255, 0.11);
+  border-bottom-color: rgba(255, 255, 255, 0.05);
+  border-radius: 26px;
+  padding: 14px 8px;
+  margin-bottom: 8px;
+}
+
+.drink-name {
+  font-size: 23px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.drink-mg {
+  font-size: 18px;
+  color: #ffb444;
+  margin-top: 4px;
+  text-align: center;
+}
+
+.del-txt {
+  font-size: 20px;
+  color: #ff6b6b;
+  padding: 6px 10px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .hero-caff {
+    border-radius: 24px;
+    padding: 12px;
+  }
+  .mg-big {
+    font-size: 36px;
+  }
+  .mg-unit {
+    font-size: 16px;
+    margin-top: 12px;
+  }
+  .sleep-main {
+    font-size: 17px;
+  }
+  .status-pill {
+    height: 26px;
+    padding: 0 8px;
+  }
+  .status-txt {
+    font-size: 13px;
+  }
+  .drink-tile {
+    width: 100%;
+    border-radius: 20px;
+    padding: 10px 8px;
+    margin-bottom: 6px;
+  }
+  .drink-name {
+    font-size: 18px;
+  }
+  .drink-mg {
+    font-size: 14px;
+  }
+}
+</style>

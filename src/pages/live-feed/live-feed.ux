@@ -229,6 +229,9 @@ export default {
         this.statusLine = `正在同步${st.itemName || "资讯"} ${st.progress || 0}%...`
       } else if (st.phase === "success") {
         this.loadCachedFeed()
+      } else if (st.phase === "failed") {
+        this.statusLine = st.err || "同步失败，请重试"
+        showToast(this.statusLine)
       }
     })
   },
@@ -443,6 +446,7 @@ export default {
     }
     initInterconnect(true)
     requestFeedSync((ok) => {
+      if (ok) this.statusLine = "已请求 AstroBox 插件拉取，等待数据..."
       showToast(ok ? "已请求 AstroBox 插件拉取真实数据" : "未连接 AstroBox，请打开手机插件或在设置切换 Fetch 直连")
     })
   },

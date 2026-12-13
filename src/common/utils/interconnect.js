@@ -999,9 +999,9 @@ function applyIncomingPayload(kind, title, data, done) {
   if (kind === "feed") {
     if (!data || typeof data !== "object") return done(false, "资讯数据无效")
     const dataTasks = []
-    if (data.weather && typeof data.weather === "object") dataTasks.push({key: "live_weather", val: data.weather})
-    if (Array.isArray(data.news)) dataTasks.push({key: "live_news", val: data.news})
-    if (Array.isArray(data.stocks)) dataTasks.push({key: "live_stocks", val: data.stocks})
+    if (data.weather && typeof data.weather === "object" && data.weather.city) dataTasks.push({key: "live_weather", val: data.weather})
+    if (Array.isArray(data.news) && data.news.length > 0) dataTasks.push({key: "live_news", val: data.news})
+    if (Array.isArray(data.stocks) && data.stocks.length > 0) dataTasks.push({key: "live_stocks", val: data.stocks})
     if (!dataTasks.length) return done(false, "资讯内容为空")
     let left = dataTasks.length
     let dataOk = false

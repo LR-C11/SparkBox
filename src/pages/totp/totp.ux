@@ -124,7 +124,7 @@ import {initInterconnect, subscribeSyncState} from "../../common/utils/interconn
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
 
 const DEFAULT_TOTP = [
-  {id: "demo_rfc", issuer: "SuperBox Demo", secret: "JBSWY3DPEHPK3PXP", showInList: true}
+  {id: "demo_rfc", issuer: "SparkBox Demo", secret: "JBSWY3DPEHPK3PXP", showInList: true}
 ]
 
 export default {

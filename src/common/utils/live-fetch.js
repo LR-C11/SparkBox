@@ -159,7 +159,7 @@ export function velaFetchJson(url, cb) {
       responseType: "text",
       header: {
         Accept: "application/json",
-        "User-Agent": "SuperBox-Vela/1.0"
+        "User-Agent": "SparkBox-Vela/1.0"
       },
       success(res) {
         const code = res && res.code !== undefined ? Number(res.code) : 200
@@ -188,24 +188,77 @@ export function velaFetchJson(url, cb) {
   }
 }
 
+const CN_CITIES = {
+  北京: ["北京", 39.9042, 116.4074],
+  上海: ["上海", 31.2304, 121.4737],
+  广州: ["广州", 23.1291, 113.2644],
+  深圳: ["深圳", 22.5431, 114.0579],
+  天津: ["天津", 39.0842, 117.2009],
+  重庆: ["重庆", 29.563, 106.5516],
+  杭州: ["杭州", 30.2741, 120.1551],
+  南京: ["南京", 32.0603, 118.7969],
+  武汉: ["武汉", 30.5928, 114.3055],
+  成都: ["成都", 30.5728, 104.0668],
+  西安: ["西安", 34.3416, 108.9398],
+  苏州: ["苏州", 31.299, 120.5853],
+  东莞: ["东莞", 23.0207, 113.7518],
+  佛山: ["佛山", 23.0215, 113.1214],
+  宁波: ["宁波", 29.8683, 121.544],
+  无锡: ["无锡", 31.4912, 120.3119],
+  青岛: ["青岛", 36.0671, 120.3826],
+  大连: ["大连", 38.914, 121.6147],
+  厦门: ["厦门", 24.4798, 118.0894],
+  福州: ["福州", 26.0745, 119.2965],
+  长沙: ["长沙", 28.2282, 112.9388],
+  郑州: ["郑州", 34.7466, 113.6253],
+  济南: ["济南", 36.6512, 117.1201],
+  合肥: ["合肥", 31.8206, 117.2272],
+  昆明: ["昆明", 25.0389, 102.7183],
+  贵阳: ["贵阳", 26.647, 106.6302],
+  南宁: ["南宁", 22.817, 108.3665],
+  海口: ["海口", 20.044, 110.1999],
+  三亚: ["三亚", 18.2528, 109.512],
+  哈尔滨: ["哈尔滨", 45.8038, 126.535],
+  长春: ["长春", 43.8171, 125.3235],
+  沈阳: ["沈阳", 41.8057, 123.4315],
+  石家庄: ["石家庄", 38.0428, 114.5149],
+  太原: ["太原", 37.8706, 112.5489],
+  呼和浩特: ["呼和浩特", 40.8426, 111.7492],
+  南昌: ["南昌", 28.682, 115.8579],
+  兰州: ["兰州", 36.0611, 103.8343],
+  银川: ["银川", 38.4872, 106.2309],
+  西宁: ["西宁", 36.6171, 101.7782],
+  乌鲁木齐: ["乌鲁木齐", 43.8256, 87.6168],
+  拉萨: ["拉萨", 29.6525, 91.1721],
+  珠海: ["珠海", 22.271, 113.5767],
+  温州: ["温州", 27.9938, 120.6994],
+  香港: ["香港", 22.3193, 114.1694],
+  澳门: ["澳门", 22.1987, 113.5439],
+  台北: ["台北", 25.033, 121.5654],
+  臺北: ["台北", 25.033, 121.5654],
+  高雄: ["高雄", 22.6273, 120.3014]
+}
+
+function normalizeCityQuery(raw) {
+  let q = String(raw || "北京").trim() || "北京"
+  q = q.replace(/^中国\s*/, "").replace(/^[\u4e00-\u9fff]{2,3}省/, "")
+  if (q.indexOf("市") > 1 && !q.endsWith("市")) {
+    const p = q.split("市")[0]
+    if (CN_CITIES[p]) return p
+  }
+  const stripped = q.replace(/(特别行政区|自治区|自治州|地区|市|区|县|省)$/, "").trim()
+  return stripped.length >= 2 ? stripped : q
+}
+
 export function fetchWeatherDirect(cityName, days, cb, getJson) {
   const req = getJson || velaFetchJson
-  const query = String(cityName || "北京").trim() || "北京"
+  const rawQuery = String(cityName || "北京").trim() || "北京"
+  const query = normalizeCityQuery(rawQuery)
   const forecastDays = Number(days) >= 10 ? 14 : 7
-  const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1&language=zh&format=json`
 
-  req(geoUrl, (err, geo) => {
-    if (err) {
-      cb(`天气定位失败: ${err}`, null)
-      return
-    }
-    const hit = geo && Array.isArray(geo.results) && geo.results[0]
-    if (!hit) {
-      cb(`未找到城市「${query}」`, null)
-      return
-    }
+  const loadForecast = (dispName, lat, lon) => {
     const fcUrl =
-      `https://api.open-meteo.com/v1/forecast?latitude=${hit.latitude}&longitude=${hit.longitude}` +
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
       "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,pressure_msl" +
       "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset,uv_index_max" +
       `&timezone=auto&forecast_days=${forecastDays}`
@@ -255,7 +308,7 @@ export function fetchWeatherDirect(cityName, days, cb, getJson) {
       }
 
       const weather = {
-        city: hit.name || query,
+        city: dispName || query,
         temp: Math.round(Number(cur.temperature_2m)) || 0,
         feelsLike:
           cur.apparent_temperature != null
@@ -277,6 +330,37 @@ export function fetchWeatherDirect(cityName, days, cb, getJson) {
         setJson("live_feed_meta", {updatedAt: Date.now()}, () => cb(null, weather))
       })
     })
+  }
+
+  const preset = CN_CITIES[query] || CN_CITIES[rawQuery]
+  if (preset) {
+    loadForecast(preset[0], preset[1], preset[2])
+    return
+  }
+
+  const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=8&language=zh&format=json`
+  req(geoUrl, (err, geo) => {
+    if (err) {
+      cb(`天气定位失败: ${err}`, null)
+      return
+    }
+    const list = geo && Array.isArray(geo.results) ? geo.results : []
+    const isCjk = /[\u4e00-\u9fff]/.test(query)
+    let hit = list[0] || null
+    if (isCjk && list.length > 1) {
+      for (let i = 0; i < list.length; i++) {
+        const cc = String((list[i] && list[i].country_code) || "").toUpperCase()
+        if (cc === "CN" || cc === "HK" || cc === "MO" || cc === "TW") {
+          hit = list[i]
+          break
+        }
+      }
+    }
+    if (!hit) {
+      cb(`未找到城市「${rawQuery}」`, null)
+      return
+    }
+    loadForecast(hit.name || query, hit.latitude, hit.longitude)
   })
 }
 
@@ -323,60 +407,61 @@ export function fetchNewsDirect(limit, cb, getJson) {
     })
   }
 
-  const trySina = (prevErr) => {
-    const url = "https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2509&k=&num=12&page=1"
-    req(url, (err, json) => {
+  const tryTencent = (prevErr) => {
+    const qqUrl =
+      "https://i.news.qq.com/gw/event/pc_hot_ranking_list?ids_hash=&offset=0&page_size=14&appver=15.5_qqnews_7.1.60&rank_id=hot"
+    req(qqUrl, (err, qq) => {
       if (err) {
         tryToutiao(prevErr || err)
         return
       }
-      const rows = json && json.result && Array.isArray(json.result.data) ? json.result.data : []
+      const rows =
+        qq && Array.isArray(qq.idlist) && qq.idlist[0] && Array.isArray(qq.idlist[0].newslist)
+          ? qq.idlist[0].newslist
+          : []
       const out = []
       for (let i = 0; i < rows.length && out.length < maxItems; i++) {
         const r = rows[i]
-        const title = cleanText(r && r.title, 60)
+        if (!r || String(r.articletype || "") === "560") continue
+        const title = cleanText(r.title || r.longtitle, 60)
         if (!title) continue
-        out.push({
-          title,
-          source: cleanText((r && r.media_name) || "新浪新闻", 18),
-          time: hhmm,
-          summary: cleanText((r && (r.intro || r.summary)) || title, 160),
-          tag: `快讯 #${out.length + 1}`
-        })
+        const source = cleanText((r.card && r.card.chlname) || r.source || "腾讯新闻", 18)
+        const rawTime = String(r.time || "").trim()
+        const timeTxt = rawTime.length >= 16 ? rawTime.slice(5, 16) : hhmm
+        const summary = cleanText(r.abstract || r.nlpAbstract || title, 100)
+        out.push({title, source, time: timeTxt, summary, tag: `热榜 #${out.length + 1}`})
       }
       if (!out.length) {
-        tryToutiao(prevErr)
+        tryToutiao(prevErr || "腾讯热榜为空")
         return
       }
       finish(out)
     })
   }
 
-  const qqUrl =
-    "https://i.news.qq.com/gw/event/pc_hot_ranking_list?ids_hash=&offset=0&page_size=14&appver=15.5_qqnews_7.1.60&rank_id=hot"
-  req(qqUrl, (err, qq) => {
+  // Prefer lightweight Sina roll API (~20KB) first on low-RAM Vela wearables before heavier Tencent/Toutiao (~120KB)
+  const sinaUrl = "https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2509&k=&num=12&page=1"
+  req(sinaUrl, (err, json) => {
     if (err) {
-      trySina(err)
+      tryTencent(err)
       return
     }
-    const rows =
-      qq && Array.isArray(qq.idlist) && qq.idlist[0] && Array.isArray(qq.idlist[0].newslist)
-        ? qq.idlist[0].newslist
-        : []
+    const rows = json && json.result && Array.isArray(json.result.data) ? json.result.data : []
     const out = []
     for (let i = 0; i < rows.length && out.length < maxItems; i++) {
       const r = rows[i]
-      if (!r || String(r.articletype || "") === "560") continue
-      const title = cleanText(r.title || r.longtitle, 60)
+      const title = cleanText(r && r.title, 60)
       if (!title) continue
-      const source = cleanText((r.card && r.card.chlname) || r.source || "腾讯新闻", 18)
-      const rawTime = String(r.time || "").trim()
-      const timeTxt = rawTime.length >= 16 ? rawTime.slice(5, 16) : hhmm
-      const summary = cleanText(r.abstract || r.nlpAbstract || title, 160)
-      out.push({title, source, time: timeTxt, summary, tag: `热榜 #${out.length + 1}`})
+      out.push({
+        title,
+        source: cleanText((r && r.media_name) || "新浪新闻", 18),
+        time: hhmm,
+        summary: cleanText((r && (r.intro || r.summary)) || title, 100),
+        tag: `快讯 #${out.length + 1}`
+      })
     }
     if (!out.length) {
-      trySina("腾讯热榜为空")
+      tryTencent("新浪新闻为空")
       return
     }
     finish(out)

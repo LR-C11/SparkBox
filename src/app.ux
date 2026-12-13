@@ -3,9 +3,12 @@ import {initDeviceProfile} from "./common/utils/device"
 import {initInterconnect, registerEbookHandler} from "./common/utils/interconnect"
 import {handleEbookMessage} from "./common/utils/ebook-sync"
 import {loadSettings} from "./common/utils/storage"
+import {createDefaultImaballData} from "./common/imaball/game-save"
 
 export default {
+  imaball: createDefaultImaballData(),
   onCreate() {
+    this.imaball = createDefaultImaballData()
     initDeviceProfile()
     loadSettings()
     registerEbookHandler(handleEbookMessage)

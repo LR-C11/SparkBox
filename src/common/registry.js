@@ -75,6 +75,7 @@ export const TOOLS = [
   {id: "unit", category: "utility", name: "单位换算", desc: "12大类103个单位互转", icon: "/common/icons/t_swap.png", page: "/pages/unit-converter", params: {}},
   {id: "fx", category: "utility", name: "汇率换算", desc: "8种常用货币实时与离线互转", icon: "/common/icons/t_globe.png", page: "/pages/fx", params: {}},
   {id: "fitcalc", category: "utility", name: "实用速算", desc: "BMI代谢、配速、AA与进制", icon: "/common/icons/t_calc.png", page: "/pages/fitcalc", params: {}},
+  {id: "caffeine", category: "utility", name: "咖啡因代谢", desc: "体内残留与预计可睡时间", icon: "/common/icons/t_coffee.png", page: "/pages/caffeine", params: {}},
   {id: "datecalc", category: "utility", name: "日期计算", desc: "间隔天数与前后日期推算", icon: "/common/icons/t_calendar.png", page: "/pages/date-calc", params: {}},
   {id: "password", category: "utility", name: "密码生成", desc: "8-32位高强度密码与扫码", icon: "/common/icons/t_lock.png", page: "/pages/password", params: {}},
   {id: "morse", category: "utility", name: "摩斯密码", desc: "编解码、闪光震动发报", icon: "/common/icons/t_bolt.png", page: "/pages/morse", params: {}},

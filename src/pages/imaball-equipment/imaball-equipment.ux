@@ -1,0 +1,249 @@
+<template>
+  <div class="inventory-page">
+    <div class="title-bar">
+      <text class="back-text" @click="goBack">返回</text>
+      <text class="page-title">临阵装备箱</text>
+    </div>
+
+    <swiper class="inventory-swiper" index="{{ currentTab }}" loop="true" @change="onSwiperChange">
+      <div class="tab-content">
+        <text class="tab-title">道具</text>
+        <scroll class="items-container" scroll-y="true" bounces="true">
+          <block for="{{ items }}">
+            <div class="inv-item inv-item-border-{{ $item.rarity }}">
+              <div class="inv-info">
+                <text class="inv-name">{{ $item.name }} x{{ $item.count }}</text>
+                <text class="inv-desc">{{ $item.description }}</text>
+                <text class="inv-value">价值: {{ $item.value }}</text>
+              </div>
+              <div class="inv-btns">
+                <input type="button" class="inv-btn" value="放回" @click="returnItem('items', $idx)"></input>
+              </div>
+            </div>
+          </block>
+          <text class="empty-hint" if="{{ items.length === 0 }}">没有道具</text>
+        </scroll>
+      </div>
+
+      <div class="tab-content">
+        <text class="tab-title">变卖物</text>
+        <scroll class="items-container" scroll-y="true" bounces="true">
+          <block for="{{ sellables }}">
+            <div class="inv-item inv-item-border-{{ $item.rarity }}">
+              <div class="inv-info">
+                <text class="inv-name">{{ $item.name }} x{{ $item.count }}</text>
+                <text class="inv-desc">{{ $item.description }}</text>
+                <text class="inv-value">价值: {{ $item.value }}</text>
+              </div>
+              <div class="inv-btns">
+                <input type="button" class="inv-btn" value="放回" @click="returnItem('sellables', $idx)"></input>
+              </div>
+            </div>
+          </block>
+          <text class="empty-hint" if="{{ sellables.length === 0 }}">没有变卖物</text>
+        </scroll>
+      </div>
+    </swiper>
+  </div>
+</template>
+
+<script>
+import router from "@system.router"
+import prompt from "@system.prompt"
+import { getImaballData, saveImaballMeta } from "../../common/imaball/game-save.js"
+import { sortItemsByRarity } from "../../common/imaball/items-config.js"
+
+export default {
+  data: {
+    currentTab: 0,
+    items: [],
+    sellables: []
+  },
+
+  onInit() {
+    const dataApp = getImaballData(this)
+    this.items = sortItemsByRarity(
+      (dataApp.equipmentBox.items || []).map((item) => ({
+        ...item,
+        count: item.count || 1
+      }))
+    )
+    this.sellables = sortItemsByRarity(
+      (dataApp.equipmentBox.sellables || []).map((item) => ({
+        ...item,
+        count: item.count || 1
+      }))
+    )
+  },
+
+  goBack() {
+    router.replace({ uri: "/pages/imaball-home" })
+  },
+
+  onSwiperChange(e) {
+    this.currentTab = e.index
+  },
+
+  returnItem(type, index) {
+    const dataApp = getImaballData(this)
+    const items = type === "items" ? this.items : this.sellables
+    const item = items[index]
+    if (!item) return
+
+    items.splice(index, 1)
+
+    const warehouse = dataApp.warehouse
+    const targetArray = type === "items" ? warehouse.items : warehouse.sellables
+    const existingItem = targetArray.find((w) => w.id === item.id)
+
+    if (existingItem) {
+      existingItem.count = (existingItem.count || 1) + (item.count || 1)
+    } else {
+      targetArray.push({ ...item })
+    }
+
+    if (type === "items") {
+      this.items = items
+      dataApp.equipmentBox.items = items
+    } else {
+      this.sellables = items
+      dataApp.equipmentBox.sellables = items
+    }
+
+    saveImaballMeta(dataApp)
+    prompt.showToast({
+      message: `${item.name} 已放回仓库`
+    })
+  }
+}
+</script>
+
+<style>
+.inventory-page {
+  flex-direction: column;
+  width: 336px;
+  height: 480px;
+  background-color: #000000;
+}
+
+.title-bar {
+  width: 336px;
+  height: 80px;
+  background-color: #000000;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 15px;
+  padding-right: 15px;
+  border-bottom-width: 1px;
+  border-bottom-color: rgba(255, 255, 255, 0.3);
+}
+
+.back-text {
+  font-size: 30px;
+  color: #ffffff;
+}
+
+.page-title {
+  font-size: 35px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.inventory-swiper {
+  width: 336px;
+  height: 400px;
+}
+
+.tab-content {
+  width: 336px;
+  height: 400px;
+  flex-direction: column;
+}
+
+.tab-title {
+  width: 336px;
+  height: 40px;
+  line-height: 40px;
+  text-align: center;
+  font-size: 28px;
+  color: #ffffff;
+  background-color: #111111;
+}
+
+.items-container {
+  width: 336px;
+  height: 360px;
+  flex-direction: column;
+}
+
+.inv-item {
+  width: 300px;
+  height: 180px;
+  background-color: #333333;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px;
+  margin-left: 18px;
+  margin-top: 10px;
+  border-radius: 0px;
+}
+
+.inv-item-border-white { border: 3px solid rgba(255, 255, 255, 0.8); }
+.inv-item-border-blue { border: 3px solid rgba(100, 180, 255, 0.8); }
+.inv-item-border-purple { border: 3px solid rgba(200, 100, 255, 0.8); }
+.inv-item-border-red { border: 3px solid rgba(255, 80, 80, 0.8); }
+.inv-item-border-gold { border: 3px solid rgba(255, 215, 0, 0.8); }
+
+.inv-info {
+  flex-direction: column;
+  width: 180px;
+  justify-content: flex-start;
+}
+
+.inv-name {
+  font-size: 28px;
+  color: #ffffff;
+  margin-bottom: 5px;
+}
+
+.inv-desc {
+  font-size: 24px;
+  color: rgba(255, 255, 255, 0.6);
+  margin-bottom: 5px;
+  lines: 2;
+}
+
+.inv-value {
+  font-size: 24px;
+  color: #ffffff;
+}
+
+.inv-btns {
+  flex-direction: column;
+  width: 90px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.inv-btn {
+  width: 90px;
+  height: 60px;
+  background-color: #555555;
+  color: #ffffff;
+  font-size: 28px;
+  border: 0px;
+  border-radius: 0px;
+  margin-bottom: 10px;
+}
+
+.empty-hint {
+  font-size: 30px;
+  color: rgba(255, 255, 255, 0.4);
+  text-align: center;
+  width: 336px;
+  height: 360px;
+  line-height: 360px;
+}
+</style>

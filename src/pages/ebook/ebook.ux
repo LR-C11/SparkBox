@@ -103,7 +103,7 @@
       <!-- ==================== 3. 分页章节目录视图 ==================== -->
       <scroll if="{{view === 'toc'}}" class="scroll-body" scroll-y="true" bounces="true">
         <div class="content-wrap">
-          <div class="row-between mb-6 full-w">
+          <div class="row-between mb-6">
             <div class="btn-sm flex-1 mr-6 {{tocTab === 'all' ? 'btn-sm-active' : ''}}" onclick="setTocTab('all')">
               <text class="btn-sm-text">全部目录</text>
             </div>
@@ -117,7 +117,7 @@
             <text class="text-xs text-blue">{{ tocPage + 1 }}/{{ tocTotalPages }}页</text>
           </div>
 
-          <div if="{{tocTotalPages > 1}}" class="row-between mb-6 full-w">
+          <div if="{{tocTotalPages > 1}}" class="row-between mb-6">
             <div class="btn-sm flex-1 mr-6" onclick="stepTocPage(-1)">
               <text class="btn-sm-text">上一页</text>
             </div>
@@ -156,10 +156,10 @@
               <text class="text-sm" style="color: {{themeFg}};">夜间调色预览 · 越暗越护眼</text>
             </div>
             <div class="row-between mt-6">
-              <div class="btn-sm flex-1 mr-4" onclick="stepDim(-1)">
+              <div class="btn-sm flex-1 mr-6" onclick="stepDim(-1)">
                 <text class="btn-sm-text">更暗</text>
               </div>
-              <div class="btn-sm flex-1 mr-4 {{dimPct <= 8 ? 'btn-sm-active' : ''}}" onclick="setDim(5)">
+              <div class="btn-sm flex-1 mr-6 {{dimPct <= 8 ? 'btn-sm-active' : ''}}" onclick="setDim(5)">
                 <text class="btn-sm-text">极暗</text>
               </div>
               <div class="btn-sm flex-1" onclick="stepDim(1)">
@@ -184,7 +184,7 @@
             <text class="text-sm mb-6">护眼阅读主题</text>
             <div class="row-wrap">
               <div
-                class="btn-sm mr-4 mb-4 {{themeId === t.id ? 'btn-sm-active' : ''}}"
+                class="btn-sm mr-6 mb-4 {{themeId === t.id ? 'btn-sm-active' : ''}}"
                 for="{{t in themeOpts}}"
                 onclick="setTheme(t.id)"
               >
@@ -197,7 +197,7 @@
             <text class="text-sm mb-6">自动向上滚屏</text>
             <div class="row-wrap">
               <div
-                class="btn-sm mr-4 mb-4 {{autoSpeed === idx ? 'btn-sm-active' : ''}}"
+                class="btn-sm mr-6 mb-4 {{autoSpeed === idx ? 'btn-sm-active' : ''}}"
                 for="{{(idx, lbl) in autoSpeedOpts}}"
                 onclick="setAutoSpeed(idx)"
               >
@@ -856,7 +856,7 @@ export default {
     this.confirmDel = !!askDel
     this.setView("opt")
   },
-  backToRead() {
+  _resumeRead(fallbackFn) {
     vibrateShort()
     this.confirmDel = false
     this.showHud = false
@@ -865,20 +865,14 @@ export default {
       setKeepScreenOn(!!this.keepAwake || this.autoSpeed > 0)
       if (this.autoSpeed > 0) this.startAutoScroll()
     } else {
-      this.setView("toc")
+      fallbackFn()
     }
   },
+  backToRead() {
+    this._resumeRead(() => this.setView("toc"))
+  },
   backFromToc() {
-    vibrateShort()
-    this.confirmDel = false
-    this.showHud = false
-    if (this.activeBook && this.activeBook.syncedCount > 0 && this.chapterParas.length > 0) {
-      this.setView("read")
-      setKeepScreenOn(!!this.keepAwake || this.autoSpeed > 0)
-      if (this.autoSpeed > 0) this.startAutoScroll()
-    } else {
-      this.closeBook()
-    }
+    this._resumeRead(() => this.closeBook())
   },
   jumpChapter(ch) {
     vibrateShort()
@@ -954,15 +948,10 @@ export default {
   color: rgba(255, 255, 255, 0.42);
 }
 
-.full-w {
-  width: 100%;
-}
-
 .dim-prev {
   width: 100%;
   padding: 12px;
   border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
   align-items: center;
   justify-content: center;
 }
@@ -1037,7 +1026,6 @@ export default {
   width: 48px;
   height: 48px;
   border-radius: 24px;
-  background-color: #28282e;
   background-image: url("/common/icons/btn_circle_dark.png");
   background-size: 100% 100%;
   align-items: center;
@@ -1057,11 +1045,6 @@ export default {
 
 .hud-bm-on {
   background-color: #5c3b12;
-  border: 1px solid #fbbf24;
-}
-
-.mr-4 {
-  margin-right: 4px;
 }
 
 .hud-btn-txt {
@@ -1073,14 +1056,6 @@ export default {
 .hud-sub {
   font-size: 13px;
   color: rgba(255, 255, 255, 0.62);
-}
-
-.ml-6 {
-  margin-left: 6px;
-}
-
-.mt-10 {
-  margin-top: 10px;
 }
 
 @media screen and (shape: pill-shaped) {

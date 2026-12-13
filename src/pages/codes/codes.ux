@@ -92,8 +92,8 @@ import {
 } from "../../common/utils/hardware"
 
 const DEFAULT_CODES = [
-  {id: "qr_repo", label: "SuperBox 开源项目", value: "https://github.com/superbox-vela/SuperBox", format: "qrcode"},
-  {id: "bar_demo", label: "会员卡示例 (Code128)", value: "SUPERBOX2026", format: "barcode"}
+  {id: "qr_repo", label: "SparkBox 开源项目", value: "https://github.com/LR-C11/SuperBox", format: "qrcode"},
+  {id: "bar_demo", label: "会员卡示例 (Code128)", value: "SPARKBOX2026", format: "barcode"}
 ]
 
 export default {

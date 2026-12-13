@@ -1,19 +1,19 @@
-# SuperBox Companion — AstroBox 配套插件
+# SparkBox Companion — AstroBox 配套插件
 
-本目录为 **SuperBox**（`com.lrc.superbox`）配套的 **AstroBox** 插件，本项目部分功能需通过该 AstroBox 插件进行同步。当前版本 **`v1.0.11`**，由开发者 **LRC** 维护，遵循 **GNU AGPL-3.0** 协议。
+本目录为 **SparkBox（方寸之间）**（`com.lrc.sparkbox`）配套的 **AstroBox** 插件，本项目部分功能需通过该 AstroBox 插件进行同步。当前版本 **`v1.0.12`**，由开发者 **LRC / TXCN / RubbishZ / 微光** 维护，遵循 **GNU AGPL-3.0** 协议。
 
 ## 目录说明
 
 - `src/app.py`：**实际编译运行的主插件源码**（Python 经 `componentize-py` 编译为 WASI `dist/plugin.wasm`）。
 - `wit/`：AstroBox 宿主与 WASI HTTP 0.3.0 WIT 接口定义。
 - `manifest.json` / `icon.png`：插件元数据与图标。
-- `scripts/build_dist.py`：编译 `dist/plugin.wasm` 并打包 `SuperBox-Companion-<version>.abp` 的构建脚本。
+- `scripts/build_dist.py`：编译 `dist/plugin.wasm` 并打包 `SparkBox-Companion-<version>.abp` 的构建脚本。
 - `pc-bridge.mjs`：零依赖本地 HTTP 桥接脚本（`127.0.0.1:8765`），用于接收插件转发的远程翻页/媒体/快门指令并触发系统按键。
 - `src/index.js`、`src/protocol.js`、`src/feeds.js`：早期 JS 协议/解析参考实现（供根目录 `tests/superbox.test.mjs` 单元测试复用，**不会**被打包进 `.abp`）。
 
 ## 主要功能
 
-- **设备管理与握手**：自动发现已连接设备、注册 `com.lrc.superbox` 互联监听、检测手环端版本与协议能力、支持多设备切换与一键拉起手环端应用。
+- **设备管理与握手**：自动发现已连接设备、注册 `com.lrc.sparkbox` 互联监听、检测手环端版本与协议能力、支持多设备切换与一键拉起手环端应用。
 - **电子书同步**：支持本地导入 **TXT / EPUB / DOCX / MD / HTML**（自动识别 UTF-8 / GB18030 / GBK / Big5 / UTF-16 与章节目录），提供 **强制极速 / 快速 / 稳健** 三档速度与多档分包选择，内置 **LZ77 压缩**、**XOR FEC 抗丢包**、选章推送与断点续传。
 - **日常数据同步**：
   - 便签推送与手环端导出回传
@@ -38,4 +38,4 @@ python scripts/build_dist.py --package
 
 构建产物（已在 `.gitignore` 中排除，不提交到 Git 历史）：
 - `dist/plugin.wasm`、`dist/manifest.json`、`dist/icon.png`
-- `SuperBox-Companion-1.0.11.abp`（可直接导入手机/桌面端 AstroBox 安装）
+- `SparkBox-Companion-1.0.12.abp`（可直接导入手机/桌面端 AstroBox 安装）

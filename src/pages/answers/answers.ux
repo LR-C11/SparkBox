@@ -7,7 +7,7 @@
         <div class="card col-center answer-card" onclick="revealAnswer">
           <text class="text-xs text-amber">默念心中所想，点击或轻摇手腕</text>
           <text class="answer-txt mt-12">{{ answerText }}</text>
-          <text class="text-xs mt-12">SuperBox 答案之书</text>
+          <text class="text-xs mt-12">SparkBox 答案之书</text>
         </div>
 
         <div class="btn-primary mt-8" onclick="revealAnswer">

@@ -1,6 +1,6 @@
-"""SuperBox Companion — Official AstroBox Plugin (WASI Preview 3).
+"""SparkBox Companion — Official AstroBox Plugin (WASI Preview 3).
 
-Target Xiaomi Vela QuickApp: `com.lrc.superbox`
+Target Xiaomi Vela QuickApp: `com.lrc.sparkbox`
 Features (100% real data & real networking via WASI Preview 3 HTTP client):
   - Device auto-discovery, multi-device selection, auto interconnect registration & Ping handshake
   - Push Notes, Chunked Lyrics/Long Text (900-char chunks), QR / Code128 Barcodes, TOTP (Base32 / otpauth://), Target Dates
@@ -11,7 +11,6 @@ Features (100% real data & real networking via WASI Preview 3 HTTP client):
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import codecs
 import encodings.big5  # noqa: F401
@@ -20,6 +19,7 @@ import encodings.gbk  # noqa: F401
 import encodings.utf_16  # noqa: F401
 import encodings.utf_8  # noqa: F401
 import encodings.utf_8_sig  # noqa: F401
+import gzip
 import hashlib
 import html
 import io
@@ -45,8 +45,8 @@ from wit_world.imports import client as http_client
 from wit_world.imports import clipboard, device, dialog, interconnect, register, thirdpartyapp, timer, ui, wasi_http_types
 
 
-WATCH_PKG_NAME = "com.lrc.superbox"
-PLUGIN_VERSION = "1.0.11"
+WATCH_PKG_NAME = "com.lrc.sparkbox"
+PLUGIN_VERSION = "1.0.13"
 PLUGIN_AUTHOR = "LRC"
 MIN_HABIT_VERSION_TUPLE = (1, 0, 4)
 MIN_HABIT_VERSION_CODE = 104
@@ -185,6 +185,155 @@ WMO_DESC: Dict[int, str] = {
     99: "强雷暴冰雹",
 }
 
+WWO_DESC: Dict[int, str] = {
+    113: "晴朗",
+    116: "多云",
+    119: "阴天",
+    122: "阴天",
+    143: "有雾",
+    176: "阵雨",
+    179: "雨夹雪",
+    182: "雨夹雪",
+    185: "冻雨",
+    200: "雷阵雨",
+    227: "小雪",
+    230: "大雪",
+    248: "有雾",
+    260: "冻雾",
+    263: "毛毛雨",
+    266: "小雨",
+    281: "冻雨",
+    284: "强冻雨",
+    293: "小雨",
+    296: "小雨",
+    299: "中雨",
+    302: "中雨",
+    305: "大雨",
+    308: "大雨",
+    311: "冻雨",
+    314: "强冻雨",
+    317: "雨夹雪",
+    320: "雨夹雪",
+    323: "小雪",
+    326: "小雪",
+    329: "中雪",
+    332: "中雪",
+    335: "大雪",
+    338: "大雪",
+    350: "雪粒",
+    353: "小雨",
+    356: "中雨",
+    359: "大雨",
+    362: "雨夹雪",
+    365: "雨夹雪",
+    368: "小雪",
+    371: "中雪",
+    374: "雨夹雪",
+    377: "雨夹雪",
+    386: "雷阵雨",
+    389: "雷阵雨",
+    392: "雷雪",
+    395: "强雷雪",
+}
+
+# Built-in accurate coordinates for major Chinese cities (avoids Open-Meteo CN suffix misses & mis-hits)
+CN_CITY_COORDS: Dict[str, Tuple[str, float, float]] = {
+    "北京": ("北京", 39.9042, 116.4074),
+    "上海": ("上海", 31.2304, 121.4737),
+    "广州": ("广州", 23.1291, 113.2644),
+    "深圳": ("深圳", 22.5431, 114.0579),
+    "天津": ("天津", 39.0842, 117.2009),
+    "重庆": ("重庆", 29.5630, 106.5516),
+    "杭州": ("杭州", 30.2741, 120.1551),
+    "南京": ("南京", 32.0603, 118.7969),
+    "武汉": ("武汉", 30.5928, 114.3055),
+    "成都": ("成都", 30.5728, 104.0668),
+    "西安": ("西安", 34.3416, 108.9398),
+    "苏州": ("苏州", 31.2990, 120.5853),
+    "东莞": ("东莞", 23.0207, 113.7518),
+    "佛山": ("佛山", 23.0215, 113.1214),
+    "宁波": ("宁波", 29.8683, 121.5440),
+    "无锡": ("无锡", 31.4912, 120.3119),
+    "青岛": ("青岛", 36.0671, 120.3826),
+    "大连": ("大连", 38.9140, 121.6147),
+    "厦门": ("厦门", 24.4798, 118.0894),
+    "福州": ("福州", 26.0745, 119.2965),
+    "长沙": ("长沙", 28.2282, 112.9388),
+    "郑州": ("郑州", 34.7466, 113.6253),
+    "济南": ("济南", 36.6512, 117.1201),
+    "合肥": ("合肥", 31.8206, 117.2272),
+    "昆明": ("昆明", 25.0389, 102.7183),
+    "贵阳": ("贵阳", 26.6470, 106.6302),
+    "南宁": ("南宁", 22.8170, 108.3665),
+    "海口": ("海口", 20.0440, 110.1999),
+    "三亚": ("三亚", 18.2528, 109.5120),
+    "哈尔滨": ("哈尔滨", 45.8038, 126.5350),
+    "长春": ("长春", 43.8171, 125.3235),
+    "沈阳": ("沈阳", 41.8057, 123.4315),
+    "石家庄": ("石家庄", 38.0428, 114.5149),
+    "太原": ("太原", 37.8706, 112.5489),
+    "呼和浩特": ("呼和浩特", 40.8426, 111.7492),
+    "南昌": ("南昌", 28.6820, 115.8579),
+    "兰州": ("兰州", 36.0611, 103.8343),
+    "银川": ("银川", 38.4872, 106.2309),
+    "西宁": ("西宁", 36.6171, 101.7782),
+    "乌鲁木齐": ("乌鲁木齐", 43.8256, 87.6168),
+    "拉萨": ("拉萨", 29.6525, 91.1721),
+    "珠海": ("珠海", 22.2710, 113.5767),
+    "中山": ("中山", 22.5176, 113.3928),
+    "惠州": ("惠州", 23.1118, 114.4162),
+    "汕头": ("汕头", 23.3541, 116.6819),
+    "湛江": ("湛江", 21.2707, 110.3594),
+    "江门": ("江门", 22.5787, 113.0819),
+    "肇庆": ("肇庆", 23.0472, 112.4651),
+    "温州": ("温州", 27.9938, 120.6994),
+    "嘉兴": ("嘉兴", 30.7461, 120.7555),
+    "绍兴": ("绍兴", 30.0303, 120.5802),
+    "金华": ("金华", 29.0789, 119.6474),
+    "台州": ("台州", 28.6564, 121.4208),
+    "常州": ("常州", 31.8112, 119.9741),
+    "南通": ("南通", 31.9802, 120.8943),
+    "徐州": ("徐州", 34.2058, 117.2841),
+    "扬州": ("扬州", 32.3942, 119.4129),
+    "烟台": ("烟台", 37.4638, 121.4479),
+    "潍坊": ("潍坊", 36.7069, 119.1618),
+    "泉州": ("泉州", 24.8741, 118.6757),
+    "漳州": ("漳州", 24.5130, 117.6471),
+    "洛阳": ("洛阳", 34.6197, 112.4540),
+    "襄阳": ("襄阳", 32.0090, 112.1224),
+    "宜昌": ("宜昌", 30.6920, 111.2865),
+    "绵阳": ("绵阳", 31.4675, 104.6791),
+    "桂林": ("桂林", 25.2736, 110.2900),
+    "香港": ("香港", 22.3193, 114.1694),
+    "澳门": ("澳门", 22.1987, 113.5439),
+    "澳門": ("澳门", 22.1987, 113.5439),
+    "台北": ("台北", 25.0330, 121.5654),
+    "臺北": ("台北", 25.0330, 121.5654),
+    "新北": ("新北", 25.0120, 121.4657),
+    "台中": ("台中", 24.1477, 120.6736),
+    "臺中": ("台中", 24.1477, 120.6736),
+    "台南": ("台南", 22.9997, 120.2270),
+    "臺南": ("台南", 22.9997, 120.2270),
+    "高雄": ("高雄", 22.6273, 120.3014),
+    "桃园": ("桃园", 24.9936, 121.3010),
+    "beijing": ("北京", 39.9042, 116.4074),
+    "shanghai": ("上海", 31.2304, 121.4737),
+    "guangzhou": ("广州", 23.1291, 113.2644),
+    "shenzhen": ("深圳", 22.5431, 114.0579),
+    "hangzhou": ("杭州", 30.2741, 120.1551),
+    "nanjing": ("南京", 32.0603, 118.7969),
+    "wuhan": ("武汉", 30.5928, 114.3055),
+    "chengdu": ("成都", 30.5728, 104.0668),
+    "chongqing": ("重庆", 29.5630, 106.5516),
+    "xian": ("西安", 34.3416, 108.9398),
+    "suzhou": ("苏州", 31.2990, 120.5853),
+    "dongguan": ("东莞", 23.0207, 113.7518),
+    "hongkong": ("香港", 22.3193, 114.1694),
+    "hong kong": ("香港", 22.3193, 114.1694),
+    "macau": ("澳门", 22.1987, 113.5439),
+    "taipei": ("台北", 25.0330, 121.5654),
+}
+
 
 class PluginState:
     def __init__(self) -> None:
@@ -262,6 +411,7 @@ class PluginState:
         self.watch_version_code: int = 0
         self.watch_caps: set[str] = set()
         self.tx_job: Optional[Dict[str, Any]] = None
+        self.tx_queue: List[Dict[str, Any]] = []
         self.tx_attempt_seq: int = 0
         self.rx_count: int = 0
         self.last_recv_reg_err: str = ""
@@ -528,7 +678,7 @@ async def export_backup_file() -> None:
                 multiple=False,
                 extensions=["json"],
                 default_directory="",
-                default_file_name="SuperBox-Backup.json",
+                default_file_name="SparkBox-Backup.json",
             )
         )
         sid = int(getattr(sess, "session_id", 0))
@@ -561,7 +711,7 @@ async def restore_backup_json(raw_json_str: str) -> None:
         parsed = json.loads(raw_json_str)
         data = parsed.get("data") if isinstance(parsed, dict) and isinstance(parsed.get("data"), dict) else parsed
         if not isinstance(data, dict) or not data:
-            set_status("备份 JSON 中未包含有效的 SuperBox 数据", "err")
+            set_status("备份 JSON 中未包含有效的 SparkBox 数据", "err")
             rerender()
             return
     except Exception as e:
@@ -970,9 +1120,10 @@ async def http_request(
         hdr_list: List[Tuple[str, bytes]] = []
         has_content_len = False
         for k, v in (headers or {}).items():
-            if k.lower() == "content-length":
+            kl = k.lower()
+            if kl == "content-length":
                 has_content_len = True
-            hdr_list.append((k, str(v).encode("utf-8")))
+            hdr_list.append((kl, str(v).encode("utf-8")))
         if body_bytes is not None and not has_content_len:
             hdr_list.append(("content-length", str(len(body_bytes)).encode("utf-8")))
 
@@ -1036,19 +1187,39 @@ async def http_request(
     raise RuntimeError("HTTP 重定向次数过多")
 
 
-async def http_get_json(url: str) -> Any:
+async def http_get_json(
+    url: str,
+    extra_headers: Optional[Dict[str, str]] = None,
+    timeout_secs: int = 12,
+) -> Any:
+    hdrs: Dict[str, str] = {
+        "accept": "application/json",
+        "accept-encoding": "identity",
+        "user-agent": "SparkBox-Companion/1.0",
+    }
+    if extra_headers:
+        for k, v in extra_headers.items():
+            hdrs[k.lower()] = v
     status, data = await http_request(
         "GET",
         url,
-        headers={
-            "accept": "application/json",
-            "user-agent": "SuperBox-Companion/1.0",
-        },
-        timeout_secs=12,
+        headers=hdrs,
+        timeout_secs=timeout_secs,
     )
     if status < 200 or status >= 300:
         raise RuntimeError(f"HTTP {status}")
-    return json.loads(data.decode("utf-8", errors="replace"))
+    if len(data) >= 2 and data[0] == 0x1F and data[1] == 0x8B:
+        try:
+            data = gzip.decompress(data)
+        except Exception as e:
+            raise RuntimeError(f"响应解压失败: {e}") from None
+    text = data.decode("utf-8", errors="replace").strip()
+    if not text:
+        raise RuntimeError("接口返回内容为空")
+    try:
+        return json.loads(text)
+    except Exception as e:
+        raise RuntimeError(f"JSON 解析失败: {e}") from None
 
 
 async def http_post_json(url: str, payload: Dict[str, Any]) -> Tuple[bool, int]:
@@ -1058,7 +1229,7 @@ async def http_post_json(url: str, payload: Dict[str, Any]) -> Tuple[bool, int]:
         url,
         headers={
             "content-type": "application/json",
-            "user-agent": "SuperBox-Companion/1.0",
+            "user-agent": "SparkBox-Companion/1.0",
         },
         body_bytes=body,
         timeout_secs=8,
@@ -1169,30 +1340,125 @@ def _clean_text(s: Any, max_len: int = 240) -> str:
     return txt
 
 
-async def fetch_live_weather(city_name: str, days: int = 7) -> Dict[str, Any]:
-    query = str(city_name or "北京").strip() or "北京"
-    forecast_days = 14 if int(days or 7) >= 10 else 7
-    geo_url = (
-        "https://geocoding-api.open-meteo.com/v1/search"
-        f"?name={url_parse.quote(query)}&count=1&language=zh&format=json"
-    )
-    geo = await http_get_json(geo_url)
-    results = geo.get("results") if isinstance(geo, dict) else None
-    if not isinstance(results, list) or not results:
-        raise RuntimeError(f"未找到城市「{query}」")
-    hit = results[0]
+def _has_cjk(s: str) -> bool:
+    for ch in s:
+        if "\u4e00" <= ch <= "\u9fff":
+            return True
+    return False
 
+
+def _normalize_city_candidates(raw: str) -> List[str]:
+    q = re.sub(r"\s+", " ", str(raw or "北京")).strip()
+    if not q:
+        return ["北京"]
+    cands: List[str] = []
+
+    def add(v: str) -> None:
+        v = v.strip()
+        if v and v not in cands:
+            cands.append(v)
+
+    add(q)
+    # Strip leading "中国" or "XX省" prefix (e.g. "广东省深圳市" -> "深圳市")
+    q2 = re.sub(r"^中国\s*", "", q)
+    add(q2)
+    m_prov = re.match(r"^[\u4e00-\u9fff]{2,3}省(.+)$", q2)
+    if m_prov:
+        add(m_prov.group(1))
+    # Handle "深圳市南山区" -> try city part before "市" too
+    if "市" in q2 and not q2.endswith("市"):
+        city_part, rest = q2.split("市", 1)
+        if len(city_part) >= 2:
+            add(city_part)
+        if len(rest) >= 2:
+            add(rest)
+    # Strip administrative suffixes
+    for base in list(cands):
+        stripped = re.sub(r"(特别行政区|自治区|自治州|地区|市|区|县|省)$", "", base).strip()
+        if len(stripped) >= 2:
+            add(stripped)
+    return cands
+
+
+async def _resolve_city_coords(city_name: str) -> Tuple[str, float, float]:
+    cands = _normalize_city_candidates(city_name)
+    # 1. Instant built-in table lookup (exact Chinese & English lowercase)
+    for c in cands:
+        hit = CN_CITY_COORDS.get(c) or CN_CITY_COORDS.get(c.lower())
+        if hit is not None:
+            return hit
+
+    # 2. Open-Meteo geocoding with count=8 & CN/population scoring
+    want_cn = _has_cjk(cands[0])
+    last_err: Optional[Exception] = None
+    seen_q: set[str] = set()
+    # Try stripped Chinese name first if original ended with 市/区/县
+    ordered = sorted(cands, key=lambda x: (1 if re.search(r"(市|区|县|省)$", x) else 0, len(x)))
+    for q in ordered[:4]:
+        if q in seen_q:
+            continue
+        seen_q.add(q)
+        geo_url = (
+            "https://geocoding-api.open-meteo.com/v1/search"
+            f"?name={url_parse.quote(q)}&count=8&language=zh&format=json"
+        )
+        try:
+            geo = await http_get_json(geo_url)
+        except Exception as e:
+            last_err = e
+            continue
+        results = geo.get("results") if isinstance(geo, dict) else None
+        if not isinstance(results, list) or not results:
+            continue
+
+        def _score(item: Dict[str, Any]) -> Tuple[int, int, int]:
+            cc = str(item.get("country_code") or "").upper()
+            cn_bonus = 2 if (want_cn and cc in ("CN", "HK", "MO", "TW")) else (0 if want_cn else 1)
+            nm = str(item.get("name") or "")
+            exact_bonus = 1 if (nm == q or nm == cands[0]) else 0
+            try:
+                pop = int(item.get("population") or 0)
+            except Exception:
+                pop = 0
+            return (cn_bonus, exact_bonus, pop)
+
+        best = max((r for r in results if isinstance(r, dict)), key=_score, default=None)
+        if best and best.get("latitude") is not None and best.get("longitude") is not None:
+            disp = str(best.get("name") or q)
+            return disp, float(best["latitude"]), float(best["longitude"])
+
+    if last_err is not None:
+        raise RuntimeError(f"城市定位失败: {last_err}")
+    raise RuntimeError(f"未找到城市「{cands[0]}」")
+
+
+def _parse_12h_to_24h(raw: Any) -> str:
+    s = str(raw or "").strip()
+    m = re.match(r"^(\d{1,2}):(\d{2})\s*(AM|PM)$", s, re.IGNORECASE)
+    if not m:
+        return s[-5:] if len(s) >= 5 else "--"
+    hh = int(m.group(1))
+    mm = int(m.group(2))
+    ap = m.group(3).upper()
+    if ap == "PM" and hh < 12:
+        hh += 12
+    elif ap == "AM" and hh == 12:
+        hh = 0
+    return f"{hh:02d}:{mm:02d}"
+
+
+async def _fetch_open_meteo_weather(display_city: str, lat: float, lon: float, forecast_days: int) -> Dict[str, Any]:
     fc_url = (
-        f"https://api.open-meteo.com/v1/forecast?latitude={hit['latitude']}&longitude={hit['longitude']}"
+        f"https://api.open-meteo.com/v1/forecast?latitude={lat:.4f}&longitude={lon:.4f}"
         "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,pressure_msl"
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
         f"wind_speed_10m_max,sunrise,sunset,uv_index_max&timezone=auto&forecast_days={forecast_days}"
     )
-    fc = await http_get_json(fc_url)
+    fc = await http_get_json(fc_url, timeout_secs=12)
     cur = fc.get("current") if isinstance(fc, dict) else None
     daily = fc.get("daily") if isinstance(fc, dict) else None
     if not isinstance(cur, dict) or not isinstance(daily, dict):
-        raise RuntimeError("天气接口返回为空")
+        raise RuntimeError("Open-Meteo 返回为空")
 
     times = daily.get("time") or []
     wcodes = daily.get("weather_code") or []
@@ -1232,7 +1498,7 @@ async def fetch_live_weather(city_name: str, days: int = 7) -> Dict[str, Any]:
     feels = cur.get("apparent_temperature")
     press = cur.get("pressure_msl")
     return {
-        "city": str(hit.get("name") or query),
+        "city": display_city,
         "temp": round(float(cur.get("temperature_2m") or 0)),
         "feelsLike": round(float(feels)) if feels is not None else round(float(cur.get("temperature_2m") or 0)),
         "cond": wmo_code_to_text(cur.get("weather_code")),
@@ -1242,6 +1508,74 @@ async def fetch_live_weather(city_name: str, days: int = 7) -> Dict[str, Any]:
         "pressure": f"{round(float(press))} hPa" if press is not None else "--",
         "forecast": forecast,
     }
+
+
+async def _fetch_wttr_weather(display_city: str, lat: float, lon: float) -> Dict[str, Any]:
+    url = f"https://wttr.in/{lat:.4f},{lon:.4f}?format=j1"
+    data = await http_get_json(url, extra_headers={"user-agent": "curl/8.0"}, timeout_secs=12)
+    cur_list = data.get("current_condition") if isinstance(data, dict) else None
+    days_list = data.get("weather") if isinstance(data, dict) else None
+    if not isinstance(cur_list, list) or not cur_list or not isinstance(cur_list[0], dict):
+        raise RuntimeError("备用天气接口返回为空")
+    cur = cur_list[0]
+    wcode = int(cur.get("weatherCode") or 116)
+    wind_kmh = float(cur.get("windspeedKmph") or 0)
+    press = cur.get("pressure")
+    forecast: List[Dict[str, Any]] = []
+    if isinstance(days_list, list):
+        for i, d in enumerate(days_list[:7]):
+            if not isinstance(d, dict):
+                continue
+            dstr = str(d.get("date") or "")
+            astro = (d.get("astronomy") or [{}])[0] if isinstance(d.get("astronomy"), list) else {}
+            hourly = d.get("hourly") if isinstance(d.get("hourly"), list) else []
+            mid = hourly[len(hourly) // 2] if hourly and isinstance(hourly[len(hourly) // 2], dict) else {}
+            day_code = int(mid.get("weatherCode") or wcode)
+            pop_val = max((int(h.get("chanceofrain") or 0) for h in hourly if isinstance(h, dict)), default=0)
+            wmax_val = max((round(float(h.get("windspeedKmph") or 0)) for h in hourly if isinstance(h, dict)), default=round(wind_kmh))
+            forecast.append(
+                {
+                    "day": format_date_day_label(dstr, i),
+                    "date": dstr,
+                    "cond": WWO_DESC.get(day_code, "多云"),
+                    "low": round(float(d.get("mintempC") or 0)),
+                    "high": round(float(d.get("maxtempC") or 0)),
+                    "pop": pop_val,
+                    "windMax": f"{wmax_val} km/h",
+                    "uv": round(float(d.get("uvIndex") or 0), 1),
+                    "sunrise": _parse_12h_to_24h(astro.get("sunrise")),
+                    "sunset": _parse_12h_to_24h(astro.get("sunset")),
+                }
+            )
+    temp_val = round(float(cur.get("temp_C") or 0))
+    feels_val = round(float(cur.get("FeelsLikeC") or temp_val))
+    return {
+        "city": display_city,
+        "temp": temp_val,
+        "feelsLike": feels_val,
+        "cond": WWO_DESC.get(wcode, "多云"),
+        "humidity": round(float(cur.get("humidity") or 0)),
+        "aqi": f"{round(wind_kmh)} km/h",
+        "wind": wind_speed_to_level(wind_kmh),
+        "pressure": f"{round(float(press))} hPa" if press else "--",
+        "forecast": forecast,
+    }
+
+
+async def fetch_live_weather(city_name: str, days: int = 7) -> Dict[str, Any]:
+    query = str(city_name or "北京").strip() or "北京"
+    forecast_days = 14 if int(days or 7) >= 10 else 7
+    display_city, lat, lon = await _resolve_city_coords(query)
+    errs: List[str] = []
+    try:
+        return await _fetch_open_meteo_weather(display_city, lat, lon, forecast_days)
+    except Exception as e:
+        errs.append(f"主源:{e}")
+    try:
+        return await _fetch_wttr_weather(display_city, lat, lon)
+    except Exception as e:
+        errs.append(f"备源:{e}")
+    raise RuntimeError(" / ".join(errs))
 
 
 async def _fetch_tencent_news(limit: int = 8) -> List[Dict[str, str]]:
@@ -1270,7 +1604,7 @@ async def _fetch_tencent_news(limit: int = 8) -> List[Dict[str, str]]:
         source = _clean_text(card.get("chlname") or row.get("source") or "腾讯新闻", 18)
         raw_time = str(row.get("time") or "").strip()
         time_txt = raw_time[5:16] if len(raw_time) >= 16 else format_hhmm()
-        summary = _clean_text(row.get("abstract") or row.get("nlpAbstract") or "", 160)
+        summary = _clean_text(row.get("abstract") or row.get("nlpAbstract") or "", 100)
         if not summary:
             summary = title
         out.append(
@@ -1304,7 +1638,7 @@ async def _fetch_sina_news(limit: int = 8) -> List[Dict[str, str]]:
         if not title:
             continue
         source = _clean_text(row.get("media_name") or "新浪新闻", 18)
-        summary = _clean_text(row.get("intro") or row.get("summary") or title, 160)
+        summary = _clean_text(row.get("intro") or row.get("summary") or title, 100)
         out.append(
             {
                 "title": title,
@@ -1453,34 +1787,30 @@ async def fetch_all_live_feeds(
     tickers: str,
     weather_days: int = 7,
 ) -> Tuple[Dict[str, Any], List[str]]:
-    results = await asyncio.gather(
-        fetch_live_weather(city, weather_days),
-        fetch_live_news(8),
-        fetch_live_stocks(tickers),
-        return_exceptions=True,
-    )
+    # Run sequentially: componentize-py WASI Preview 3 does NOT run an asyncio event loop,
+    # so asyncio.gather() raises "no running event loop" inside AstroBox!
     feed: Dict[str, Any] = {
         "updatedAt": now_ms(),
         "weather": None,
-        "news": [],
-        "stocks": [],
+        "news": None,
+        "stocks": None,
     }
     errors: List[str] = []
 
-    if isinstance(results[0], Exception):
-        errors.append(f"天气: {results[0]}")
-    else:
-        feed["weather"] = results[0]
+    try:
+        feed["weather"] = await fetch_live_weather(city, weather_days)
+    except Exception as e:
+        errors.append(f"天气: {e}")
 
-    if isinstance(results[1], Exception):
-        errors.append(f"新闻: {results[1]}")
-    else:
-        feed["news"] = results[1]
+    try:
+        feed["news"] = await fetch_live_news(8)
+    except Exception as e:
+        errors.append(f"新闻: {e}")
 
-    if isinstance(results[2], Exception):
-        errors.append(f"股市: {results[2]}")
-    else:
-        feed["stocks"] = results[2]
+    try:
+        feed["stocks"] = await fetch_live_stocks(tickers)
+    except Exception as e:
+        errors.append(f"股市: {e}")
 
     return feed, errors
 
@@ -1495,7 +1825,7 @@ async def dispatch_remote_webhook(webhook_url: str, cmd: str) -> Tuple[bool, str
     try:
         ok, status = await http_post_json(
             url,
-            {"cmd": clean_cmd, "source": "SuperBox", "ts": now_ms()},
+            {"cmd": clean_cmd, "source": "SparkBox", "ts": now_ms()},
         )
         if ok:
             return True, f"已执行 {clean_cmd} (HTTP {status})"
@@ -1532,7 +1862,7 @@ def check_habit_sync_eligible() -> Tuple[bool, str]:
     if STATE.watch_app_installed is False:
         return (
             False,
-            "未在手环上检测到 SuperBox（com.lrc.superbox），请先安装 1.0.4 及以上版本",
+            "未在手环上检测到 SparkBox（com.lrc.sparkbox），请先安装 1.0.4 及以上版本",
         )
     v_tuple = parse_semver(STATE.watch_version_name)
     if STATE.watch_version_name and v_tuple > (0, 0, 0) and v_tuple < MIN_HABIT_VERSION_TUPLE:
@@ -1558,7 +1888,7 @@ def check_habit_sync_eligible() -> Tuple[bool, str]:
         )
     return (
         False,
-        "尚未检测到手环 SuperBox 版本，请先点击「检测版本 / 刷新设备」确认已升级至 1.0.4+",
+        "尚未检测到手环 SparkBox 版本，请先点击「检测版本 / 刷新设备」确认已升级至 1.0.4+",
     )
 
 
@@ -1567,7 +1897,7 @@ def check_ebook_sync_eligible() -> Tuple[bool, str]:
     if STATE.watch_app_installed is False:
         return (
             False,
-            "未在手环上检测到 SuperBox（com.lrc.superbox），请先安装 1.0.5 及以上版本",
+            "未在手环上检测到 SparkBox（com.lrc.sparkbox），请先安装 1.0.5 及以上版本",
         )
     v_tuple = parse_semver(STATE.watch_version_name)
     if STATE.watch_version_name and v_tuple > (0, 0, 0) and v_tuple < MIN_EBOOK_VERSION_TUPLE:
@@ -1593,7 +1923,7 @@ def check_ebook_sync_eligible() -> Tuple[bool, str]:
         )
     return (
         False,
-        "尚未检测到手环 SuperBox 版本，请先点击「检测版本 / 刷新设备」确认已升级至 1.0.5+",
+        "尚未检测到手环 SparkBox 版本，请先点击「检测版本 / 刷新设备」确认已升级至 1.0.5+",
     )
 
 
@@ -2540,7 +2870,7 @@ def parse_timetable_text(raw_text: str, default_day: int = 1) -> Tuple[Dict[str,
 def watch_version_summary() -> Tuple[str, str, str]:
     """Return (label, bg_color, text_color) for header version pill."""
     if STATE.watch_app_installed is False:
-        return "未安装 SuperBox", "#33161B", "#FCA5A5"
+        return "未安装 SparkBox", "#33161B", "#FCA5A5"
     v_tuple = parse_semver(STATE.watch_version_name)
     is_ebook_ready = (
         STATE.watch_version_code >= MIN_EBOOK_VERSION_CODE
@@ -2604,9 +2934,9 @@ async def probe_watch_app_version(addr: str) -> None:
             STATE.watch_version_name = ""
             STATE.watch_caps.clear()
     except Err as e:
-        print(f"[SuperBox] get_thirdparty_app_list({addr}) err: {e.value}")
+        print(f"[SparkBox] get_thirdparty_app_list({addr}) err: {e.value}")
     except Exception as e:
-        print(f"[SuperBox] get_thirdparty_app_list({addr}) exc: {e}")
+        print(f"[SparkBox] get_thirdparty_app_list({addr}) exc: {e}")
 
 
 async def launch_watch_app() -> None:
@@ -2619,12 +2949,12 @@ async def launch_watch_app() -> None:
     if STATE.watch_app_info is None:
         await probe_watch_app_version(STATE.active_addr)
     if STATE.watch_app_info is None:
-        set_status("未在手环上检测到 SuperBox，请先安装 .rpk", "warn")
+        set_status("未在手环上检测到 SparkBox，请先安装 .rpk", "warn")
         rerender()
         return
     try:
         await thirdpartyapp.launch_qa(STATE.active_addr, STATE.watch_app_info, "pages/home")
-        set_status("已请求在手环上启动 SuperBox", "ok")
+        set_status("已请求在手环上启动 SparkBox", "ok")
     except Err as e:
         set_status(f"启动手环端失败: {e.value}", "warn")
     except Exception as e:
@@ -2648,10 +2978,10 @@ async def ensure_recv_registered(addr: str) -> None:
         STATE.last_recv_reg_err = ""
     except Err as e:
         STATE.last_recv_reg_err = str(e.value)
-        print(f"[SuperBox] register_interconnect_recv({addr}, {pkg}) err: {e.value}")
+        print(f"[SparkBox] register_interconnect_recv({addr}, {pkg}) err: {e.value}")
     except Exception as e:
         STATE.last_recv_reg_err = str(e)
-        print(f"[SuperBox] register_interconnect_recv({addr}, {pkg}) exc: {e}")
+        print(f"[SparkBox] register_interconnect_recv({addr}, {pkg}) exc: {e}")
 
 
 async def refresh_devices(register_recv: bool = True, send_ping: bool = False) -> None:
@@ -2687,7 +3017,7 @@ async def refresh_devices(register_recv: bool = True, send_ping: bool = False) -
         try:
             await interconnect.send_qaic_message(STATE.active_addr, WATCH_PKG_NAME, build_ping_packet())
         except Exception as e:
-            print(f"[SuperBox] auto-ping({STATE.active_addr}) skipped: {e}")
+            print(f"[SparkBox] auto-ping({STATE.active_addr}) skipped: {e}")
 
 
 def active_device_label() -> str:
@@ -2725,17 +3055,18 @@ async def send_to_active_watch(json_str: str) -> bool:
     return ok
 
 
-def cancel_tx_job() -> None:
+def cancel_tx_job(clear_queue: bool = True) -> None:
     job = STATE.tx_job
-    if not job:
-        return
-    tid = int(job.get("timer_id") or 0)
-    if tid:
-        try:
-            timer.clear_timer(tid)
-        except Exception:
-            pass
-    STATE.tx_job = None
+    if job:
+        tid = int(job.get("timer_id") or 0)
+        if tid:
+            try:
+                timer.clear_timer(tid)
+            except Exception:
+                pass
+        STATE.tx_job = None
+    if clear_queue:
+        STATE.tx_queue.clear()
 
 
 def cancel_ebook_job(keep_resume: bool = True) -> None:
@@ -2882,7 +3213,10 @@ async def _send_current_chunk() -> bool:
         if idx >= total:
             done_msg = job.get("done_msg") or f"已分片推送「{job['title']}」（共 {total} 片）"
             done_lvl = job.get("done_level") or "ok"
-            cancel_tx_job()
+            cancel_tx_job(clear_queue=False)
+            if STATE.tx_queue:
+                await _start_next_queued_tx()
+                return True
             set_status(done_msg, done_lvl)
             rerender()
             return True
@@ -2953,6 +3287,9 @@ def _tx_step_down_mtu(job: Dict[str, Any]) -> bool:
     cur = int(job.get("pkt_cap") or MAX_PACKET_BYTES)
     if cur <= MAX_PACKET_BYTES:
         return False
+    # Assign a fresh tx ID so any late in-flight old-MTU packets cannot collide with the new total
+    STATE.tx_attempt_seq += 1
+    job["tx"] = f"tx_{now_ms() % 100000000}_{STATE.tx_attempt_seq}"
     job["pkt_cap"] = MAX_PACKET_BYTES
     job["parts"] = _tx_rechunk(job, MAX_PACKET_BYTES)
     job["use_burst"] = len(job["parts"]) > 1 and bool(job.get("want_burst"))
@@ -2964,6 +3301,30 @@ def _tx_step_down_mtu(job: Dict[str, Any]) -> bool:
     return True
 
 
+async def _start_next_queued_tx() -> bool:
+    if not STATE.tx_queue:
+        return False
+    nxt = STATE.tx_queue.pop(0)
+    return await start_chunk_tx(
+        kind=str(nxt["kind"]),
+        title=str(nxt["title"]),
+        body_text=str(nxt["body_text"]),
+        done_msg=str(nxt["done_msg"]),
+        done_level=str(nxt.get("done_level") or "ok"),
+        extra=nxt.get("extra"),
+        safe_mtu=bool(nxt.get("safe_mtu", True)),
+        clear_queue=False,
+    )
+
+
+async def enqueue_tx_items(items: List[Dict[str, Any]]) -> bool:
+    cancel_tx_job(clear_queue=True)
+    if not items:
+        return False
+    STATE.tx_queue = list(items)
+    return await _start_next_queued_tx()
+
+
 async def start_chunk_tx(
     kind: str,
     title: str,
@@ -2971,15 +3332,20 @@ async def start_chunk_tx(
     done_msg: str,
     done_level: str = "ok",
     extra: Optional[Dict[str, Any]] = None,
+    safe_mtu: bool = False,
+    clear_queue: bool = True,
 ) -> bool:
-    cancel_tx_job()
+    cancel_tx_job(clear_queue=clear_queue)
     use_burst = (
         STATE.watch_supports_turbo
         or ("eb_turbo" in STATE.watch_caps)
         or STATE.watch_version_code >= MIN_TURBO_VERSION_CODE
     )
-    pkt_cap = 640 if use_burst else MAX_PACKET_BYTES
-    tx = f"tx_{now_ms() % 100000000}"
+    # Keep live feed packets at conservative 360B BLE MTU so weather/news/stocks never hit MTU drops
+    use_safe = safe_mtu or kind == "feed"
+    pkt_cap = MAX_PACKET_BYTES if use_safe else (640 if use_burst else MAX_PACKET_BYTES)
+    STATE.tx_attempt_seq += 1
+    tx = f"tx_{now_ms() % 100000000}_{STATE.tx_attempt_seq}"
     job: Dict[str, Any] = {
         "tx": tx,
         "kind": kind,
@@ -3912,7 +4278,7 @@ async def start_ebook_transfer(
             await thirdpartyapp.launch_qa(STATE.active_addr, STATE.watch_app_info, "pages/sync")
             launched_watch = True
         except Exception as e:
-            print(f"[SuperBox] auto-launch pages/sync skipped: {e}")
+            print(f"[SparkBox] auto-launch pages/sync skipped: {e}")
 
     sm = STATE.ebook_speed_mode if STATE.ebook_speed_mode in EB_SPEED_PROFILES else "turbo"
     prof = EB_SPEED_PROFILES[sm]
@@ -4616,8 +4982,13 @@ async def handle_timer_event(event_payload: str) -> None:
         if int(job.get("attempt_id", -1)) != att:
             return
         job["timer_id"] = 0
-        # Silent uplink support for general chunk bursts too (never abort if watch uplink is one-way)
-        if job.get("direct_burst") or (STATE.rx_count == 0 and int(job.get("retries", 0)) >= 1):
+        # Never silently blast 640B packets without stepping down MTU first!
+        if int(job.get("pkt_cap") or MAX_PACKET_BYTES) > MAX_PACKET_BYTES and int(job.get("retries", 0)) >= 1:
+            if _tx_step_down_mtu(job):
+                await _send_current_chunk()
+                return
+        # Silent one-way fallback ONLY at safe 360B MTU after >= 2 checkpoint probes with zero uplink
+        if job.get("direct_burst") or (STATE.rx_count == 0 and int(job.get("retries", 0)) >= 2):
             job["direct_burst"] = True
             job["retries"] = 0
             total = len(job["parts"])
@@ -4626,10 +4997,15 @@ async def handle_timer_event(event_payload: str) -> None:
                 job["q_pos"] = 0
                 await _send_current_chunk()
                 return
-            done_msg = job.get("done_msg") or f"已分片推送「{job['title']}」（共 {total} 片）"
-            done_lvl = job.get("done_level") or "ok"
-            cancel_tx_job()
-            set_status(done_msg, done_lvl)
+            title_lbl = job.get("title") or "内容"
+            cancel_tx_job(clear_queue=False)
+            if STATE.tx_queue:
+                await _start_next_queued_tx()
+                return
+            set_status(
+                f"已向手环发送「{title_lbl}」（未收到手环回执，若未更新请保持 SparkBox 亮屏重试）",
+                "warn",
+            )
             rerender()
             return
         if int(job.get("retries", 0)) < MAX_CHUNK_RETRIES:
@@ -4656,7 +5032,7 @@ async def handle_timer_event(event_payload: str) -> None:
                     job["timer_id"] = 0
             return
         cancel_tx_job()
-        set_status("分片传输超时，请确认手表已打开 SuperBox 并亮屏靠近手机后重试", "err")
+        set_status("分片传输超时，请确认手表已打开 SparkBox 并亮屏靠近手机后重试", "err")
         rerender()
         return
 
@@ -4685,7 +5061,7 @@ async def handle_timer_event(event_payload: str) -> None:
             await _send_current_chunk()
         else:
             cancel_tx_job()
-            set_status("分片传输超时，请确认手表已打开 SuperBox 并亮屏靠近手机后重试", "err")
+            set_status("分片传输超时，请确认手表已打开 SparkBox 并亮屏靠近手机后重试", "err")
             rerender()
     else:
         job["idx"] = seq + 1
@@ -4700,31 +5076,76 @@ async def fetch_and_push_live_feed() -> None:
     city = STATE.city_input.strip() or "北京"
     tickers = STATE.stocks_input.strip() or "01810.HK,000001.SH,399001.SZ"
     save_config()
-    set_status(f"正在实时拉取「{city}」{STATE.weather_days}天天气、新闻详情与东方财富完整盘口...", "info")
-    rerender()
     try:
+        if not STATE.active_addr:
+            await refresh_devices(register_recv=True)
+        if not STATE.active_addr:
+            set_status("未发现已连接设备，请先在 AstroBox 连接手表/手环", "warn")
+            return
+        await ensure_recv_registered(STATE.active_addr)
+
+        set_status(f"正在拉取「{city}」{STATE.weather_days}天天气、新闻与盘口...", "info")
+        rerender()
+
         feed, errors = await fetch_all_live_feeds(city, tickers, STATE.weather_days)
         has_any = bool(feed["weather"] or feed["news"] or feed["stocks"])
         if not has_any:
             set_status("联网拉取失败: " + " | ".join(errors), "err")
-        else:
-            parts: List[str] = []
-            if feed["weather"]:
-                w = feed["weather"]
-                parts.append(f"{w['city']} {w['temp']}° ({len(w.get('forecast') or [])}天)")
-            if feed["news"]:
-                parts.append(f"{len(feed['news'])}条新闻")
-            if feed["stocks"]:
-                parts.append(f"{len(feed['stocks'])}只盘口")
-            summary = " / ".join(parts)
-            done_msg = (
-                f"部分同步成功 ({summary})；异常: {'; '.join(errors)}"
-                if errors
-                else f"已同步实时资讯到手表: {summary}"
-            )
-            done_lvl = "warn" if errors else "ok"
+            return
 
-            await push_or_chunk("feed", "实时资讯", feed, done_msg, done_lvl)
+        parts: List[str] = []
+        if feed["weather"]:
+            w = feed["weather"]
+            parts.append(f"{w['city']} {w['temp']}° ({len(w.get('forecast') or [])}天)")
+        if feed["stocks"]:
+            parts.append(f"{len(feed['stocks'])}只盘口")
+        if feed["news"]:
+            parts.append(f"{len(feed['news'])}条新闻")
+        summary = " / ".join(parts)
+        done_msg = (
+            f"部分同步成功 ({summary})；异常: {'; '.join(errors)}"
+            if errors
+            else f"已同步实时资讯到手表: {summary}"
+        )
+        done_lvl = "warn" if errors else "ok"
+
+        # Split into small independent feed transmissions (weather first!) so each lands safely
+        ts = feed["updatedAt"]
+        queue_items: List[Dict[str, Any]] = []
+        if feed["weather"]:
+            queue_items.append(
+                {
+                    "kind": "feed",
+                    "title": "实时天气",
+                    "body_text": compact_json({"updatedAt": ts, "weather": feed["weather"]}),
+                    "done_msg": done_msg,
+                    "done_level": done_lvl,
+                    "safe_mtu": True,
+                }
+            )
+        if feed["stocks"]:
+            queue_items.append(
+                {
+                    "kind": "feed",
+                    "title": "股市盘口",
+                    "body_text": compact_json({"updatedAt": ts, "stocks": feed["stocks"]}),
+                    "done_msg": done_msg,
+                    "done_level": done_lvl,
+                    "safe_mtu": True,
+                }
+            )
+        if feed["news"]:
+            queue_items.append(
+                {
+                    "kind": "feed",
+                    "title": "热点新闻",
+                    "body_text": compact_json({"updatedAt": ts, "news": feed["news"]}),
+                    "done_msg": done_msg,
+                    "done_level": done_lvl,
+                    "safe_mtu": True,
+                }
+            )
+        await enqueue_tx_items(queue_items)
     except Exception as e:
         set_status(f"联网拉取失败: {e}", "err")
     finally:
@@ -4743,7 +5164,7 @@ def update_text_card() -> None:
         ver_lbl, _, _ = watch_version_summary()
         ui.render_to_text_card(
             STATE.last_card_id,
-            f"SuperBox ({ver_lbl}) · {dev_txt} · {STATE.status_log}",
+            f"SparkBox ({ver_lbl}) · {dev_txt} · {STATE.status_log}",
         )
     except Exception:
         pass
@@ -4756,7 +5177,7 @@ def rerender() -> None:
     try:
         render_ui_tree(STATE.ui_element_id)
     except Exception as e:
-        print(f"[SuperBox] render error: {e}")
+        print(f"[SparkBox] render error: {e}")
 
 
 def rerender_throttled(force: bool = False) -> None:
@@ -4987,7 +5408,7 @@ def render_ui_tree(element_id: str) -> None:
         .gap(6)
         .width_full()
         .child(
-            ui.Element(ui.ElementType.P, "SuperBox")
+            ui.Element(ui.ElementType.P, "SparkBox · 方寸之间")
             .text_color("#FFFFFF")
             .size(17)
             .flex_grow(1.0)
@@ -6440,11 +6861,11 @@ class Lifecycle(exports.Lifecycle):
         load_saved_config()
         load_saved_backup()
         try:
-            await register.register_card(register.CardType.TEXT, CARD_ID, "SuperBox 互联")
+            await register.register_card(register.CardType.TEXT, CARD_ID, "SparkBox 互联")
         except Exception as e:
-            print(f"[SuperBox] register_card skipped: {e}")
+            print(f"[SparkBox] register_card skipped: {e}")
         set_status("插件已就绪，点击「刷新与测版」连接小米手表/手环", "info")
-        print(f"[SuperBox] loaded v{PLUGIN_VERSION} by {PLUGIN_AUTHOR}, target={WATCH_PKG_NAME}")
+        print(f"[SparkBox] loaded v{PLUGIN_VERSION} by {PLUGIN_AUTHOR}, target={WATCH_PKG_NAME}")
 
 
 class Event(exports.Event):
@@ -6467,7 +6888,7 @@ class Event(exports.Event):
                     set_status(f"设备已断开: {info.get('name') or addr}", "warn")
                 rerender()
             except Exception as e:
-                print(f"[SuperBox] device_action error: {e}")
+                print(f"[SparkBox] device_action error: {e}")
             return ""
 
         if event_type == event_types.EventType.TIMER:
@@ -6542,10 +6963,14 @@ class Event(exports.Event):
                 if msg.get("tx") and STATE.tx_job and STATE.tx_job.get("tx") == msg.get("tx"):
                     done_msg = STATE.tx_job.get("done_msg") or "手表已确认接收并保存到本地"
                     done_lvl = STATE.tx_job.get("done_level") or "ok"
-                    cancel_tx_job()
                     if msg.get("ok"):
+                        cancel_tx_job(clear_queue=False)
+                        if STATE.tx_queue:
+                            await _start_next_queued_tx()
+                            return ""
                         set_status(done_msg, done_lvl)
                     else:
+                        cancel_tx_job(clear_queue=True)
                         set_status("手表返回保存失败，请重试", "err")
                 elif msg.get("ok"):
                     set_status("手表已确认接收并保存到本地", "ok")
@@ -6619,7 +7044,7 @@ class Event(exports.Event):
             STATE.target_date = extract_input_value(event_payload).strip()
             return ""
         if eid == "input:city":
-            STATE.city_input = extract_input_value(event_payload).strip() or "北京"
+            STATE.city_input = extract_input_value(event_payload).strip()
             save_config()
             return ""
         if eid == "input:stocks":

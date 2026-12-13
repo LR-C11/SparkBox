@@ -38,7 +38,9 @@ export const KNOWN_STORAGE_KEYS = [
   "marquee_custom",
   "recent_tools",
   "ebook_bookmarks",
-  "game_records"
+  "game_records",
+  "caffeine_log",
+  "caffeine_prefs"
 ]
 
 export const DEFAULT_SETTINGS = {

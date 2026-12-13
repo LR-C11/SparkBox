@@ -162,7 +162,7 @@ import {
 const DEFAULT_NOTES = [
   {
     id: "welcome_1",
-    title: "欢迎使用 SuperBox",
+    title: "欢迎使用 SparkBox",
     content: "支持手环/手表直接新建便签、生成二维码扫码分享，也可通过手机 AstroBox 插件双向同步长文本。",
     updatedAt: 1700000000000
   }
@@ -241,7 +241,7 @@ export default {
   },
   openQrShare() {
     vibrateShort()
-    this.qrValue = String(this.activeNote.content || this.activeNote.title || "SuperBox").slice(0, 260)
+    this.qrValue = String(this.activeNote.content || this.activeNote.title || "SparkBox").slice(0, 260)
     boostScreenBrightness(true, 255)
     this.view = "qr"
   },
