@@ -1,6 +1,6 @@
 # SparkBox Companion — AstroBox 配套插件
 
-本目录为 **SparkBox（方寸之间）**（`com.lrc.sparkbox`）配套的 **AstroBox** 插件，本项目部分功能需通过该 AstroBox 插件进行同步。当前版本 **`v1.0.12`**，由开发者 **LRC / TXCN / RubbishZ / 微光** 维护，遵循 **GNU AGPL-3.0** 协议。
+本目录为 **SparkBox（方寸之间）**（`com.lrc.sparkbox`）配套的 **AstroBox** 插件，本项目部分功能需通过该 AstroBox 插件进行同步。当前版本 **`v1.0.12`**，由开发者 **LRC** 维护，遵循 **GNU AGPL-3.0** 协议。
 
 ## 目录说明
 
