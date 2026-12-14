@@ -113,9 +113,14 @@
           <div class="card-row" onclick="cycleFetchCity">
             <div class="col flex-1">
               <text class="text-md">直连天气城市</text>
-              <text class="text-xs mt-4">点击切换常用城市</text>
+              <text class="text-xs mt-4">点击切换预设 · 下方支持自定义输入</text>
             </div>
             <text class="text-md text-blue">{{ fetchCity }}</text>
+          </div>
+
+          <div class="row-between mb-8">
+            <div class="btn-sm flex-1 mr-6" onclick="openCityIme"><text class="btn-sm-text">键盘输入城市</text></div>
+            <div class="btn-sm flex-1" onclick="openStocksIme"><text class="btn-sm-text">键盘输入股票</text></div>
           </div>
 
           <div class="card-row" onclick="toggleFetchDays">
@@ -206,15 +211,18 @@
 
         <!-- ==================== 5. About Page ==================== -->
         <div if="{{view === 'about'}}" class="col-full">
-          <div class="card-row about-hero">
-            <div class="col flex-1">
-              <text class="text-lg">SparkBox</text>
-              <text class="about-cn mt-4">方寸之间</text>
-              <text class="about-meta mt-6">v{{ appVersion }} · AGPL-3.0</text>
-              <text class="text-xs mt-4">{{ deviceSummary }}</text>
+          <stack class="about-hero">
+            <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
+            <div class="about-hero-inner row-between">
+              <div class="col flex-1">
+                <text class="text-lg">SparkBox</text>
+                <text class="about-cn mt-4">方寸之间</text>
+                <text class="about-meta mt-6">v{{ appVersion }} · AGPL-3.0</text>
+                <text class="text-xs mt-4">{{ deviceSummary }}</text>
+              </div>
+              <image class="about-logo" src="/common/icons/sq_app_logo.png"></image>
             </div>
-            <image class="about-logo" src="/common/icons/sq_app_logo.png"></image>
-          </div>
+          </stack>
 
           <div class="card">
             <text class="text-sm text-blue">开发者</text>
@@ -239,6 +247,7 @@ import app from "@system.app"
 import router from "@system.router"
 import {TOOLS} from "../../common/registry"
 import {loadSettings, saveSettings} from "../../common/utils/storage"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {initDeviceProfile, getDeviceProfile} from "../../common/utils/device"
 import {FETCH_CITY_PRESETS, FETCH_STOCK_PRESETS} from "../../common/utils/live-fetch"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
@@ -270,7 +279,7 @@ export default {
     visibleCount: TOOLS.length,
     toolItems: [],
     deviceSummary: "",
-    appVersion: "1.0.20"
+    appVersion: "1.0.32"
   },
   onInit() {
     try {
@@ -294,6 +303,25 @@ export default {
     initDeviceProfile((realProf) => {
       this.deviceSummary = `${realProf.info.model} · ${realProf.width}x${realProf.height} (${realProf.shape})`
     })
+    consumeGlassIme("fetch_city", (txt) => {
+      this.fetchCity = txt.slice(0, 24)
+      saveSettings({fetchCity: this.fetchCity})
+      showToast(`直连城市：${this.fetchCity}`)
+    })
+    consumeGlassIme("fetch_stocks", (txt) => {
+      this.fetchStocks = txt.toUpperCase().slice(0, 80)
+      saveSettings({fetchStocks: this.fetchStocks})
+      this.updateSyncLabels()
+      showToast("直连自选股已更新")
+    })
+  },
+  openCityIme() {
+    vibrateShort()
+    openGlassIme({target: "fetch_city", initial: this.fetchCity, placeholder: "输入城市名（如 北京）...", sendLabel: "保存"})
+  },
+  openStocksIme() {
+    vibrateShort()
+    openGlassIme({target: "fetch_stocks", initial: this.fetchStocks, placeholder: "输入代码逗号分隔...", sendLabel: "保存"})
   },
   onDestroy() {
     triggerGC()
@@ -487,8 +515,24 @@ export default {
 }
 
 .about-hero {
-  padding-top: 20px;
-  padding-bottom: 20px;
+  width: 100%;
+  background-color: rgba(16, 26, 45, 0.88);
+  border-width: 2px;
+  border-color: rgba(155, 185, 230, 0.28);
+  border-radius: 34px;
+  margin-bottom: 8px;
+}
+
+.glass-sheen {
+  width: 100%;
+  height: 76px;
+  border-radius: 33px;
+  object-fit: fill;
+}
+
+.about-hero-inner {
+  width: 100%;
+  padding: 20px 18px;
 }
 
 .about-logo {

@@ -1,13 +1,17 @@
 <template>
-  <stack class="page-stack">
+  <stack class="page-stack" onswipe="onPageSwipe">
     <div class="full-screen" style="background-color: {{paletteHex}};" onclick="nextPalette">
       <text class="flash-label" style="color: {{paletteDarkText ? '#000000' : '#ffffff'}};">{{ paletteName }}</text>
-      <text class="flash-sub" style="color: {{paletteDarkText ? '#000000' : '#ffffff'}};">{{ paletteHex }} · 点击切下一色</text>
+      <text class="flash-sub" style="color: {{paletteDarkText ? '#000000' : '#ffffff'}};">{{ paletteHex }} · 点击换色 · 右滑退出</text>
+    </div>
+    <div class="exit-btn" onclick="exitPage">
+      <image class="ic-22" src="/common/icons/ic_back.png"></image>
     </div>
   </stack>
 </template>
 
 <script>
+import router from "@system.router"
 import {boostScreenBrightness, restoreScreenBrightness, vibrateShort, triggerGC} from "../../common/utils/hardware"
 
 const PALETTES = [
@@ -41,7 +45,18 @@ export default {
     restoreScreenBrightness()
     triggerGC()
   },
+  onPageSwipe(e) {
+    if (e && e.direction === "right") {
+      this._swipedAt = Date.now()
+      this.exitPage()
+    }
+  },
+  exitPage() {
+    restoreScreenBrightness()
+    router.back()
+  },
   nextPalette() {
+    if (Date.now() - (this._swipedAt || 0) < 350) return
     vibrateShort()
     this.palIdx = (this.palIdx + 1) % PALETTES.length
     this.applyPalette()
@@ -65,6 +80,20 @@ export default {
   align-items: center;
   justify-content: center;
   padding: 16px;
+}
+
+.exit-btn {
+  position: absolute;
+  top: 18px;
+  left: 14px;
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  background-color: rgba(16, 16, 20, 0.45);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.22);
+  align-items: center;
+  justify-content: center;
 }
 
 .flash-label {

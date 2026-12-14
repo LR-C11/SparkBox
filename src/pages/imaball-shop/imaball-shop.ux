@@ -1,5 +1,5 @@
 <template>
-  <div class="inventory-page">
+  <div class="inventory-page" @swipe="onSwipe">
     <div class="title-bar">
       <text class="back-text" @click="goBack">返回</text>
       <text class="page-title">商店</text>
@@ -57,6 +57,9 @@ export default {
     this.itemsForSale = sortItemsByRarity(sale)
   },
 
+  onSwipe(e) {
+    if (e && e.direction === "right") this.goBack()
+  },
   goBack() {
     router.replace({ uri: "/pages/imaball-home" })
   },
@@ -106,8 +109,8 @@ export default {
   align-items: center;
   padding-left: 15px;
   padding-right: 15px;
-  border-bottom-width: 1px;
-  border-bottom-color: rgba(255, 255, 255, 0.3);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 .back-text {

@@ -144,9 +144,9 @@ export default {
 .schulte-cell {
   height: 58px;
   border-radius: 16px;
-  background-color: #24242a;
-  background-image: url("/common/icons/key_dark.png");
-  background-size: 100% 100%;
+  background-color: rgba(34, 40, 54, 0.88);
+  border-width: 1px;
+  border-color: rgba(200, 224, 255, 0.18);
   margin-bottom: 6px;
   align-items: center;
   justify-content: center;

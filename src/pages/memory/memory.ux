@@ -203,7 +203,7 @@ export default {
         row.push({
           idx: card.idx,
           label: shown ? sym.ch : "?",
-          bg: card.done ? "#132a1e" : shown ? sym.bg : "#262d3d",
+          bg: card.done ? "#132a1e" : shown ? sym.bg : "#141418",
           cls: card.done ? "tile-done" : ""
         })
       }

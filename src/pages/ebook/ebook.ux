@@ -302,7 +302,7 @@ const SAMPLE_EBOOK = {
   length: 58,
   chapterIdx: 0,
   progress: 0,
-  chapters: [{title: "使用说明", uri: "", length: 58, sampleText: "用手机 AstroBox 插件上传电子书（支持超级极速同步）。\n\n阅读页左划进设置，轻点呼出菜单，支持软件调暗护眼与自动滚屏。"}],
+  chapters: [{title: "使用说明", uri: "", length: 34, sampleText: "用手机 AstroBox 插件传书，阅读页左划进设置，支持护眼调暗与自动滚屏。"}],
   updatedAt: 0
 }
 
@@ -355,16 +355,7 @@ export default {
     ],
     autoSpeedOpts: ["关闭", "慢", "中", "快"],
     books: [],
-    activeBook: {
-      id: "",
-      title: "",
-      extLabel: "TXT",
-      sizeLabel: "0字",
-      metaLine: "",
-      totalChapters: 1,
-      syncedCount: 0,
-      progress: 0
-    },
+    activeBook: {id: "", title: "", totalChapters: 1, syncedCount: 0},
     syncBanner: "",
     syncBannerSub: "",
     showHud: false,
@@ -404,15 +395,12 @@ export default {
     this._scrollPosY = 0
     this._lastShelfRefresh = 0
     this._prefsLoaded = false
-    const prof = getDeviceProfile()
-    this.fontSize = prof.isPill ? 20 : 26
-    this.lineHeight = Math.round(this.fontSize * 1.52)
-    initDeviceProfile((realProf) => {
-      if (!this._prefsLoaded && realProf) {
-        this.fontSize = realProf.isPill ? 20 : 26
-        this.lineHeight = Math.round(this.fontSize * 1.52)
-      }
-    })
+    const setDef = (p) => {
+      this.fontSize = p && p.isPill ? 20 : 26
+      this.lineHeight = Math.round(this.fontSize * 1.52)
+    }
+    setDef(getDeviceProfile())
+    initDeviceProfile((rp) => { if (!this._prefsLoaded && rp) setDef(rp) })
 
     getJson("ebook_bookmarks", {}, (bm) => {
       this._bookmarks = bm && typeof bm === "object" ? bm : {}
@@ -466,15 +454,11 @@ export default {
     setKeepScreenOn(false)
   },
   onDestroy() {
-    this.stopAutoScroll()
-    cancelAwakeTimer()
-    setKeepScreenOn(false)
+    this.onHide()
     this.chapterParas = []
     this._tocMap = {}
-    if (this._unsubSync) {
-      this._unsubSync()
-      this._unsubSync = null
-    }
+    if (this._unsubSync) this._unsubSync()
+    this._unsubSync = null
     triggerGC()
   },
   onBackPress() {
@@ -508,10 +492,7 @@ export default {
   },
   setView(v) {
     this.view = v
-    if (v === "shelf") this.hdrTitle = "电子书"
-    else if (v === "read") this.hdrTitle = (this.activeBook && this.activeBook.title) || "电子书"
-    else if (v === "toc") this.hdrTitle = "章节目录"
-    else this.hdrTitle = "阅读设置"
+    this.hdrTitle = v === "shelf" ? "电子书" : v === "read" ? (this.activeBook && this.activeBook.title) || "电子书" : v === "toc" ? "章节目录" : "阅读设置"
   },
   onHeaderBack() {
     if (this.view === "read") this.closeBook()
@@ -543,18 +524,9 @@ export default {
     this.savePrefs()
   },
   stepDim(dir) {
-    vibrateShort()
-    let idx = DIM_LEVELS.length - 1
-    for (let i = 0; i < DIM_LEVELS.length; i++) {
-      if (this.dimPct <= DIM_LEVELS[i]) {
-        idx = i
-        break
-      }
-    }
-    const next = Math.max(0, Math.min(DIM_LEVELS.length - 1, idx + Number(dir || 0)))
-    this.dimPct = DIM_LEVELS[next]
-    this.applyTheme(this.themeId)
-    this.savePrefs()
+    let i = DIM_LEVELS.length - 1
+    while (i > 0 && this.dimPct < DIM_LEVELS[i]) i--
+    this.setDim(DIM_LEVELS[Math.max(0, Math.min(DIM_LEVELS.length - 1, i + Number(dir || 0)))])
   },
   savePrefs() {
     setJson("ebook_prefs", {fontSize: this.fontSize, themeId: this.themeId, dimPct: this.dimPct, keepAwake: this.keepAwake})
@@ -564,64 +536,45 @@ export default {
     if (e.direction === "left") {
       this.showHud = false
       this.openOpt(false)
+    } else if (e.direction === "right") {
+      this.closeBook()
     }
   },
   scrollReaderTop() {
     this._scrollPosY = 0
     try {
       const el = this.$element("readerScroll")
-      if (el && typeof el.scrollTo === "function") {
-        el.scrollTo({top: 0, behavior: "instant"})
-      }
-    } catch (e) {
-      // ignore if scrollTo unavailable
-    }
+      if (el && el.scrollTo) el.scrollTo({top: 0, behavior: "instant"})
+    } catch (e) {}
   },
   onReaderScroll(ev) {
-    if (ev && typeof ev.scrollY === "number") {
-      this._scrollPosY = Math.max(0, ev.scrollY)
-    }
+    if (ev && typeof ev.scrollY === "number") this._scrollPosY = Math.max(0, ev.scrollY)
   },
   startAutoScroll() {
     this.stopAutoScroll()
     if (!this.autoSpeed || this.view !== "read" || this.showHud) return
     setKeepScreenOn(true)
-    const speedMap = [0, 24, 48, 92] // px per second
-    const pxPerSec = speedMap[this.autoSpeed] || 24
+    const pxPerSec = [0, 24, 48, 92][this.autoSpeed] || 24
     let acc = 0
     let lastTs = Date.now()
     let cachedEl = null
     this._autoTimer = setInterval(() => {
-      if (this.view !== "read" || this.showHud) {
-        this.stopAutoScroll()
-        return
-      }
+      if (this.view !== "read" || this.showHud) return this.stopAutoScroll()
       const now = Date.now()
-      const dt = Math.min(80, Math.max(8, now - lastTs))
+      acc += (pxPerSec * Math.min(80, Math.max(8, now - lastTs))) / 1000
       lastTs = now
-      acc += (pxPerSec * dt) / 1000
       const dy = Math.floor(acc)
       if (dy < 1) return
       acc -= dy
       try {
         if (!cachedEl) cachedEl = this.$element("readerScroll")
-        if (cachedEl) {
-          if (typeof cachedEl.scrollBy === "function") {
-            cachedEl.scrollBy({top: dy, behavior: "instant"})
-          } else if (typeof cachedEl.scrollTo === "function") {
-            this._scrollPosY += dy
-            cachedEl.scrollTo({top: this._scrollPosY, behavior: "instant"})
-          }
-        }
-      } catch (e) {
-        cachedEl = null
-      }
+        if (cachedEl && cachedEl.scrollBy) cachedEl.scrollBy({top: dy, behavior: "instant"})
+        else if (cachedEl && cachedEl.scrollTo) cachedEl.scrollTo({top: (this._scrollPosY += dy), behavior: "instant"})
+      } catch (e) { cachedEl = null }
     }, 25)
   },
   onReaderBottom() {
-    if (this._autoTimer) {
-      this.stopAutoScroll()
-    }
+    this.stopAutoScroll()
   },
   stopAutoScroll() {
     if (this._autoTimer) {
@@ -633,38 +586,28 @@ export default {
   setAutoSpeed(sp) {
     vibrateShort()
     this.autoSpeed = Number(sp) || 0
-    if (this.autoSpeed > 0) {
-      showToast("返回阅读后自动向上滚屏")
-    } else {
-      this.stopAutoScroll()
-      showToast("已关闭自动滚屏")
-    }
+    if (!this.autoSpeed) this.stopAutoScroll()
+    showToast(this.autoSpeed ? "已开启自动滚屏" : "已关闭自动滚屏")
   },
-  getBookBookmarks(bookId) {
-    if (!bookId || !this._bookmarks) return []
-    const arr = this._bookmarks[bookId]
-    return Array.isArray(arr) ? arr : []
+  getBookBookmarks(id) {
+    const a = id && this._bookmarks && this._bookmarks[id]
+    return Array.isArray(a) ? a : []
   },
   syncBookmarkState() {
-    const bid = this.activeBook ? this.activeBook.id : ""
-    const list = this.getBookBookmarks(bid)
+    const list = this.getBookBookmarks(this.activeBook && this.activeBook.id)
     this.bookBookmarkCount = list.length
     this.curBookmarked = list.indexOf(this.curChapterIdx) >= 0
   },
   toggleBookmark() {
     vibrateShort()
-    const bid = this.activeBook ? this.activeBook.id : ""
+    const bid = this.activeBook && this.activeBook.id
     if (!bid) return
     const list = this.getBookBookmarks(bid).slice()
     const pos = list.indexOf(this.curChapterIdx)
-    if (pos >= 0) {
-      list.splice(pos, 1)
-      showToast("已取消本章书签")
-    } else {
-      list.push(this.curChapterIdx)
-      list.sort((a, b) => a - b)
-      showToast("已收藏本章书签")
-    }
+    if (pos >= 0) list.splice(pos, 1)
+    else list.push(this.curChapterIdx)
+    list.sort((a, b) => a - b)
+    showToast(pos >= 0 ? "已取消书签" : "已收藏书签")
     this._bookmarks[bid] = list
     setJson("ebook_bookmarks", this._bookmarks)
     this.syncBookmarkState()
@@ -747,25 +690,19 @@ export default {
     this.setView("shelf")
     this.loadShelf()
   },
-  prevChapter() {
+  _stepCh(dir, msg) {
     vibrateShort()
-    const prevIdx = this.findAdjacentSynced(this.curChapterIdx, -1)
-    if (prevIdx >= 0) {
+    const idx = this.findAdjacentSynced(this.curChapterIdx, dir)
+    if (idx >= 0) {
       this.showHud = false
-      this.loadChapter(prevIdx)
-    } else {
-      showToast("已是第一篇已导入章节")
-    }
+      this.loadChapter(idx)
+    } else showToast(msg)
+  },
+  prevChapter() {
+    this._stepCh(-1, "已是首个已导章节")
   },
   nextChapter() {
-    vibrateShort()
-    const nextIdx = this.findAdjacentSynced(this.curChapterIdx, 1)
-    if (nextIdx >= 0) {
-      this.showHud = false
-      this.loadChapter(nextIdx)
-    } else {
-      showToast("后续章节尚未导入，可在手机端继续同步")
-    }
+    this._stepCh(1, "后续章节尚未导入")
   },
   toggleHud() {
     this.showHud = !this.showHud
@@ -813,27 +750,18 @@ export default {
     let all = []
     if (this.tocTab === "bm") {
       all = this.getBookBookmarks(book.id).slice()
-      this.tocSummaryText = all.length > 0 ? `已收藏 ${all.length} 个书签` : "暂无书签，阅读时可轻点添加"
+      this.tocSummaryText = all.length ? `已收藏 ${all.length} 个书签` : "暂无书签"
     } else {
       const idxSet = {}
-      const mapKeys = Object.keys(this._tocMap || {})
-      for (let i = 0; i < mapKeys.length; i++) {
-        const n = Number(mapKeys[i])
-        if (!isNaN(n) && n >= 0) idxSet[n] = true
-      }
-      const ranges = Array.isArray(book.syncedRanges) ? book.syncedRanges : []
-      for (let i = 0; i < ranges.length; i++) {
-        const r = ranges[i]
-        if (Array.isArray(r) && r.length >= 2) {
-          for (let j = Number(r[0]); j <= Number(r[1]); j++) {
-            if (!isNaN(j) && j >= 0) idxSet[j] = true
-          }
-        }
-      }
-      all = Object.keys(idxSet)
-        .map((k) => Number(k))
-        .sort((a, b) => a - b)
-      if (all.length === 0) {
+      Object.keys(this._tocMap || {}).forEach((k) => {
+        const n = Number(k)
+        if (n >= 0) idxSet[n] = 1
+      })
+      ;(book.syncedRanges || []).forEach((r) => {
+        if (Array.isArray(r) && r.length >= 2) for (let j = Number(r[0]); j <= Number(r[1]); j++) if (j >= 0) idxSet[j] = 1
+      })
+      all = Object.keys(idxSet).map(Number).sort((a, b) => a - b)
+      if (!all.length) {
         const total = Math.max(1, Number(book.totalChapters) || 1)
         for (let i = 0; i < total; i++) all.push(i)
       }
@@ -928,8 +856,8 @@ export default {
 @import "../../common/styles/base.css";
 
 .sync-live-card {
-  border-color: rgba(43, 134, 255, 0.55);
-  background-color: #132138;
+  border-color: rgba(155, 185, 230, 0.34);
+  background-color: rgba(16, 26, 45, 0.88);
 }
 
 .book-title {
@@ -992,8 +920,6 @@ export default {
   flex-direction: column;
   margin-top: 20px;
   padding-top: 16px;
-  border-top-width: 1px;
-  border-top-color: rgba(255, 255, 255, 0.14);
 }
 
 .end-tip {
@@ -1014,49 +940,40 @@ export default {
   width: 100%;
   height: 68px;
   border-radius: 34px;
-  background-color: rgba(24, 24, 30, 0.94);
-  border: 2px solid rgba(255, 255, 255, 0.16);
+  background-color: rgba(24, 28, 33, 0.94);
+  border: 2px solid rgba(255, 255, 255, 0.18);
   padding: 0 8px;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
 }
 
+.hud-round,
+.hud-mid-btn {
+  align-items: center;
+  justify-content: center;
+  margin: 0 2px;
+}
+
 .hud-round {
   width: 48px;
   height: 48px;
   border-radius: 24px;
-  background-image: url("/common/icons/btn_circle_dark.png");
-  background-size: 100% 100%;
-  align-items: center;
-  justify-content: center;
-  margin: 0 2px;
+  background-color: rgba(34, 38, 44, 0.92);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .hud-mid-btn {
   height: 44px;
   padding: 0 10px;
   border-radius: 22px;
-  background-color: #282832;
-  align-items: center;
-  justify-content: center;
-  margin: 0 2px;
+  background-color: rgba(255, 255, 255, 0.12);
 }
 
-.hud-bm-on {
-  background-color: #5c3b12;
-}
-
-.hud-btn-txt {
-  font-size: 18px;
-  font-weight: bold;
-  color: #ffffff;
-}
-
-.hud-sub {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.62);
-}
+.hud-bm-on { background-color: #5c3b12; }
+.hud-btn-txt { font-size: 18px; font-weight: bold; color: #ffffff; }
+.hud-sub { font-size: 13px; color: rgba(255, 255, 255, 0.62); }
 
 @media screen and (shape: pill-shaped) {
   .reader-inner {
@@ -1091,12 +1008,8 @@ export default {
     padding: 0 5px;
     border-radius: 14px;
   }
-  .hud-btn-txt {
-    font-size: 12px;
-  }
-  .hud-sub {
-    font-size: 10px;
-  }
+  .hud-btn-txt { font-size: 12px; }
+  .hud-sub { font-size: 10px; }
 }
 
 @media screen and (shape: circle) {

@@ -40,7 +40,12 @@ export const KNOWN_STORAGE_KEYS = [
   "ebook_bookmarks",
   "game_records",
   "caffeine_log",
-  "caffeine_prefs"
+  "caffeine_prefs",
+  "ai_config",
+  "ai_skills",
+  "ai_sessions",
+  "ai_stats",
+  "ai_memory"
 ]
 
 export const DEFAULT_SETTINGS = {

@@ -36,8 +36,8 @@ function notify() {
 
 function helloFields() {
   const p = getDeviceProfile()
-  let ver = "1.0.20"
-  let verCode = 120
+  let ver = "1.0.32"
+  let verCode = 132
   try {
     const info = app && typeof app.getInfo === "function" ? app.getInfo() : null
     if (info) {

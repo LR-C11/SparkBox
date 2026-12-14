@@ -41,6 +41,9 @@
         </div>
 
         <text class="section-label">快捷添加常见事项</text>
+        <div class="btn-primary mb-8" onclick="openTodoIme">
+          <text class="btn-text">+ 输入自定义待办</text>
+        </div>
         <div class="row-wrap">
           <div class="chip" for="{{p in presets}}" onclick="quickAdd(p)">
             <text class="chip-text">+ {{ p }}</text>
@@ -65,6 +68,7 @@
 <script>
 import router from "@system.router"
 import {getJson, setJson} from "../../common/utils/storage"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
 
@@ -85,6 +89,13 @@ export default {
   onShow() {
     initInterconnect(true)
     this.loadTodos()
+    consumeGlassIme("todo", (txt) => {
+      this.quickAdd(txt.slice(0, 48))
+    })
+  },
+  openTodoIme() {
+    vibrateShort()
+    openGlassIme({target: "todo", placeholder: "输入待办事项...", sendLabel: "添加"})
   },
   onDestroy() {
     if (this._unsub) {

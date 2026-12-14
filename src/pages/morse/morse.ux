@@ -1,5 +1,4 @@
 <import name="sb-header" src="../../components/sb-header.ux"></import>
-<import name="sb-keypad" src="../../components/sb-keypad.ux"></import>
 
 <template>
   <stack class="page-stack">
@@ -13,8 +12,8 @@
           <div class="chip" onclick="loadMorsePreset('520')"><text class="chip-text">520</text></div>
         </div>
 
-        <div class="card">
-          <text class="text-xs">明文：{{ morseText || "（空）" }}</text>
+        <div class="card" onclick="openMorseIme">
+          <text class="text-xs">明文（点击输入）：{{ morseText || "（空）" }}</text>
           <text class="morse-code mt-6">{{ morseCode || "... --- ..." }}</text>
           <text class="text-xs mt-4">反解校验：{{ morseDecoded }}</text>
         </div>
@@ -28,13 +27,14 @@
           </div>
         </div>
 
-        <sb-keypad
-          mode="text"
-          show-confirm="{{false}}"
-          onkey="onMorseKey"
-          onbackspace="onMorseBack"
-          onclear="onMorseClear"
-        ></sb-keypad>
+        <div class="row-between">
+          <div class="btn-secondary flex-1 mr-6" onclick="openMorseIme">
+            <text class="btn-text">输入明文</text>
+          </div>
+          <div class="btn-secondary" onclick="onMorseClear">
+            <text class="btn-text">清空</text>
+          </div>
+        </div>
       </div>
     </scroll>
 
@@ -49,6 +49,7 @@
 
 <script>
 import {encodeMorse, decodeMorse, buildMorseSignal} from "../../common/engines/security"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {
   vibrateShort,
   vibrateLong,
@@ -68,6 +69,16 @@ export default {
   },
   onInit() {
     this.syncMorse()
+  },
+  onShow() {
+    consumeGlassIme("morse", (txt) => {
+      this.morseText = txt.slice(0, 24)
+      this.syncMorse()
+    })
+  },
+  openMorseIme() {
+    vibrateShort()
+    openGlassIme({target: "morse", initial: this.morseText, placeholder: "输入英文或数字...", sendLabel: "确定"})
   },
   onHide() {
     this.stopMorseTx()

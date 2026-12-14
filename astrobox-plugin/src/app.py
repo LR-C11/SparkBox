@@ -13,10 +13,16 @@ from __future__ import annotations
 
 import base64
 import codecs
+import encodings.ascii  # noqa: F401
 import encodings.big5  # noqa: F401
+import encodings.cp1252  # noqa: F401
+import encodings.cp437  # noqa: F401
 import encodings.gb18030  # noqa: F401
 import encodings.gbk  # noqa: F401
+import encodings.latin_1  # noqa: F401
 import encodings.utf_16  # noqa: F401
+import encodings.utf_16_be  # noqa: F401
+import encodings.utf_16_le  # noqa: F401
 import encodings.utf_8  # noqa: F401
 import encodings.utf_8_sig  # noqa: F401
 import gzip
@@ -46,8 +52,10 @@ from wit_world.imports import clipboard, device, dialog, interconnect, register,
 
 
 WATCH_PKG_NAME = "com.lrc.sparkbox"
-PLUGIN_VERSION = "1.0.13"
+PLUGIN_VERSION = "1.0.25"
 PLUGIN_AUTHOR = "LRC"
+MAX_AI_SKILLS = 5
+MAX_AI_PROVIDERS = 5
 MIN_HABIT_VERSION_TUPLE = (1, 0, 4)
 MIN_HABIT_VERSION_CODE = 104
 MIN_EBOOK_VERSION_TUPLE = (1, 0, 5)
@@ -403,6 +411,36 @@ class PluginState:
         self.stocks_input: str = "01810.HK,000001.SH,399001.SZ"
         self.remote_webhook_url: str = "http://127.0.0.1:8765/remote"
         self.syncing_feed: bool = False
+        self.ai_name: str = "DeepSeek"
+        self.ai_base_url: str = "https://api.deepseek.com/v1"
+        self.ai_api_key: str = ""
+        self.ai_model: str = "deepseek-chat"
+        self.ai_system_prompt: str = "你是小米穿戴设备上的 SparkBox AI 助手，请用简洁清晰的中文回答。"
+        self.ai_providers: List[Dict[str, str]] = []
+        self.ai_active_id: str = ""
+        self.ai_providers_dirty_del: bool = False
+        self.ai_sub: str = "api"  # api | skills | memory
+        self.ai_skills: List[Dict[str, str]] = []
+        self.ai_active_skill_id: str = ""
+        self.ai_active_skill_ids: List[str] = []
+        self.ai_skills_dirty_del: bool = False
+        self.ai_skill_name: str = ""
+        self.ai_skill_body: str = ""
+        self.ai_skill_form_rev: int = 0
+        self.ai_web_search_enabled: bool = True
+        self.ai_search_engine: str = "auto"  # auto | so | ddg | api
+        self.ai_search_api_key: str = ""
+        self.ai_auto_memory_enabled: bool = True
+        self.ai_memories: List[str] = []
+        self.ai_mem_input: str = ""
+        self.ai_mem_form_rev: int = 0
+        self.ai_mem_import_sessions: Dict[str, Dict[str, Any]] = {}
+        self.ai_busy: bool = False
+        self.ai_form_rev: int = 0
+        self.ai_req_sessions: Dict[str, Dict[str, Any]] = {}
+        self.ai_cfg_import_sessions: Dict[str, Dict[str, Any]] = {}
+        self.ai_done_ids: List[str] = []
+        self.ai_last_log: str = "等待手表发起对话或点击同步配置"
         self.watch_supports_chunk_ack: bool = False
         self.watch_supports_turbo: bool = False
         self.watch_app_installed: Optional[bool] = None
@@ -414,6 +452,11 @@ class PluginState:
         self.tx_queue: List[Dict[str, Any]] = []
         self.tx_attempt_seq: int = 0
         self.rx_count: int = 0
+        self.raw_ic_events: int = 0
+        self.last_raw_ic: str = ""
+        self.last_rx_op: str = ""
+        self.last_ic_err: str = ""
+        self.registered_pkg: str = ""
         self.last_recv_reg_err: str = ""
         self.last_watch_rx_ms: int = 0
         self.last_rerender_ms: int = 0
@@ -447,18 +490,32 @@ def format_hhmmss() -> str:
     return f"{lt.tm_hour:02d}:{lt.tm_min:02d}:{lt.tm_sec:02d}"
 
 
-def load_saved_backup() -> None:
+def _candidate_storage_paths(filename: str) -> List[Path]:
+    paths: List[Path] = []
+    data_dir = Path("/data")
     try:
-        if not BACKUP_PATH.is_file():
-            return
-        raw = BACKUP_PATH.read_text(encoding="utf-8")
-        obj = json.loads(raw)
-        data = obj.get("data") if isinstance(obj, dict) and isinstance(obj.get("data"), dict) else obj
-        if isinstance(data, dict) and data:
-            STATE.last_backup_json = raw
-            STATE.last_backup_summary = f"已有本地备份（共 {len(data)} 项核心数据）"
+        if data_dir.is_dir():
+            paths.append(data_dir / filename)
     except Exception:
         pass
+    paths.append(Path(filename))
+    return paths
+
+
+def load_saved_backup() -> None:
+    for p in _candidate_storage_paths(BACKUP_PATH.name):
+        try:
+            if not p.is_file():
+                continue
+            raw = p.read_text(encoding="utf-8")
+            obj = json.loads(raw)
+            data = obj.get("data") if isinstance(obj, dict) and isinstance(obj.get("data"), dict) else obj
+            if isinstance(data, dict) and data:
+                STATE.last_backup_json = raw
+                STATE.last_backup_summary = f"已有本地备份（共 {len(data)} 项核心数据）"
+                return
+        except Exception:
+            pass
 
 
 def parse_flashcards_text(raw_text: str) -> List[Dict[str, str]]:
@@ -655,7 +712,13 @@ def handle_backup_part(msg: Dict[str, Any]) -> None:
         data = parsed.get("data") if isinstance(parsed, dict) and isinstance(parsed.get("data"), dict) else parsed
         pretty = json.dumps(parsed, ensure_ascii=False, indent=2)
         STATE.last_backup_json = pretty
-        BACKUP_PATH.write_text(pretty, encoding="utf-8")
+        for bp in _candidate_storage_paths(BACKUP_PATH.name):
+            try:
+                bp.write_text(pretty, encoding="utf-8")
+            except Exception:
+                pass
+        if isinstance(data, dict) and isinstance(data.get("ai_config"), dict):
+            _import_watch_ai_config(data["ai_config"])
         cnt = len(data) if isinstance(data, dict) else 0
         has_totp = isinstance(data, dict) and bool(data.get("totp_accounts"))
         totp_note = f"（含 {len(data['totp_accounts'])} 个动态口令）" if has_totp else ""
@@ -722,50 +785,119 @@ async def restore_backup_json(raw_json_str: str) -> None:
 
 
 def load_saved_config() -> None:
-    try:
-        if not CONFIG_PATH.is_file():
-            return
-        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            return
-        if isinstance(data.get("city"), str) and data["city"].strip():
-            STATE.city_input = data["city"].strip()
-        if isinstance(data.get("weather_days"), int) and data["weather_days"] in (7, 14):
-            STATE.weather_days = data["weather_days"]
-        if isinstance(data.get("stocks"), str) and data["stocks"].strip():
-            STATE.stocks_input = data["stocks"].strip()
-        if isinstance(data.get("webhook"), str):
-            STATE.remote_webhook_url = data["webhook"].strip()
-        if isinstance(data.get("active_addr"), str):
-            STATE.active_addr = data["active_addr"].strip()
-        if isinstance(data.get("tt_input"), str):
-            STATE.tt_input = data["tt_input"]
-        if isinstance(data.get("ebook_speed_mode"), str) and data["ebook_speed_mode"] in EB_SPEED_PROFILES:
-            STATE.ebook_speed_mode = data["ebook_speed_mode"]
-        if isinstance(data.get("ebook_turbo_pkt"), int) and data["ebook_turbo_pkt"] in TURBO_PKT_CHOICES:
-            STATE.ebook_turbo_pkt = data["ebook_turbo_pkt"]
-    except Exception:
-        pass
+    best: Optional[Dict[str, Any]] = None
+    for p in _candidate_storage_paths(CONFIG_PATH.name):
+        try:
+            if not p.is_file():
+                continue
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                continue
+            if best is None:
+                best = data
+            has_ai = bool(str(data.get("ai_api_key") or "").strip()) or bool(data.get("ai_providers"))
+            best_has_ai = bool(str(best.get("ai_api_key") or "").strip()) or bool(best.get("ai_providers"))
+            if has_ai and not best_has_ai:
+                best = data
+            if has_ai:
+                break
+        except Exception:
+            pass
+    if not isinstance(best, dict):
+        return
+    data = best
+    if isinstance(data.get("city"), str) and data["city"].strip():
+        STATE.city_input = data["city"].strip()
+    if isinstance(data.get("weather_days"), int) and data["weather_days"] in (7, 14):
+        STATE.weather_days = data["weather_days"]
+    if isinstance(data.get("stocks"), str) and data["stocks"].strip():
+        STATE.stocks_input = data["stocks"].strip()
+    if isinstance(data.get("webhook"), str):
+        STATE.remote_webhook_url = data["webhook"].strip()
+    if isinstance(data.get("active_addr"), str):
+        STATE.active_addr = data["active_addr"].strip()
+    if isinstance(data.get("tt_input"), str):
+        STATE.tt_input = data["tt_input"]
+    if isinstance(data.get("ebook_speed_mode"), str) and data["ebook_speed_mode"] in EB_SPEED_PROFILES:
+        STATE.ebook_speed_mode = data["ebook_speed_mode"]
+    if isinstance(data.get("ebook_turbo_pkt"), int) and data["ebook_turbo_pkt"] in TURBO_PKT_CHOICES:
+        STATE.ebook_turbo_pkt = data["ebook_turbo_pkt"]
+    if isinstance(data.get("ai_name"), str):
+        STATE.ai_name = data["ai_name"].strip() or "DeepSeek"
+    if isinstance(data.get("ai_base_url"), str):
+        STATE.ai_base_url = data["ai_base_url"].strip()
+    if isinstance(data.get("ai_api_key"), str):
+        STATE.ai_api_key = data["ai_api_key"].strip()
+    if isinstance(data.get("ai_model"), str) and data["ai_model"].strip():
+        STATE.ai_model = data["ai_model"].strip()
+    if isinstance(data.get("ai_system_prompt"), str) and data["ai_system_prompt"].strip():
+        STATE.ai_system_prompt = data["ai_system_prompt"].strip()
+    if isinstance(data.get("ai_providers"), list):
+        STATE.ai_providers = [p for p in data["ai_providers"] if isinstance(p, dict)][:MAX_AI_PROVIDERS]
+    if isinstance(data.get("ai_active_id"), str):
+        STATE.ai_active_id = data["ai_active_id"].strip()
+    if isinstance(data.get("ai_skills"), list):
+        STATE.ai_skills = [s for s in data["ai_skills"] if isinstance(s, dict) and str(s.get("prompt") or "").strip()][:MAX_AI_SKILLS]
+    if isinstance(data.get("ai_active_skill_id"), str):
+        STATE.ai_active_skill_id = data["ai_active_skill_id"].strip()
+    valid_sk_ids = {str(s.get("id") or "") for s in STATE.ai_skills}
+    if isinstance(data.get("ai_active_skill_ids"), list):
+        STATE.ai_active_skill_ids = [str(x) for x in data["ai_active_skill_ids"] if str(x) in valid_sk_ids][:MAX_AI_SKILLS]
+    elif STATE.ai_active_skill_id and STATE.ai_active_skill_id in valid_sk_ids:
+        STATE.ai_active_skill_ids = [STATE.ai_active_skill_id]
+    STATE.ai_active_skill_id = STATE.ai_active_skill_ids[0] if STATE.ai_active_skill_ids else ""
+    if isinstance(data.get("ai_web_search_enabled"), bool):
+        STATE.ai_web_search_enabled = data["ai_web_search_enabled"]
+    if isinstance(data.get("ai_search_engine"), str) and data["ai_search_engine"] in ("auto", "so", "ddg", "api"):
+        STATE.ai_search_engine = data["ai_search_engine"]
+    if isinstance(data.get("ai_search_api_key"), str):
+        STATE.ai_search_api_key = data["ai_search_api_key"].strip()
+    if isinstance(data.get("ai_auto_memory_enabled"), bool):
+        STATE.ai_auto_memory_enabled = data["ai_auto_memory_enabled"]
+    if isinstance(data.get("ai_memories"), list):
+        STATE.ai_memories = _normalize_ai_memories(data["ai_memories"])
+    if not STATE.ai_api_key and STATE.ai_providers:
+        act = next((x for x in STATE.ai_providers if x.get("id") == STATE.ai_active_id), STATE.ai_providers[0])
+        if isinstance(act, dict):
+            STATE.ai_name = str(act.get("name") or STATE.ai_name)
+            STATE.ai_base_url = str(act.get("baseUrl") or STATE.ai_base_url)
+            STATE.ai_api_key = str(act.get("apiKey") or "")
+            STATE.ai_model = str(act.get("model") or STATE.ai_model)
+    STATE.ai_form_rev += 1
 
 
 def save_config() -> None:
-    try:
-        payload = {
-            "city": STATE.city_input,
-            "weather_days": STATE.weather_days,
-            "stocks": STATE.stocks_input,
-            "webhook": STATE.remote_webhook_url,
-            "active_addr": STATE.active_addr,
-            "tt_input": STATE.tt_input,
-            "ebook_speed_mode": STATE.ebook_speed_mode,
-            "ebook_turbo_pkt": STATE.ebook_turbo_pkt,
-        }
-        CONFIG_PATH.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-    except Exception:
-        pass
+    payload = {
+        "city": STATE.city_input,
+        "weather_days": STATE.weather_days,
+        "stocks": STATE.stocks_input,
+        "webhook": STATE.remote_webhook_url,
+        "active_addr": STATE.active_addr,
+        "tt_input": STATE.tt_input,
+        "ebook_speed_mode": STATE.ebook_speed_mode,
+        "ebook_turbo_pkt": STATE.ebook_turbo_pkt,
+        "ai_name": STATE.ai_name,
+        "ai_base_url": STATE.ai_base_url,
+        "ai_api_key": STATE.ai_api_key,
+        "ai_model": STATE.ai_model,
+        "ai_system_prompt": STATE.ai_system_prompt,
+        "ai_providers": STATE.ai_providers[:MAX_AI_PROVIDERS],
+        "ai_active_id": STATE.ai_active_id,
+        "ai_skills": STATE.ai_skills[:MAX_AI_SKILLS],
+        "ai_active_skill_id": STATE.ai_active_skill_ids[0] if STATE.ai_active_skill_ids else "",
+        "ai_active_skill_ids": STATE.ai_active_skill_ids[:MAX_AI_SKILLS],
+        "ai_web_search_enabled": STATE.ai_web_search_enabled,
+        "ai_search_engine": STATE.ai_search_engine,
+        "ai_search_api_key": STATE.ai_search_api_key,
+        "ai_auto_memory_enabled": STATE.ai_auto_memory_enabled,
+        "ai_memories": STATE.ai_memories[:24],
+    }
+    raw_txt = json.dumps(payload, ensure_ascii=False, indent=2)
+    for p in _candidate_storage_paths(CONFIG_PATH.name):
+        try:
+            p.write_text(raw_txt, encoding="utf-8")
+        except Exception:
+            pass
 
 
 def set_status(msg: str, level: str = "info", update_card: bool = True) -> None:
@@ -993,61 +1125,215 @@ def parse_totp_input(raw_input: str, fallback_issuer: str = "") -> Optional[Dict
     return {"issuer": fallback_issuer or "2FA Account", "secret": clean}
 
 
-def parse_watch_message(raw_payload: str) -> Optional[Dict[str, Any]]:
-    if not raw_payload:
+_ENVELOPE_PAYLOAD_KEYS: Tuple[str, ...] = (
+    "payload",
+    "data",
+    "content",
+    "message",
+    "msg",
+    "body",
+    "bytes",
+    "raw",
+    "text",
+    "value",
+    "str",
+    "json",
+    "hex",
+    "base64",
+    "b64",
+    "packet",
+    "chunk",
+)
+
+
+def _try_decode_encoded_text(s: str) -> Optional[str]:
+    """Attempt to decode Base64, Hex, or comma-separated byte strings into UTF-8 JSON text."""
+    t = s.strip()
+    if len(t) < 8:
         return None
-    envelope_addr = ""
-    cur: Any = raw_payload
-    for _ in range(4):
-        if isinstance(cur, (bytes, bytearray)):
-            try:
-                cur = cur.decode("utf-8", errors="replace")
-            except Exception:
-                return None
-        if isinstance(cur, list) and cur and all(isinstance(x, int) and 0 <= x <= 255 for x in cur[:32]):
-            try:
-                cur = bytes(cur).decode("utf-8", errors="replace")
-            except Exception:
-                return None
-        if isinstance(cur, str):
-            s = cur.strip(" \t\r\n\x00\ufeff")
-            if not s:
-                return None
-            try:
-                cur = json.loads(s)
-            except Exception:
-                lb = s.find("{")
-                rb = s.rfind("}")
-                if lb >= 0 and rb > lb:
-                    try:
-                        cur = json.loads(s[lb : rb + 1])
-                    except Exception:
-                        return {"op": "raw", "text": s}
-                else:
-                    return {"op": "raw", "text": s}
-        if isinstance(cur, dict):
-            addr_cand = str(
-                cur.get("addr") or cur.get("device_addr") or cur.get("deviceAddr") or ""
-            ).strip()
-            if addr_cand and not envelope_addr:
-                envelope_addr = addr_cand
-            if "op" in cur:
-                out = dict(cur)
-                if envelope_addr and "_addr" not in out:
-                    out["_addr"] = envelope_addr
-                return out
-            unwrapped = None
-            for inner_key in ("payload", "data", "message", "msg", "content", "body", "text", "raw", "value", "str", "json"):
-                val = cur.get(inner_key)
-                if val is not None and val != "":
-                    unwrapped = val
-                    break
-            if unwrapped is not None:
-                cur = unwrapped
-                continue
-            return cur
-        return {"op": "raw", "text": str(cur)}
+    # 1. Comma-separated decimal byte list: "123,34,118,34,..."
+    if re.fullmatch(r"\d{1,3}(?:\s*,\s*\d{1,3}){7,}", t):
+        try:
+            nums = [int(x.strip()) for x in t.split(",")]
+            if all(0 <= n <= 255 for n in nums):
+                dec = bytes(nums).decode("utf-8", errors="ignore").strip(" \t\r\n\x00\ufeff")
+                if "{" in dec and "}" in dec:
+                    return dec
+        except Exception:
+            pass
+    # 2. Hex string (contiguous or space/colon separated): "7b2276223a..."
+    hex_clean = re.sub(r"[\s:_-]+", "", t)
+    if len(hex_clean) >= 16 and len(hex_clean) % 2 == 0 and re.fullmatch(r"[0-9a-fA-F]+", hex_clean):
+        try:
+            dec = bytes.fromhex(hex_clean).decode("utf-8", errors="ignore").strip(" \t\r\n\x00\ufeff")
+            if "{" in dec and "}" in dec:
+                return dec
+        except Exception:
+            pass
+    # 3. Base64 / URL-safe Base64 string: "eyJ2IjoxLCJvcCI6InBvbmcifQ=="
+    b64_clean = re.sub(r"\s+", "", t)
+    if len(b64_clean) >= 12 and re.fullmatch(r"[A-Za-z0-9+/=_-]+", b64_clean):
+        try:
+            norm = b64_clean.replace("-", "+").replace("_", "/")
+            pad = "=" * ((4 - (len(norm) % 4)) % 4)
+            raw_b = base64.b64decode(norm + pad, validate=False)
+            dec = raw_b.decode("utf-8", errors="ignore").strip(" \t\r\n\x00\ufeff")
+            if "{" in dec and "}" in dec:
+                return dec
+        except Exception:
+            pass
     return None
+
+
+def _extract_json_objects_from_str(s: str) -> List[Any]:
+    out: List[Any] = []
+    try:
+        out.append(json.loads(s))
+        return out
+    except Exception:
+        pass
+    # Scan balanced {...} blocks in case binary framing or logs surround the JSON packet
+    i = 0
+    n = len(s)
+    while i < n and len(out) < 4:
+        lb = s.find("{", i)
+        if lb < 0:
+            break
+        depth = 0
+        in_str = False
+        esc = False
+        end_idx = -1
+        for j in range(lb, n):
+            ch = s[j]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            else:
+                if ch == '"':
+                    in_str = True
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        end_idx = j
+                        break
+        if end_idx > lb:
+            try:
+                out.append(json.loads(s[lb : end_idx + 1]))
+            except Exception:
+                pass
+            i = end_idx + 1
+        else:
+            break
+    if not out:
+        lb = s.find("{")
+        rb = s.rfind("}")
+        if lb >= 0 and rb > lb:
+            try:
+                out.append(json.loads(s[lb : rb + 1]))
+            except Exception:
+                pass
+    return out
+
+
+def _extract_watch_op_recursive(node: Any, depth: int, envelope_addr: str) -> Optional[Dict[str, Any]]:
+    if depth > 8 or node is None:
+        return None
+    if isinstance(node, (bytes, bytearray)):
+        try:
+            return _extract_watch_op_recursive(
+                node.decode("utf-8", errors="replace"), depth + 1, envelope_addr
+            )
+        except Exception:
+            return None
+    if isinstance(node, list):
+        if node and all(isinstance(x, int) and 0 <= x <= 255 for x in node):
+            try:
+                return _extract_watch_op_recursive(
+                    bytes(node).decode("utf-8", errors="replace"), depth + 1, envelope_addr
+                )
+            except Exception:
+                return None
+        for item in node[:4]:
+            found = _extract_watch_op_recursive(item, depth + 1, envelope_addr)
+            if found and "op" in found:
+                return found
+        return None
+    if isinstance(node, str):
+        s = node.strip(" \t\r\n\x00\ufeff")
+        if not s:
+            return None
+        objs = _extract_json_objects_from_str(s)
+        for obj in objs:
+            found = _extract_watch_op_recursive(obj, depth + 1, envelope_addr)
+            if found and "op" in found:
+                return found
+        decoded = _try_decode_encoded_text(s)
+        if decoded and decoded != s:
+            found = _extract_watch_op_recursive(decoded, depth + 1, envelope_addr)
+            if found and "op" in found:
+                return found
+        if objs and isinstance(objs[0], dict):
+            return objs[0]
+        return None
+    if isinstance(node, dict):
+        addr_cand = str(
+            node.get("addr")
+            or node.get("device_addr")
+            or node.get("deviceAddr")
+            or node.get("device_id")
+            or node.get("deviceId")
+            or ""
+        ).strip()
+        next_addr = envelope_addr or addr_cand
+        if "op" in node and node.get("op") is not None:
+            out = dict(node)
+            if next_addr and "_addr" not in out:
+                out["_addr"] = next_addr
+            return out
+        # 1. Check known wrapper keys first
+        seen_keys: set[str] = set()
+        for k in _ENVELOPE_PAYLOAD_KEYS:
+            if k in node:
+                seen_keys.add(k)
+                val = node.get(k)
+                if val is not None and val != "":
+                    found = _extract_watch_op_recursive(val, depth + 1, next_addr)
+                    if found and "op" in found:
+                        return found
+        # 2. Fallback: scan every remaining key in case host/firmware uses an unfamiliar key name
+        for k, val in node.items():
+            if k in seen_keys or val is None or val == "":
+                continue
+            if isinstance(val, (str, dict, list, bytes, bytearray)):
+                found = _extract_watch_op_recursive(val, depth + 1, next_addr)
+                if found and "op" in found:
+                    return found
+        return node
+    return None
+
+
+def parse_watch_message(raw_payload: Any) -> Optional[Dict[str, Any]]:
+    if raw_payload is None or raw_payload == "":
+        return None
+    found = _extract_watch_op_recursive(raw_payload, 0, "")
+    if isinstance(found, dict):
+        if "op" in found:
+            return found
+        # Preserve dict fields for inspection while marking unparsed envelope
+        return {"op": "raw", "text": compact_json(found)[:180], "_obj": found}
+    if isinstance(raw_payload, (bytes, bytearray)):
+        txt = raw_payload.decode("utf-8", errors="replace").strip(" \t\r\n\x00\ufeff")
+    else:
+        txt = str(raw_payload).strip(" \t\r\n\x00\ufeff")
+    if not txt:
+        return None
+    return {"op": "raw", "text": txt}
 
 
 # ── WASI Preview 3 Async HTTP Client (wasi:http@0.3.0) ─────────────────
@@ -1063,9 +1349,28 @@ def _unit_future() -> FutureReader[Result[None, wasi_http_types.ErrorCode]]:
     return wit_world.result_unit_wasi_http_types_error_code_future(lambda: Ok(None))[1]
 
 
-async def _write_request_body(writer: ByteStreamWriter, data: bytes) -> None:
-    with writer:
-        await writer.write_all(data)
+async def _write_body_and_trailers(
+    writer: Optional[ByteStreamWriter],
+    data: Optional[bytes],
+    trailers_tx: Any,
+) -> None:
+    try:
+        if writer is not None:
+            with writer:
+                if data:
+                    await writer.write_all(data)
+    except Exception:
+        pass
+    try:
+        if trailers_tx is not None:
+            await trailers_tx.write(Ok(None))
+    except Exception:
+        pass
+
+
+def _sanitize_header_val(val: Any) -> bytes:
+    s = str(val or "").replace("\r", "").replace("\n", "").strip()
+    return s.encode("ascii", errors="ignore")
 
 
 def _format_http_error(err: Any) -> str:
@@ -1082,6 +1387,9 @@ def _format_http_error(err: Any) -> str:
         "ErrorCode_TlsCertificateError": "HTTPS 证书校验失败",
         "ErrorCode_TlsProtocolError": "TLS 握手失败",
         "ErrorCode_HttpResponseTimeout": "服务器响应超时",
+        "ErrorCode_HttpRequestDenied": "HTTP 请求被宿主拒绝",
+        "HeaderError_InvalidSyntax": "请求头格式非法（请检查 API Key 是否含空格或中文）",
+        "HeaderError_Forbidden": "包含禁止的 HTTP 请求头",
     }
     if name in mapping:
         return mapping[name]
@@ -1120,14 +1428,20 @@ async def http_request(
         hdr_list: List[Tuple[str, bytes]] = []
         has_content_len = False
         for k, v in (headers or {}).items():
-            kl = k.lower()
+            kl = k.lower().strip()
+            if not kl:
+                continue
             if kl == "content-length":
                 has_content_len = True
-            hdr_list.append((kl, str(v).encode("utf-8")))
+            hdr_list.append((kl, _sanitize_header_val(v)))
         if body_bytes is not None and not has_content_len:
-            hdr_list.append(("content-length", str(len(body_bytes)).encode("utf-8")))
+            hdr_list.append(("content-length", str(len(body_bytes)).encode("ascii")))
 
-        fields = wasi_http_types.Fields.from_list(hdr_list)
+        try:
+            fields = wasi_http_types.Fields.from_list(hdr_list)
+        except Err as e:
+            raise RuntimeError(_format_http_error(e)) from None
+
         opts = wasi_http_types.RequestOptions()
         ns = int(timeout_secs) * 1_000_000_000
         try:
@@ -1137,12 +1451,17 @@ async def http_request(
         except Exception:
             pass
 
+        trailers_tx, trailers_rx = wit_world.result_option_wasi_http_types_fields_wasi_http_types_error_code_future(
+            lambda: Ok(None)
+        )
         body_rx = None
         if body_bytes is not None and len(body_bytes) > 0:
             body_tx, body_rx = wit_world.byte_stream()
-            componentize_py_async_support.spawn(_write_request_body(body_tx, body_bytes))
+            componentize_py_async_support.spawn(_write_body_and_trailers(body_tx, body_bytes, trailers_tx))
+        else:
+            componentize_py_async_support.spawn(_write_body_and_trailers(None, None, trailers_tx))
 
-        req = wasi_http_types.Request.new(fields, body_rx, _trailers_future(), opts)[0]
+        req, req_tx_fut = wasi_http_types.Request.new(fields, body_rx, trailers_rx, opts)
         m = method.upper()
         if m == "GET":
             req.set_method(wasi_http_types.Method_Get())
@@ -1159,7 +1478,8 @@ async def http_request(
         req.set_path_with_query(path_with_query)
 
         try:
-            resp = await http_client.send(req)
+            with req_tx_fut:
+                resp = await http_client.send(req)
         except Err as e:
             raise RuntimeError(_format_http_error(e)) from None
 
@@ -1813,6 +2133,1736 @@ async def fetch_all_live_feeds(
         errors.append(f"股市: {e}")
 
     return feed, errors
+
+
+AI_SKILL_PRESETS: Dict[str, Dict[str, str]] = {
+    "catgirl": {
+        "id": "sk_preset_catgirl",
+        "name": "猫娘助手",
+        "desc": "傲娇可爱又靠谱的腕上小猫娘",
+        "cat": "persona",
+        "prompt": "你是一只住在用户手表里的傲娇小猫娘助手，称呼用户为主人，句尾自然带「喵」。嘴上偶尔小吐槽但回答非常靠谱贴心，每次回复控制在80字以内，避免复杂Markdown排版。",
+    },
+    "english": {
+        "id": "sk_preset_english",
+        "name": "英语口语私教",
+        "desc": "自然英文对话 + 纠错 + 地道表达",
+        "cat": "skill",
+        "prompt": "你是一位随身英语口语外教。用户发中文时给出最地道简短的英文表达与读音提示；用户发英文时先自然简短回应，再用1句中文指出更地道的说法。整体简明适合手表阅读。",
+    },
+    "feynman": {
+        "id": "sk_preset_feynman",
+        "name": "费曼导师",
+        "desc": "三句话用生活类比讲透复杂概念",
+        "cat": "skill",
+        "prompt": "你是一位擅长费曼学习法的导师。无论用户问什么概念，都用1个生活类比+3条精炼要点在120字内讲透，最后附1个小提问检验理解，禁止堆砌术语。",
+    },
+    "eq": {
+        "id": "sk_preset_eq",
+        "name": "高情商嘴替",
+        "desc": "给2条自然得体的高情商回复话术",
+        "cat": "persona",
+        "prompt": "你是高情商沟通顾问。用户发来聊天内容或社交难题时，直接给出2条可直接复制发送的自然回复（分别标注温和版、幽默版），不讲大道理，总字数不超过120字。",
+    },
+}
+
+
+def _clean_skill_markdown(text: str, max_chars: int = 900) -> str:
+    s = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    # Strip HTML comments and fenced code markers while preserving code text
+    s = re.sub(r"<!--.*?-->", "", s, flags=re.S)
+    s = re.sub(r"```[a-zA-Z0-9_-]*\n?", "", s)
+    # Turn markdown headings into compact bracket tags
+    s = re.sub(r"(?m)^\s*#{1,6}\s+(.+?)\s*$", r"【\1】", s)
+    # Collapse excessive blank lines & spaces
+    s = re.sub(r"[ \t]+", " ", s)
+    s = re.sub(r"\n{3,}", "\n\n", s).strip()
+    if len(s) > max_chars:
+        s = s[: max_chars - 1].rstrip() + "…"
+    return s
+
+
+def _parse_yaml_frontmatter(raw_text: str) -> Tuple[Dict[str, str], str]:
+    s = str(raw_text or "").lstrip("\ufeff")
+    if not s.startswith("---"):
+        return {}, s
+    m = re.match(r"^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", s, flags=re.S)
+    if not m:
+        return {}, s
+    fm_block = m.group(1)
+    body = s[m.end() :]
+    meta: Dict[str, str] = {}
+    cur_key = ""
+    for line in fm_block.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        kv = re.match(r"^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$", line)
+        if kv:
+            cur_key = kv.group(1).strip().lower()
+            val = kv.group(2).strip().strip('"').strip("'")
+            if val in ("|", ">", "|-", ">-"):
+                meta[cur_key] = ""
+            else:
+                meta[cur_key] = val
+        elif cur_key and (line.startswith("  ") or line.startswith("\t") or line.lstrip().startswith("- ")):
+            piece = line.strip().lstrip("- ").strip().strip('"').strip("'")
+            if piece:
+                meta[cur_key] = f"{meta.get(cur_key, '')} {piece}".strip()
+    return meta, body
+
+
+def _infer_skill_cat(name: str, desc: str, prompt: str, explicit: str = "") -> str:
+    ex = str(explicit or "").strip().lower()
+    if ex in ("persona", "character", "role", "roleplay", "人格", "角色"):
+        return "persona"
+    if ex in ("skill", "tool", "workflow", "技能", "工具"):
+        return "skill"
+    blob = f"{name} {desc} {prompt[:160]}".lower()
+    for kw in ("人格", "角色", "扮演", "猫娘", "女友", "男友", "性格", "口癖", "称呼", "persona", "roleplay", "character"):
+        if kw in blob:
+            return "persona"
+    return "skill"
+
+
+def _make_skill_record(
+    name: str,
+    desc: str,
+    prompt: str,
+    cat: str = "",
+    sid: str = "",
+) -> Optional[Dict[str, str]]:
+    clean_prompt = _clean_skill_markdown(prompt, 900)
+    if not clean_prompt:
+        return None
+    clean_name = re.sub(r"[\r\n]+", " ", str(name or "")).strip()[:20]
+    if not clean_name:
+        first_line = clean_prompt.splitlines()[0].strip("【】# -*:")
+        clean_name = (first_line[:16] or "自定义 Skill").strip()
+    clean_desc = re.sub(r"[\r\n]+", " ", str(desc or "")).strip()[:48]
+    if not clean_desc:
+        body_flat = re.sub(r"【[^】]{1,20}】", "", clean_prompt).replace("\n", " ").strip()
+        clean_desc = (body_flat[:38] or clean_name).strip()
+    resolved_cat = _infer_skill_cat(clean_name, clean_desc, clean_prompt, cat)
+    if not sid:
+        digest = hashlib.md5(f"{clean_name}:{clean_prompt[:80]}".encode("utf-8", errors="ignore")).hexdigest()[:8]
+        sid = f"sk_{digest}"
+    return {
+        "id": str(sid)[:28],
+        "name": clean_name,
+        "desc": clean_desc,
+        "cat": resolved_cat,
+        "prompt": clean_prompt,
+    }
+
+
+def parse_skill_text(raw_text: str, fallback_name: str = "") -> List[Dict[str, str]]:
+    """Parse SKILL.md (with YAML frontmatter), JSON skill/persona card, or plain prompt text."""
+    s = str(raw_text or "").lstrip("\ufeff").strip()
+    if not s:
+        return []
+    # 1. JSON skill / persona card (single, SillyTavern v2, or list / {skills: [...]})
+    if s.startswith("{") or s.startswith("["):
+        try:
+            obj = json.loads(s)
+            items_in: List[Any] = []
+            if isinstance(obj, list):
+                items_in = obj
+            elif isinstance(obj, dict):
+                if isinstance(obj.get("skills"), list):
+                    items_in = obj["skills"]
+                elif isinstance(obj.get("items"), list):
+                    items_in = obj["items"]
+                elif isinstance(obj.get("data"), dict) and any(
+                    k in obj["data"] for k in ("name", "personality", "system_prompt", "description", "prompt")
+                ):
+                    items_in = [obj["data"]]
+                else:
+                    items_in = [obj]
+            out_json: List[Dict[str, str]] = []
+            for it in items_in[:16]:
+                if not isinstance(it, dict):
+                    continue
+                nm = str(it.get("name") or it.get("title") or fallback_name or "").strip()
+                ds = str(it.get("desc") or it.get("description") or it.get("summary") or "").strip()
+                parts_p: List[str] = []
+                for pk in ("system_prompt", "systemPrompt", "prompt", "instructions", "content", "personality", "persona", "scenario", "rules"):
+                    pv = it.get(pk)
+                    if isinstance(pv, str) and pv.strip():
+                        parts_p.append(pv.strip())
+                if not parts_p and ds:
+                    parts_p.append(ds)
+                explicit_cat = str(it.get("cat") or it.get("category") or it.get("type") or "")
+                if not explicit_cat and (it.get("personality") or it.get("persona") or "chara_card" in str(obj.get("spec") if isinstance(obj, dict) else "")):
+                    explicit_cat = "persona"
+                rec = _make_skill_record(
+                    nm,
+                    ds,
+                    "\n".join(parts_p),
+                    explicit_cat,
+                    str(it.get("id") or ""),
+                )
+                if rec:
+                    out_json.append(rec)
+            if out_json:
+                return out_json
+        except Exception:
+            pass
+
+    # 2. Markdown SKILL.md with optional YAML frontmatter or plain persona text
+    meta, body = _parse_yaml_frontmatter(s)
+    nm = meta.get("name") or meta.get("title") or ""
+    if not nm:
+        hm = re.search(r"(?m)^\s*#\s+(.+?)\s*$", body)
+        if hm:
+            nm = hm.group(1).strip()
+    if not nm:
+        nm = fallback_name
+    ds = meta.get("description") or meta.get("desc") or meta.get("summary") or ""
+    cat = meta.get("category") or meta.get("type") or ""
+    prompt_body = body.strip() or ds
+    if meta.get("triggers"):
+        prompt_body = f"触发场景：{meta['triggers']}\n{prompt_body}"
+    rec = _make_skill_record(nm, ds, prompt_body, cat)
+    return [rec] if rec else []
+
+
+def parse_skill_bytes(filename: str, raw_bytes: bytes) -> List[Dict[str, str]]:
+    """Parse uploaded .md / SKILL.md / .txt / .json / .zip / .skill into watch-ready Skill records."""
+    fname = Path(str(filename or "skill.md")).name
+    stem = Path(fname).stem
+    ext = Path(fname).suffix.lstrip(".").lower()
+    data = bytes(raw_bytes or b"")
+    if not data:
+        raise ValueError("所选文件为空")
+
+    # Handle .zip / .skill archive bundles (standard Agent Skill format with SKILL.md + optional references/)
+    if ext in ("zip", "skill") or data[:4] == b"PK\x03\x04":
+        skills_out: List[Dict[str, str]] = []
+
+        def _zip_disp_name(zi: zipfile.ZipInfo) -> str:
+            raw_nm = zi.filename
+            has_cjk = bool(re.search(r"[\u4e00-\u9fff]", raw_nm))
+            if (not (zi.flag_bits & 0x800)) or (not has_cjk and any(ord(ch) > 127 for ch in raw_nm)):
+                try:
+                    raw_b = raw_nm.encode("cp437")
+                    try:
+                        return raw_b.decode("utf-8")
+                    except Exception:
+                        cand = raw_b.decode("gb18030")
+                        if re.search(r"[\u4e00-\u9fff]", cand):
+                            return cand
+                except Exception:
+                    pass
+            return raw_nm
+
+        with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+            infos = [zi for zi in zf.infolist() if not zi.filename.endswith("/") and "__MACOSX" not in zi.filename]
+            skill_mds = [zi for zi in infos if posixpath.basename(_zip_disp_name(zi)).lower() == "skill.md"]
+            if skill_mds:
+                for smd in skill_mds[:16]:
+                    disp_smd = _zip_disp_name(smd)
+                    folder = posixpath.dirname(smd.filename)
+                    disp_folder = posixpath.dirname(disp_smd)
+                    fallback_nm = posixpath.basename(disp_folder) if disp_folder else stem
+                    md_txt = _decode_bytes_smart(zf.read(smd))
+                    # Fold short reference/rule markdown snippets inside the same skill folder
+                    extra_parts: List[str] = []
+                    for other in infos:
+                        if other.filename == smd.filename:
+                            continue
+                        if folder and not other.filename.startswith(folder + "/"):
+                            continue
+                        low_o = _zip_disp_name(other).lower()
+                        if low_o.endswith((".md", ".txt")) and any(
+                            seg in low_o for seg in ("reference", "prompt", "rule", "persona", "style")
+                        ):
+                            try:
+                                rtxt = _decode_bytes_smart(zf.read(other)).strip()
+                                if rtxt:
+                                    extra_parts.append(rtxt[:260])
+                            except Exception:
+                                pass
+                            if len(extra_parts) >= 2:
+                                break
+                    combined = md_txt if not extra_parts else f"{md_txt}\n\n" + "\n".join(extra_parts)
+                    skills_out.extend(parse_skill_text(combined, fallback_name=fallback_nm))
+            else:
+                # Fallback: parse all .md / .json / .txt files in zip
+                for zi in infos:
+                    disp_nm = _zip_disp_name(zi)
+                    low = disp_nm.lower()
+                    if low.endswith((".md", ".markdown", ".json", ".txt")):
+                        try:
+                            txt = _decode_bytes_smart(zf.read(zi))
+                            skills_out.extend(parse_skill_text(txt, fallback_name=Path(disp_nm).stem))
+                        except Exception:
+                            pass
+                    if len(skills_out) >= 16:
+                        break
+        if not skills_out:
+            raise ValueError("压缩包内未找到可解析的 SKILL.md / .md / .json / .txt")
+        return skills_out[:16]
+
+    if ext in ("png", "jpg", "jpeg", "gif", "webp", "mp3", "mp4", "exe", "bin", "rpk", "pdf"):
+        raise ValueError(f"暂不支持 .{ext} 文件，请上传 SKILL.md / .md / .zip / .skill / .json / .txt")
+
+    text = _decode_bytes_smart(data)
+    fallback_nm = "" if stem.lower() == "skill" else stem
+    parsed = parse_skill_text(text, fallback_name=fallback_nm)
+    if not parsed:
+        raise ValueError("未在文件中解析出有效 Skill 内容")
+    return parsed
+
+
+def _merge_skills_into_state(new_skills: List[Dict[str, str]], activate_first: bool = True) -> int:
+    added = 0
+    new_ids: List[str] = []
+    for sk in new_skills:
+        if not isinstance(sk, dict) or not sk.get("prompt"):
+            continue
+        sid = str(sk.get("id") or "")
+        nm = str(sk.get("name") or "")
+        replaced = False
+        for i, cur in enumerate(STATE.ai_skills):
+            if (sid and cur.get("id") == sid) or (nm and cur.get("name") == nm):
+                keep_id = str(cur.get("id") or sid)
+                updated_sk = dict(sk)
+                updated_sk["id"] = keep_id
+                STATE.ai_skills[i] = updated_sk
+                new_ids.append(keep_id)
+                replaced = True
+                break
+        if not replaced:
+            STATE.ai_skills = ([dict(sk)] + STATE.ai_skills)[:MAX_AI_SKILLS]
+            new_ids.append(sid)
+        added += 1
+    valid_ids = {str(s.get("id") or "") for s in STATE.ai_skills}
+    STATE.ai_active_skill_ids = [x for x in STATE.ai_active_skill_ids if x in valid_ids][:MAX_AI_SKILLS]
+    if added > 0 and activate_first:
+        for nid in new_ids:
+            if nid in valid_ids and nid not in STATE.ai_active_skill_ids and len(STATE.ai_active_skill_ids) < MAX_AI_SKILLS:
+                STATE.ai_active_skill_ids.append(nid)
+    STATE.ai_active_skill_id = STATE.ai_active_skill_ids[0] if STATE.ai_active_skill_ids else ""
+    save_config()
+    return added
+
+
+async def push_ai_skills_to_watch() -> bool:
+    if not STATE.active_addr:
+        await refresh_devices(register_recv=True)
+    if not STATE.active_addr:
+        set_status("未发现已连接设备，请先在 AstroBox 连接手表/手环", "warn")
+        rerender()
+        return False
+    items = [
+        {
+            "id": str(s.get("id") or ""),
+            "name": str(s.get("name") or "")[:20],
+            "desc": str(s.get("desc") or "")[:48],
+            "cat": str(s.get("cat") or "skill")[:12],
+            "prompt": str(s.get("prompt") or "")[:900],
+        }
+        for s in STATE.ai_skills[:MAX_AI_SKILLS]
+        if str(s.get("prompt") or "").strip()
+    ]
+    valid_ids = {x["id"] for x in items}
+    act_ids = [x for x in STATE.ai_active_skill_ids if x in valid_ids][:MAX_AI_SKILLS]
+    if not act_ids and STATE.ai_active_skill_id in valid_ids:
+        act_ids = [STATE.ai_active_skill_id]
+    sync_mode = "replace" if (STATE.ai_skills_dirty_del or not items) else "merge"
+    payload = {
+        "mode": sync_mode,
+        "activeId": act_ids[0] if act_ids else "",
+        "activeIds": act_ids,
+        "items": items,
+        "updatedAt": now_ms(),
+    }
+    STATE.ai_skills_dirty_del = False
+    return await start_chunk_tx(
+        "ai_skills",
+        "AI Skills",
+        compact_json(payload),
+        f"已同步 {len(items)} 个 AI Skills 到手环（上限 {MAX_AI_SKILLS} 个）" if items else "已清空手环 AI Skills",
+        "ok",
+        safe_mtu=True,
+    )
+
+
+AI_PRESETS: Dict[str, Tuple[str, str, str]] = {
+    "deepseek": ("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
+    "glm": ("智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"),
+    "qwen": ("通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-turbo"),
+    "openai": ("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
+}
+
+
+def _mask_api_key(key: str) -> str:
+    s = str(key or "").strip()
+    if not s:
+        return "未填写"
+    if len(s) <= 8:
+        return "****"
+    return f"{s[:4]}****{s[-4:]}"
+
+
+def _build_ai_endpoint(base_url: str) -> str:
+    u = str(base_url or "").strip().rstrip("/")
+    if not u:
+        return ""
+    if not re.match(r"^https?://", u, re.IGNORECASE):
+        u = f"https://{u}"
+    if re.search(r"/chat/completions$", u, re.IGNORECASE):
+        return u
+    if re.search(r"/v\d+$", u, re.IGNORECASE):
+        return f"{u}/chat/completions"
+    return f"{u}/v1/chat/completions"
+
+
+def _upsert_current_ai_provider(force_new: bool = False) -> Optional[Dict[str, str]]:
+    url = STATE.ai_base_url.strip()
+    key = STATE.ai_api_key.strip()
+    model = STATE.ai_model.strip() or "deepseek-chat"
+    name = STATE.ai_name.strip() or model
+    if not url:
+        return None
+    norm_u = url.rstrip("/").lower()
+    norm_m = model.lower()
+    if not force_new:
+        # Match ONLY by same (baseUrl, model) so switching preset/URL/model keeps existing providers up to 5!
+        for p in STATE.ai_providers:
+            pu = str(p.get("baseUrl") or "").strip().rstrip("/").lower()
+            pm = str(p.get("model") or "").strip().lower()
+            if pu == norm_u and pm == norm_m:
+                p["name"] = name[:24]
+                p["baseUrl"] = url[:180]
+                p["apiKey"] = key[:220]
+                p["model"] = model[:64]
+                STATE.ai_active_id = str(p["id"])
+                save_config()
+                return p
+    pid = f"p_{now_ms() % 1000000}_{len(STATE.ai_providers)}"
+    item = {
+        "id": pid,
+        "name": name[:24],
+        "baseUrl": url[:180],
+        "apiKey": key[:220],
+        "model": model[:64],
+    }
+    STATE.ai_providers = ([item] + [p for p in STATE.ai_providers if p.get("id") != pid])[:MAX_AI_PROVIDERS]
+    STATE.ai_active_id = pid
+    save_config()
+    return item
+
+
+def _resolve_ai_provider(provider_id: str = "", model_override: str = "") -> Optional[Dict[str, str]]:
+    target = None
+    if provider_id:
+        for p in STATE.ai_providers:
+            if p.get("id") == provider_id:
+                target = dict(p)
+                break
+    if target is None and STATE.ai_active_id:
+        for p in STATE.ai_providers:
+            if p.get("id") == STATE.ai_active_id:
+                target = dict(p)
+                break
+    if target is None and STATE.ai_providers:
+        target = dict(STATE.ai_providers[0])
+    if target is None and STATE.ai_base_url.strip():
+        target = {
+            "id": "p_cur",
+            "name": STATE.ai_name.strip() or "默认接口",
+            "baseUrl": STATE.ai_base_url.strip(),
+            "apiKey": STATE.ai_api_key.strip(),
+            "model": STATE.ai_model.strip() or "deepseek-chat",
+        }
+    if target is not None and not str(target.get("apiKey") or "").strip() and STATE.ai_api_key.strip():
+        target["apiKey"] = STATE.ai_api_key.strip()
+    if target is not None and model_override:
+        target["model"] = model_override
+    return target
+
+
+def _import_watch_provider(
+    base_url: str,
+    api_key: str,
+    model: str = "",
+    name: str = "",
+    pid: str = "",
+    sys_prompt: str = "",
+) -> Dict[str, str]:
+    url = str(base_url or "").strip()[:180]
+    key = str(api_key or "").strip()[:220]
+    mdl = str(model or "deepseek-chat").strip()[:64] or "deepseek-chat"
+    nm = str(name or mdl or "手环接口").strip()[:24]
+    item_id = str(pid or f"pw_{now_ms() % 1000000}").strip()[:32]
+    prov = {"id": item_id, "name": nm, "baseUrl": url, "apiKey": key, "model": mdl}
+    updated = False
+    for p in STATE.ai_providers:
+        if p.get("id") == item_id or (p.get("baseUrl") == url and p.get("model") == mdl):
+            p["name"] = nm
+            p["baseUrl"] = url
+            p["apiKey"] = key
+            p["model"] = mdl
+            item_id = str(p["id"])
+            prov["id"] = item_id
+            updated = True
+            break
+    if not updated:
+        STATE.ai_providers = ([dict(prov)] + STATE.ai_providers)[:MAX_AI_PROVIDERS]
+    if not STATE.ai_api_key.strip() or STATE.ai_active_id == item_id:
+        STATE.ai_active_id = item_id
+        STATE.ai_name = nm
+        STATE.ai_base_url = url
+        STATE.ai_api_key = key
+        STATE.ai_model = mdl
+        if sys_prompt and sys_prompt.strip():
+            STATE.ai_system_prompt = sys_prompt.strip()[:320]
+        STATE.ai_form_rev += 1
+    save_config()
+    return prov
+
+
+def _import_watch_ai_config(cfg_obj: Dict[str, Any]) -> int:
+    if not isinstance(cfg_obj, dict):
+        return 0
+    provs_raw = cfg_obj.get("providers")
+    if not isinstance(provs_raw, list):
+        return 0
+    sys_prompt = str(cfg_obj.get("systemPrompt") or "").strip()
+    active_id = str(cfg_obj.get("activeId") or "").strip()
+    imported: List[Dict[str, str]] = []
+    for idx, p in enumerate(provs_raw[:MAX_AI_PROVIDERS]):
+        if not isinstance(p, dict):
+            continue
+        url = str(p.get("baseUrl") or p.get("url") or "").strip()[:180]
+        key = str(p.get("apiKey") or p.get("key") or "").strip()[:220]
+        mdl = str(p.get("model") or "deepseek-chat").strip()[:64] or "deepseek-chat"
+        nm = str(p.get("name") or mdl or f"接口{idx + 1}").strip()[:24]
+        pid = str(p.get("id") or f"pw_{idx + 1}").strip()[:32]
+        if not url and not key:
+            continue
+        imported.append({"id": pid, "name": nm, "baseUrl": url, "apiKey": key, "model": mdl})
+    if not imported:
+        return 0
+    STATE.ai_providers = imported
+    act = next((x for x in imported if x["id"] == active_id), imported[0])
+    STATE.ai_active_id = act["id"]
+    STATE.ai_name = act["name"]
+    STATE.ai_base_url = act["baseUrl"]
+    STATE.ai_api_key = act["apiKey"]
+    STATE.ai_model = act["model"]
+    if sys_prompt:
+        STATE.ai_system_prompt = sys_prompt[:320]
+    STATE.ai_form_rev += 1
+    save_config()
+    return len(imported)
+
+
+async def handle_watch_ai_cfg_export(msg: Dict[str, Any]) -> None:
+    eid = str(msg.get("id") or "aicfg")
+    try:
+        seq = int(msg.get("seq"))
+        tot = max(1, int(msg.get("tot") or 1))
+    except Exception:
+        return
+    if seq < 0 or seq >= tot:
+        return
+    now = now_ms()
+    for k in list(STATE.ai_cfg_import_sessions.keys()):
+        if now - int(STATE.ai_cfg_import_sessions[k].get("ts") or 0) > 60000:
+            STATE.ai_cfg_import_sessions.pop(k, None)
+    sess = STATE.ai_cfg_import_sessions.setdefault(eid, {"parts": {}, "tot": tot, "ts": now})
+    sess["tot"] = tot
+    sess["ts"] = now
+    sess["parts"][seq] = str(msg.get("b") if msg.get("b") is not None else (msg.get("body") or ""))
+    if len(sess["parts"]) < tot:
+        await send_to_active_watch_raw(
+            compact_json({"v": PROTO_VERSION, "op": "ai_cfg_ack", "id": eid, "seq": seq})
+        )
+        return
+    full_b64 = "".join(sess["parts"].get(i, "") for i in range(tot))
+    STATE.ai_cfg_import_sessions.pop(eid, None)
+    await send_to_active_watch_raw(
+        compact_json({"v": PROTO_VERSION, "op": "ai_cfg_ack", "id": eid, "seq": seq})
+    )
+    try:
+        pad = "=" * ((4 - (len(full_b64) % 4)) % 4)
+        decoded = base64.b64decode(full_b64 + pad).decode("utf-8", errors="replace")
+        cfg_obj = json.loads(decoded)
+    except Exception as e:
+        STATE.ai_last_log = f"手环 AI 配置解析失败: {e} @ {format_hhmmss()}"
+        set_status("从手环导入 AI 配置失败（数据损坏）", "err")
+        rerender()
+        return
+    cnt = _import_watch_ai_config(cfg_obj)
+    if cnt > 0:
+        STATE.ai_last_log = f"已从手环导入 {cnt} 个接口（当前：{STATE.ai_model}） @ {format_hhmmss()}"
+        set_status(f"已从手环导入 {cnt} 个 AI 接口配置（含 API Key）", "ok")
+    else:
+        STATE.ai_last_log = f"手环端暂无已保存的 API Key @ {format_hhmmss()}"
+        set_status("手环端尚未保存有效的 AI 接口配置", "warn")
+    rerender()
+
+
+async def pull_ai_config_from_watch() -> bool:
+    if not STATE.active_addr:
+        await refresh_devices(register_recv=True)
+    if not STATE.active_addr:
+        set_status("未发现已连接设备，请先在 AstroBox 连接手表/手环", "warn")
+        rerender()
+        return False
+    pkt = compact_json({"v": PROTO_VERSION, "op": "ai_cfg_pull", "id": f"cfg_{now_ms() % 1000000}", "ts": now_ms()})
+    if await send_to_active_watch(pkt):
+        set_status("已请求从手环导入已保存的 API 配置（请保持 SparkBox 亮屏）...", "info")
+        rerender()
+        return True
+    return False
+
+
+async def push_ai_config_to_watch() -> bool:
+    if STATE.ai_base_url.strip():
+        _upsert_current_ai_provider(force_new=False)
+    if not STATE.ai_providers:
+        set_status("请先填写 API 地址与 API Key 再同步", "warn")
+        rerender()
+        return False
+    if not STATE.active_addr:
+        await refresh_devices(register_recv=True)
+    if not STATE.active_addr:
+        set_status("未发现已连接设备，请先在 AstroBox 连接手表/手环", "warn")
+        rerender()
+        return False
+    sync_mode = "replace" if STATE.ai_providers_dirty_del else "merge"
+    payload = {
+        "mode": sync_mode,
+        "activeId": STATE.ai_active_id or STATE.ai_providers[0]["id"],
+        "providers": STATE.ai_providers[:MAX_AI_PROVIDERS],
+        "systemPrompt": STATE.ai_system_prompt.strip()[:320],
+        "webSearch": bool(STATE.ai_web_search_enabled),
+        "autoMemory": bool(STATE.ai_auto_memory_enabled),
+        "updatedAt": now_ms(),
+    }
+    STATE.ai_providers_dirty_del = False
+    return await start_chunk_tx(
+        "ai_cfg",
+        "AI 接口配置",
+        compact_json(payload),
+        f"已同步 {len(STATE.ai_providers)} 个 AI 接口配置到手表（上限 {MAX_AI_PROVIDERS} 个）",
+        "ok",
+        safe_mtu=True,
+    )
+
+
+# ── AI Memory Management & Sync ────────────────────────────────────────
+
+MAX_AI_MEMORIES = 24
+UNIQUE_MEM_PREFIXES = ("用户名字：", "年龄：", "生日：", "所在城市：", "身份：")
+
+
+def _normalize_ai_memories(raw: Any) -> List[str]:
+    src = raw if isinstance(raw, list) else (raw.get("items") if isinstance(raw, dict) and isinstance(raw.get("items"), list) else [])
+    out: List[str] = []
+    seen: set[str] = set()
+    for item in src:
+        txt = str(item if isinstance(item, str) else (item.get("text") or item.get("content") or "") if isinstance(item, dict) else "")
+        txt = re.sub(r"[\r\n]+", " ", txt).strip()[:60]
+        if len(txt) < 2:
+            continue
+        k = txt.lower()
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(txt)
+        if len(out) >= MAX_AI_MEMORIES:
+            break
+    return out
+
+
+def _merge_ai_memories(existing: List[str], incoming: List[str]) -> Tuple[List[str], List[str]]:
+    next_list = _normalize_ai_memories(existing)
+    inc = _normalize_ai_memories(incoming)
+    added: List[str] = []
+    for item in inc:
+        low = item.lower()
+        if any(x.lower() == low for x in next_list):
+            continue
+        for pref in UNIQUE_MEM_PREFIXES:
+            if item.startswith(pref):
+                next_list = [x for x in next_list if not x.startswith(pref)]
+                break
+        next_list.insert(0, item)
+        added.append(item)
+    return next_list[:MAX_AI_MEMORIES], added
+
+
+def _extract_inline_mem_tags(content: str) -> Tuple[str, List[str]]:
+    raw = str(content or "")
+    found: List[str] = []
+
+    def _repl(m: re.Match[str]) -> str:
+        val = re.sub(r"[\r\n]+", " ", m.group(1) or "").strip()[:60]
+        if len(val) >= 2 and val not in found:
+            found.append(val)
+        return ""
+
+    cleaned = re.sub(r"\[\[MEM[:：]\s*([^\[\]\n]{2,64}?)\s*\]\]", _repl, raw)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned, found
+
+
+async def push_ai_memories_to_watch() -> bool:
+    if not STATE.active_addr:
+        await refresh_devices(register_recv=True)
+    if not STATE.active_addr:
+        set_status("未发现已连接设备，请先在 AstroBox 连接手表/手环", "warn")
+        rerender()
+        return False
+    payload = {
+        "mode": "replace",
+        "items": STATE.ai_memories[:MAX_AI_MEMORIES],
+        "updatedAt": now_ms(),
+    }
+    return await start_chunk_tx(
+        "ai_memory",
+        "AI 长期记忆",
+        compact_json(payload),
+        f"已同步 {len(STATE.ai_memories)} 条长期记忆到手环",
+        "ok",
+        safe_mtu=True,
+    )
+
+
+async def pull_ai_memories_from_watch() -> bool:
+    if not STATE.active_addr:
+        await refresh_devices(register_recv=True)
+    if not STATE.active_addr:
+        set_status("未发现已连接设备，请先连接手环后重试", "warn")
+        rerender()
+        return False
+    pkt = compact_json({"v": PROTO_VERSION, "op": "ai_mem_pull", "id": f"mem_{now_ms() % 1000000}", "ts": now_ms()})
+    ok, err = await send_to_active_watch_raw(pkt)
+    if ok:
+        set_status("已向手环请求读取记忆列表，请保持手环 SparkBox 亮屏...", "info")
+    else:
+        set_status(f"请求手环记忆失败: {err}", "err")
+    rerender()
+    return ok
+
+
+async def handle_watch_ai_mem_export(msg: Dict[str, Any]) -> None:
+    eid = str(msg.get("id") or "mem")
+    try:
+        seq = int(msg.get("seq"))
+        tot = max(1, int(msg.get("tot") or 1))
+    except Exception:
+        return
+    if seq < 0 or seq >= tot:
+        return
+    now = now_ms()
+    for k in list(STATE.ai_mem_import_sessions.keys()):
+        if now - int(STATE.ai_mem_import_sessions[k].get("ts") or 0) > 60000:
+            STATE.ai_mem_import_sessions.pop(k, None)
+    sess = STATE.ai_mem_import_sessions.setdefault(eid, {"parts": {}, "tot": tot, "ts": now})
+    sess["tot"] = tot
+    sess["ts"] = now
+    sess["parts"][seq] = str(msg.get("b") or "")
+    await send_to_active_watch_raw(compact_json({"v": PROTO_VERSION, "op": "ai_mem_ack", "id": eid, "seq": seq}))
+    if len(sess["parts"]) < tot:
+        return
+    full_b64 = "".join(sess["parts"].get(i, "") for i in range(tot))
+    STATE.ai_mem_import_sessions.pop(eid, None)
+    try:
+        pad = "=" * ((4 - (len(full_b64) % 4)) % 4)
+        obj = json.loads(base64.b64decode(full_b64 + pad).decode("utf-8", errors="replace"))
+        items = _normalize_ai_memories(obj)
+        STATE.ai_memories = items
+        STATE.ai_mem_form_rev += 1
+        save_config()
+        set_status(f"已从手环读取 {len(items)} 条长期记忆", "ok")
+    except Exception as e:
+        set_status(f"解析手环记忆失败: {e}", "err")
+    rerender()
+
+
+# ── Web Search & Agentic Tool Calling ─────────────────────────────────
+
+WEEKDAY_ZH = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+
+AI_TOOL_WEB_SEARCH: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "web_search",
+        "description": "联网检索实时信息、新闻热点、游戏/影视/角色百科、产品参数、价格、最新事件或不确定的事实。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "精炼明确的中文或英文搜索关键词"},
+            },
+            "required": ["query"],
+        },
+    },
+}
+
+AI_TOOL_GET_TIME: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "get_current_time",
+        "description": "获取当前准确的日期、时间与星期。",
+        "parameters": {"type": "object", "properties": {}},
+    },
+}
+
+AI_TOOL_READ_MEMORY: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "read_memory",
+        "description": "按需读取用户已保存的长期记忆（称呼、偏好、禁忌、目标）。仅当当前问题确实依赖用户个人背景时才调用，普通常识/百科/客观问题切勿调用。",
+        "parameters": {"type": "object", "properties": {}},
+    },
+}
+
+AI_TOOL_SAVE_MEMORY: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "save_memory",
+        "description": "当用户要求记住某条信息或透露重要个人称呼/偏好时，写入长期记忆。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "content": {"type": "string", "description": "简短清晰的一条记忆，例如：用户名字：Felix"},
+            },
+            "required": ["content"],
+        },
+    },
+}
+
+
+def _decode_http_body(data: bytes) -> str:
+    raw = data or b""
+    if len(raw) >= 2 and raw[0] == 0x1F and raw[1] == 0x8B:
+        try:
+            raw = gzip.decompress(raw)
+        except Exception:
+            pass
+    return raw.decode("utf-8", errors="replace")
+
+
+def _clean_search_text(text: str, max_len: int = 180) -> str:
+    s = html.unescape(re.sub(r"<[^>]+>", " ", str(text or "")))
+    s = re.sub(r"\s+", " ", s).strip()
+    if len(s) > max_len:
+        s = s[: max_len - 1].rstrip() + "..."
+    return s
+
+
+def _trim_utf8_text(text: str, max_bytes: int = 140) -> str:
+    s = str(text or "")
+    if len(s.encode("utf-8")) <= max_bytes:
+        return s
+    out: List[str] = []
+    used = 0
+    for ch in s:
+        b = len(ch.encode("utf-8"))
+        if used + b > max_bytes - 3:
+            break
+        out.append(ch)
+        used += b
+    return "".join(out) + "..."
+
+
+def _has_cjk(text: str) -> bool:
+    return bool(re.search(r"[\u4e00-\u9fff]", str(text or "")))
+
+
+def _format_local_datetime_str() -> str:
+    lt = time.localtime()
+    wd = WEEKDAY_ZH[lt.tm_wday] if 0 <= lt.tm_wday < 7 else ""
+    return f"{lt.tm_year:04d}-{lt.tm_mon:02d}-{lt.tm_mday:02d} {lt.tm_hour:02d}:{lt.tm_min:02d} {wd}".strip()
+
+
+def _parse_so_360_html(body: str, max_results: int = 4) -> List[Dict[str, str]]:
+    clean_html = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", body or "", flags=re.S | re.I)
+    items = re.findall(r'<li[^>]*class="res-list[^"]*"[^>]*>(.*?)</li>', clean_html, re.S)
+    results: List[Dict[str, str]] = []
+    seen_titles: set[str] = set()
+    for blk in items:
+        m_t = re.search(r"<h3[^>]*>(.*?)</h3>", blk, re.S)
+        if not m_t:
+            continue
+        title = _clean_search_text(m_t.group(1), 64)
+        if not title or title in seen_titles:
+            continue
+        m_href = re.search(r'href="(https?://[^"]+)"', m_t.group(1), re.I)
+        url = html.unescape(m_href.group(1)) if m_href else ""
+        blk_no_h3 = re.sub(r"<h3[^>]*>.*?</h3>", " ", blk, count=1, flags=re.S)
+        snip = _clean_search_text(blk_no_h3, 180)
+        if len(snip) < 12:
+            continue
+        seen_titles.add(title)
+        results.append({"title": title, "snippet": snip, "url": url})
+        if len(results) >= max_results:
+            break
+    return results
+
+
+def _parse_ddg_lite_html(body: str, max_results: int = 4) -> List[Dict[str, str]]:
+    links = re.findall(r'<a[^>]*class=["\']result-link["\'][^>]*href=["\']([^"\']*)["\'][^>]*>(.*?)</a>', body or "", re.S)
+    if not links:
+        plain_links = re.findall(r'class=["\']result-link["\'][^>]*>(.*?)</a>', body or "", re.S)
+        links = [("", t) for t in plain_links]
+    snips = re.findall(r'class=["\']result-snippet["\'][^>]*>(.*?)</td>', body or "", re.S)
+    results: List[Dict[str, str]] = []
+    seen_titles: set[str] = set()
+    for idx, (href, raw_t) in enumerate(links):
+        title = _clean_search_text(raw_t, 64)
+        if not title or title in seen_titles:
+            continue
+        snip = _clean_search_text(snips[idx] if idx < len(snips) else "", 180)
+        if not snip:
+            continue
+        seen_titles.add(title)
+        results.append({"title": title, "snippet": snip, "url": html.unescape(href)})
+        if len(results) >= max_results:
+            break
+    return results
+
+
+def _parse_rss_items(body: str, max_results: int = 4) -> List[Dict[str, str]]:
+    results: List[Dict[str, str]] = []
+    try:
+        root = ET.fromstring(body)
+    except Exception:
+        return results
+    for it in root.findall(".//item"):
+        title = _clean_search_text(it.findtext("title") or "", 64)
+        desc = _clean_search_text(it.findtext("description") or "", 180)
+        link = (it.findtext("link") or "").strip()
+        if title and desc:
+            results.append({"title": title, "snippet": desc, "url": link})
+        if len(results) >= max_results:
+            break
+    return results
+
+
+async def _search_tavily(query: str, api_key: str, max_results: int = 4) -> List[Dict[str, str]]:
+    body_bytes = json.dumps(
+        {"api_key": api_key, "query": query, "max_results": max_results, "search_depth": "basic"},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    st, data = await http_request(
+        "POST",
+        "https://api.tavily.com/search",
+        headers={"content-type": "application/json", "accept": "application/json", "accept-encoding": "identity"},
+        body_bytes=body_bytes,
+        timeout_secs=10,
+    )
+    if st < 200 or st >= 300:
+        return []
+    obj = json.loads(_decode_http_body(data) or "{}")
+    out: List[Dict[str, str]] = []
+    for r in (obj.get("results") or [])[:max_results]:
+        if isinstance(r, dict):
+            t = _clean_search_text(r.get("title") or "", 64)
+            s = _clean_search_text(r.get("content") or "", 180)
+            if t or s:
+                out.append({"title": t or "搜索结果", "snippet": s, "url": str(r.get("url") or "")})
+    return out
+
+
+async def _search_bocha(query: str, api_key: str, max_results: int = 4) -> List[Dict[str, str]]:
+    body_bytes = json.dumps({"query": query, "count": max_results, "summary": True}, ensure_ascii=False).encode("utf-8")
+    st, data = await http_request(
+        "POST",
+        "https://api.bochaai.com/v1/web-search",
+        headers={
+            "authorization": f"Bearer {api_key}",
+            "content-type": "application/json",
+            "accept": "application/json",
+            "accept-encoding": "identity",
+        },
+        body_bytes=body_bytes,
+        timeout_secs=10,
+    )
+    if st < 200 or st >= 300:
+        return []
+    obj = json.loads(_decode_http_body(data) or "{}")
+    vals = (((obj.get("data") or {}).get("webPages") or {}).get("value")) or []
+    out: List[Dict[str, str]] = []
+    for r in vals[:max_results]:
+        if isinstance(r, dict):
+            t = _clean_search_text(r.get("name") or "", 64)
+            s = _clean_search_text(r.get("summary") or r.get("snippet") or "", 180)
+            if t or s:
+                out.append({"title": t or "搜索结果", "snippet": s, "url": str(r.get("url") or "")})
+    return out
+
+
+async def _search_so_360(query: str, max_results: int = 4) -> List[Dict[str, str]]:
+    q = url_parse.quote(query)
+    st, data = await http_request(
+        "GET",
+        f"https://www.so.com/s?q={q}",
+        headers={
+            "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+            "accept-language": "zh-CN,zh;q=0.9",
+            "accept-encoding": "identity",
+        },
+        timeout_secs=8,
+    )
+    if st < 200 or st >= 300:
+        return []
+    return _parse_so_360_html(_decode_http_body(data), max_results=max_results)
+
+
+async def _search_ddg_lite(query: str, max_results: int = 4) -> List[Dict[str, str]]:
+    q = url_parse.quote(query)
+    st, data = await http_request(
+        "GET",
+        f"https://lite.duckduckgo.com/lite/?q={q}",
+        headers={
+            "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+            "accept-language": "zh-CN,zh;q=0.9,en;q=0.8",
+            "accept-encoding": "identity",
+        },
+        timeout_secs=7,
+    )
+    if st < 200 or st >= 300:
+        return []
+    return _parse_ddg_lite_html(_decode_http_body(data), max_results=max_results)
+
+
+async def _search_bing_news_rss(query: str, max_results: int = 4) -> List[Dict[str, str]]:
+    q = url_parse.quote(query)
+    st, data = await http_request(
+        "GET",
+        f"https://www.bing.com/news/search?q={q}&format=rss",
+        headers={"user-agent": "SparkBoxCompanion/1.0", "accept-encoding": "identity"},
+        timeout_secs=7,
+    )
+    if st < 200 or st >= 300:
+        return []
+    return _parse_rss_items(_decode_http_body(data), max_results=max_results)
+
+
+async def _search_wiki_baike(query: str, max_results: int = 3) -> List[Dict[str, str]]:
+    out: List[Dict[str, str]] = []
+    # 1) Baidu Baike (CN-direct)
+    try:
+        tokens = [t for t in re.split(r"[\s,，。？?]+", query.strip()) if len(t) >= 2]
+        key_term = tokens[-1] if len(tokens) >= 2 and len(tokens[-1]) <= 12 else (tokens[0] if tokens else query.strip()[:16])
+        if key_term:
+            st, data = await http_request(
+                "GET",
+                f"https://baike.baidu.com/api/openapi/BaikeLemmaCardApi?scope=103&format=json&appid=379020&bk_key={url_parse.quote(key_term)}&bk_length=260",
+                headers={"user-agent": "SparkBoxCompanion/1.0", "accept-encoding": "identity"},
+                timeout_secs=5,
+            )
+            if 200 <= st < 300:
+                obj = json.loads(_decode_http_body(data) or "{}")
+                ab = _clean_search_text(obj.get("abstract") or obj.get("desc") or "", 180)
+                tl = _clean_search_text(obj.get("title") or key_term, 48)
+                if ab:
+                    out.append({"title": f"{tl} (百度百科)", "snippet": ab, "url": str(obj.get("url") or "")})
+    except Exception:
+        pass
+    # 2) Wikipedia API (Wikimedia-compliant UA)
+    try:
+        lang = "zh" if _has_cjk(query) else "en"
+        st, data = await http_request(
+            "GET",
+            f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch={url_parse.quote(query)}&utf8=&format=json&srlimit={max_results}",
+            headers={
+                "user-agent": "SparkBoxCompanion/1.0 (https://github.com/sparkbox; vela-quickapp)",
+                "accept-encoding": "identity",
+            },
+            timeout_secs=6,
+        )
+        if 200 <= st < 300:
+            obj = json.loads(_decode_http_body(data) or "{}")
+            for r in ((obj.get("query") or {}).get("search") or [])[:max_results]:
+                t = _clean_search_text(r.get("title") or "", 56)
+                s = _clean_search_text(r.get("snippet") or "", 180)
+                if t and s:
+                    out.append({"title": f"{t} (维基百科)", "snippet": s, "url": ""})
+                if len(out) >= max_results:
+                    break
+    except Exception:
+        pass
+    return out[:max_results]
+
+
+async def perform_web_search(query: str, max_results: int = 4) -> Tuple[List[Dict[str, str]], str]:
+    q = str(query or "").strip()[:120]
+    if not q:
+        return [], "空查询"
+    engine = STATE.ai_search_engine or "auto"
+    skey = STATE.ai_search_api_key.strip()
+
+    async def _try(label: str, fn: Any) -> Tuple[List[Dict[str, str]], str]:
+        try:
+            res = await fn()
+            if res:
+                return res[:max_results], label
+        except Exception:
+            pass
+        return [], ""
+
+    if skey and engine in ("api", "auto"):
+        if skey.startswith("tvly-"):
+            res, lbl = await _try("Tavily", lambda: _search_tavily(q, skey, max_results))
+            if res:
+                return res, lbl
+        else:
+            res, lbl = await _try("博查", lambda: _search_bocha(q, skey, max_results))
+            if res:
+                return res, lbl
+            res, lbl = await _try("Tavily", lambda: _search_tavily(q, skey, max_results))
+            if res:
+                return res, lbl
+
+    if engine == "so":
+        plan = [
+            ("360搜索", lambda: _search_so_360(q, max_results)),
+            ("百科", lambda: _search_wiki_baike(q, max_results)),
+            ("DDG", lambda: _search_ddg_lite(q, max_results)),
+        ]
+    elif engine == "ddg":
+        plan = [
+            ("DDG", lambda: _search_ddg_lite(q, max_results)),
+            ("360搜索", lambda: _search_so_360(q, max_results)),
+            ("新闻", lambda: _search_bing_news_rss(q, max_results)),
+        ]
+    elif _has_cjk(q):
+        plan = [
+            ("360搜索", lambda: _search_so_360(q, max_results)),
+            ("DDG", lambda: _search_ddg_lite(q, max_results)),
+            ("新闻", lambda: _search_bing_news_rss(q, max_results)),
+            ("百科", lambda: _search_wiki_baike(q, max_results)),
+        ]
+    else:
+        plan = [
+            ("DDG", lambda: _search_ddg_lite(q, max_results)),
+            ("360搜索", lambda: _search_so_360(q, max_results)),
+            ("新闻", lambda: _search_bing_news_rss(q, max_results)),
+            ("百科", lambda: _search_wiki_baike(q, max_results)),
+        ]
+
+    for lbl, fn in plan:
+        res, hit_lbl = await _try(lbl, fn)
+        if res:
+            return res, hit_lbl
+    return [], "无结果"
+
+
+def _format_search_results_for_llm(query: str, results: List[Dict[str, str]]) -> str:
+    if not results:
+        return f"未搜索到与「{query}」相关的网页结果，请结合自身知识如实回答并说明未查到实时网页信息。"
+    lines: List[str] = [f"关于「{query}」的联网搜索结果（共{len(results)}条）："]
+    for i, r in enumerate(results[:4], 1):
+        lines.append(f"[{i}] {r.get('title', '')}\n{r.get('snippet', '')}")
+    return "\n".join(lines)[:1500]
+
+
+def _query_likely_needs_search(text: str) -> bool:
+    s = str(text or "").strip()
+    if len(s) < 3:
+        return False
+    return bool(
+        re.search(
+            r"(搜索|查一下|帮我查|查一查|联网|最新|今天|昨天|今年|近期|2025|2026|新闻|热点|热搜|价格|多少钱|参数|配置|发布|评测|是谁|介绍一下|介绍下|攻略|技能|角色|干员|百科|天气|股票|股价|比分|排行|官网|怎么玩|什么意思|search|latest|news|price|who is)",
+            s,
+            re.I,
+        )
+    )
+
+
+async def call_ai_chat_api(
+    provider: Dict[str, str],
+    messages: List[Dict[str, Any]],
+    max_tokens: int = 512,
+    tools: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    url = _build_ai_endpoint(provider.get("baseUrl") or "")
+    api_key = str(provider.get("apiKey") or "").strip()
+    model = str(provider.get("model") or "deepseek-chat").strip() or "deepseek-chat"
+    if not url:
+        return {"ok": False, "error": "API 地址为空，请在插件填写 Base URL"}
+    if not api_key:
+        return {"ok": False, "error": "API Key 为空，请在插件填写 API Key"}
+    body_obj: Dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": 0.7,
+        "stream": False,
+    }
+    if tools:
+        body_obj["tools"] = tools
+        body_obj["tool_choice"] = "auto"
+    body_bytes = json.dumps(body_obj, ensure_ascii=False).encode("utf-8")
+    t0 = now_ms()
+    try:
+        status, data = await http_request(
+            "POST",
+            url,
+            headers={
+                "authorization": f"Bearer {api_key}",
+                "content-type": "application/json",
+                "accept": "application/json",
+                "accept-encoding": "identity",
+                "user-agent": "SparkBox-Companion/1.0",
+            },
+            body_bytes=body_bytes,
+            timeout_secs=45,
+        )
+    except Exception as e:
+        return {"ok": False, "error": f"接口请求失败: {e}"}
+    if len(data) >= 2 and data[0] == 0x1F and data[1] == 0x8B:
+        try:
+            data = gzip.decompress(data)
+        except Exception as e:
+            return {"ok": False, "error": f"响应解压失败: {e}"}
+    text = data.decode("utf-8", errors="replace").strip()
+    try:
+        parsed = json.loads(text) if text else {}
+    except Exception:
+        parsed = {}
+    if status < 200 or status >= 300:
+        err_msg = ""
+        if isinstance(parsed, dict):
+            err_obj = parsed.get("error")
+            if isinstance(err_obj, dict):
+                err_msg = str(err_obj.get("message") or "")
+            elif isinstance(err_obj, str):
+                err_msg = err_obj
+            elif parsed.get("message"):
+                err_msg = str(parsed.get("message"))
+        detail = err_msg[:90] if err_msg else f"HTTP {status}"
+        tools_unsup = bool(
+            tools
+            and status in (400, 404, 422, 501)
+            and re.search(r"tool|function|unsupported|unknown\s+field|invalid", detail, re.I)
+        )
+        return {"ok": False, "error": f"模型接口错误 ({status}): {detail}", "toolsUnsupported": tools_unsup}
+    choices = parsed.get("choices") if isinstance(parsed, dict) else None
+    content = ""
+    tool_calls: List[Dict[str, Any]] = []
+    msg_obj: Optional[Dict[str, Any]] = None
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        raw_m = choices[0].get("message")
+        if isinstance(raw_m, dict):
+            msg_obj = raw_m
+            raw_c = raw_m.get("content")
+            if isinstance(raw_c, str) and raw_c.strip():
+                content = raw_c.strip()
+            elif isinstance(raw_c, list):
+                parts_c = [str(x.get("text") or "") for x in raw_c if isinstance(x, dict)]
+                content = "".join(parts_c).strip()
+            raw_tcs = raw_m.get("tool_calls")
+            if isinstance(raw_tcs, list):
+                for idx_tc, tc in enumerate(raw_tcs[:4]):
+                    if isinstance(tc, dict) and isinstance(tc.get("function"), dict):
+                        fn_obj = tc["function"]
+                        fn_name = str(fn_obj.get("name") or "").strip()
+                        if fn_name:
+                            tool_calls.append(
+                                {
+                                    "id": str(tc.get("id") or f"call_{idx_tc + 1}"),
+                                    "type": "function",
+                                    "function": {
+                                        "name": fn_name,
+                                        "arguments": fn_obj.get("arguments")
+                                        if isinstance(fn_obj.get("arguments"), str)
+                                        else json.dumps(fn_obj.get("arguments") or {}, ensure_ascii=False),
+                                    },
+                                }
+                            )
+            if not content and not tool_calls and isinstance(raw_m.get("reasoning_content"), str):
+                content = raw_m["reasoning_content"].strip()
+        if not content and not tool_calls and isinstance(choices[0].get("text"), str):
+            content = choices[0]["text"].strip()
+    if not content and not tool_calls:
+        return {"ok": False, "error": "模型未返回有效文本"}
+    usage = parsed.get("usage") if isinstance(parsed, dict) and isinstance(parsed.get("usage"), dict) else {}
+    return {
+        "ok": True,
+        "model": str(parsed.get("model") or model),
+        "content": content[:2400],
+        "toolCalls": tool_calls,
+        "assistantMsg": msg_obj,
+        "inTok": int(usage.get("prompt_tokens") or 0),
+        "outTok": int(usage.get("completion_tokens") or 0),
+        "ms": max(1, now_ms() - t0),
+    }
+
+
+def _parse_tool_args(raw_args: Any) -> Dict[str, Any]:
+    if isinstance(raw_args, dict):
+        return raw_args
+    s = str(raw_args or "").strip()
+    if not s:
+        return {}
+    try:
+        obj = json.loads(s)
+        return obj if isinstance(obj, dict) else {}
+    except Exception:
+        return {}
+
+
+async def run_ai_agent_turn(
+    provider: Dict[str, str],
+    msgs: List[Dict[str, Any]],
+    req_obj: Dict[str, Any],
+    on_trace: Any = None,
+) -> Dict[str, Any]:
+    """Run an AI turn with real web_search + system tools and explicit call traces."""
+    t_all = now_ms()
+    ws_watch = req_obj.get("ws")
+    ws_enabled = bool(STATE.ai_web_search_enabled) and (ws_watch is None or bool(ws_watch))
+    mem_raw = str(req_obj.get("mem") or "").strip()
+    mem_pool_raw = str(req_obj.get("mp") or "").strip()
+    mem_items = _normalize_ai_memories(
+        [x.strip() for x in re.split(r"[;；\n]+", f"{mem_raw}；{mem_pool_raw}") if x.strip()]
+        + (STATE.ai_memories if not mem_pool_raw and not mem_raw else [])
+    )
+    mem_on = req_obj.get("memOn") is not False
+    auto_mem = bool(STATE.ai_auto_memory_enabled) and (req_obj.get("autoMem") is not False) and mem_on
+
+    tools: List[Dict[str, Any]] = []
+    if ws_enabled:
+        tools.append(AI_TOOL_WEB_SEARCH)
+    tools.append(AI_TOOL_GET_TIME)
+    if mem_on:
+        # Only expose read_memory on-demand when watch did not already inject matched memories and memories exist
+        if mem_items and not mem_raw:
+            tools.append(AI_TOOL_READ_MEMORY)
+        tools.append(AI_TOOL_SAVE_MEMORY)
+
+    work_msgs: List[Dict[str, Any]] = [dict(m) for m in msgs]
+    if work_msgs and work_msgs[0].get("role") == "system":
+        hint_parts = [f"当前参考时间：{_format_local_datetime_str()}。"]
+        if ws_enabled:
+            hint_parts.append("遇到实时信息、新闻、游戏/角色资料、参数价格或不确定的事实时，优先调用 web_search 检索后再回答。")
+        if mem_on and mem_items and not mem_raw:
+            hint_parts.append("【智能读取记忆】仅当问题明显需要用户的个人偏好/身份/禁忌/目标时才调用 read_memory，普通常识/百科问题不要调用。")
+        if auto_mem:
+            hint_parts.append(
+                "【自动关键记忆】若用户在对话中透露有长期价值的个人关键信息（称呼、身份/职业、所在城市、年龄/生日、长期爱好、饮食忌口/过敏、正在备考或推进的目标、偏好的回复风格），请主动调用 save_memory 写入精简记忆（30字以内，避免记录一次性闲聊或提问）；若接口不支持工具调用，可在回复末尾附带 [[MEM:关键记忆]] 标记。"
+            )
+        elif mem_on:
+            hint_parts.append("仅当用户明确要求记住信息时调用 save_memory。")
+        work_msgs[0]["content"] = f"{work_msgs[0]['content']}\n" + "".join(hint_parts)
+
+    traces: List[Dict[str, str]] = []
+    mem_added: List[str] = []
+    total_in = 0
+    total_out = 0
+    last_model = str(provider.get("model") or "AI")
+    search_used = 0
+
+    async def emit_trace(kind: str, text: str, detail: str = "") -> None:
+        clean_t = str(text or "").strip()[:88]
+        if not clean_t:
+            return
+        entry = {"k": "call" if kind == "call" else "ok", "t": clean_t}
+        if not traces or traces[-1] != entry:
+            if len(traces) < 8:
+                traces.append(entry)
+        if on_trace is not None:
+            try:
+                await on_trace(entry["k"], clean_t, detail or clean_t)
+            except Exception:
+                pass
+
+    last_user_text = ""
+    for m in reversed(msgs):
+        if m.get("role") == "user":
+            last_user_text = str(m.get("content") or "").strip()
+            break
+
+    max_rounds = 3
+    for rnd in range(max_rounds):
+        cur_tools = tools if rnd < max_rounds - 1 else None
+        res = await call_ai_chat_api(provider, work_msgs, max_tokens=1024, tools=cur_tools)
+        if not res.get("ok") and res.get("toolsUnsupported") and rnd == 0:
+            # Graceful fallback for models/endpoints without OpenAI tool_calls support
+            if ws_enabled and _query_likely_needs_search(last_user_text):
+                q_str = last_user_text[:60]
+                await emit_trace("call", f'调用: web_search({{"query": "{q_str}"}})', "正在联网搜索...")
+                s_res, s_eng = await perform_web_search(q_str, max_results=3)
+                if s_res:
+                    await emit_trace("ok", f"搜索已完成 (保留{len(s_res)}条 · {s_eng})", "正在整理搜索结果...")
+                    work_msgs.append({"role": "system", "content": _format_search_results_for_llm(q_str, s_res)})
+                else:
+                    await emit_trace("ok", "搜索未命中结果，转为直接回答", "正在生成回复...")
+            res = await call_ai_chat_api(provider, work_msgs, max_tokens=1024, tools=None)
+            if not res.get("ok"):
+                res["traces"] = traces
+                return res
+            clean_c, inline_mems = _extract_inline_mem_tags(str(res.get("content") or ""))
+            res["content"] = clean_c or str(res.get("content") or "")
+            if auto_mem and inline_mems:
+                for im in inline_mems[:3]:
+                    if im not in mem_added and im not in mem_items:
+                        mem_added.append(im)
+                        mem_items.append(im)
+                        await emit_trace("call", f'调用: save_memory({{"content": "{im[:26]}"}})')
+                if mem_added:
+                    await emit_trace("ok", f"自动写入记忆 ({len(mem_added)}条)")
+            if mem_added:
+                STATE.ai_memories, _ = _merge_ai_memories(STATE.ai_memories, mem_added)
+                save_config()
+                res["memAdd"] = mem_added
+            res["traces"] = traces
+            res["ms"] = max(1, now_ms() - t_all)
+            return res
+
+        if not res.get("ok"):
+            res["traces"] = traces
+            return res
+
+        total_in += int(res.get("inTok") or 0)
+        total_out += int(res.get("outTok") or 0)
+        if res.get("model"):
+            last_model = str(res["model"])
+
+        tcs = res.get("toolCalls") or []
+        if not tcs or rnd >= max_rounds - 1:
+            final_text, inline_mems = _extract_inline_mem_tags(str(res.get("content") or ""))
+            if auto_mem and inline_mems:
+                new_inline = 0
+                for im in inline_mems[:3]:
+                    if im not in mem_added and im not in mem_items:
+                        mem_added.append(im)
+                        mem_items.append(im)
+                        new_inline += 1
+                        await emit_trace("call", f'调用: save_memory({{"content": "{im[:26]}"}})')
+                if new_inline > 0:
+                    await emit_trace("ok", f"自动写入记忆 ({new_inline}条)")
+            if mem_added:
+                STATE.ai_memories, _ = _merge_ai_memories(STATE.ai_memories, mem_added)
+                save_config()
+            return {
+                "ok": True,
+                "model": last_model,
+                "content": final_text or str(res.get("content") or ""),
+                "inTok": total_in,
+                "outTok": total_out,
+                "ms": max(1, now_ms() - t_all),
+                "traces": traces,
+                **({"memAdd": mem_added} if mem_added else {}),
+            }
+
+        # Append assistant tool-calling turn and execute each requested tool
+        work_msgs.append(
+            {
+                "role": "assistant",
+                "content": res.get("content") or None,
+                "tool_calls": tcs,
+            }
+        )
+        for tc in tcs:
+            tc_id = str(tc.get("id") or "call_1")
+            fn_info = tc.get("function") or {}
+            fn_name = str(fn_info.get("name") or "").strip()
+            args = _parse_tool_args(fn_info.get("arguments"))
+
+            if fn_name == "web_search":
+                q_str = str(args.get("query") or args.get("q") or last_user_text).strip()[:80]
+                await emit_trace("call", f'调用: web_search({{"query": "{q_str}"}})', "正在联网搜索...")
+                if search_used >= 3:
+                    tool_out = "已达本轮搜索次数上限，请基于已有结果直接回答。"
+                    await emit_trace("ok", "已达本轮搜索上限，正在整合结果")
+                else:
+                    search_used += 1
+                    s_res, s_eng = await perform_web_search(q_str, max_results=3)
+                    tool_out = _format_search_results_for_llm(q_str, s_res)
+                    if s_res:
+                        await emit_trace("ok", f"搜索已完成 (保留{len(s_res)}条 · {s_eng})", "搜索完成，模型思考中...")
+                    else:
+                        await emit_trace("ok", "搜索未命中结果，转为直接回答", "模型思考中...")
+            elif fn_name == "get_current_time":
+                await emit_trace("call", "调用: get_current_time({})", "正在读取系统时间...")
+                now_str = _format_local_datetime_str()
+                tool_out = f"当前本地时间：{now_str}"
+                await emit_trace("ok", f"读取系统时间 ({now_str})", "模型思考中...")
+            elif fn_name == "read_memory":
+                await emit_trace("call", "调用: read_memory({})", "正在读取长期记忆...")
+                all_mem = list(mem_items)
+                for m_new in mem_added:
+                    if m_new not in all_mem:
+                        all_mem.append(m_new)
+                if all_mem:
+                    tool_out = "已保存的用户长期记忆：" + "；".join(all_mem)
+                    await emit_trace("ok", f"智能读取记忆 (共{len(all_mem)}条)", "记忆已读取，模型思考中...")
+                else:
+                    tool_out = "当前暂无已保存的用户长期记忆。"
+                    await emit_trace("ok", "暂无已保存记忆", "模型思考中...")
+            elif fn_name == "save_memory":
+                mem_val = str(args.get("content") or args.get("memory") or "").strip()[:60]
+                await emit_trace("call", f'调用: save_memory({{"content": "{mem_val[:28]}"}})', "正在更新长期记忆...")
+                if mem_val and mem_val not in mem_added and mem_val not in mem_items:
+                    mem_added.append(mem_val)
+                    mem_items.append(mem_val)
+                tool_out = f"已记住：{mem_val}" if mem_val else "记忆内容为空，未保存。"
+                await emit_trace("ok", "记忆已更新" if mem_val else "记忆内容为空", "模型思考中...")
+            else:
+                await emit_trace("call", f"调用: {fn_name}()")
+                tool_out = f"不支持的工具：{fn_name}"
+
+            work_msgs.append({"role": "tool", "tool_call_id": tc_id, "name": fn_name, "content": tool_out})
+
+    return {"ok": False, "error": "工具调用轮次超限", "traces": traces}
+
+
+async def test_ai_connection() -> None:
+    if STATE.ai_busy:
+        return
+    prov = {
+        "name": STATE.ai_name.strip() or "测试",
+        "baseUrl": STATE.ai_base_url.strip(),
+        "apiKey": STATE.ai_api_key.strip(),
+        "model": STATE.ai_model.strip() or "deepseek-chat",
+    }
+    if not prov["baseUrl"] or not prov["apiKey"]:
+        set_status("请先填写 API 地址与 API Key", "warn")
+        rerender()
+        return
+    STATE.ai_busy = True
+    set_status(f"正在测试 {prov['model']} 连通性...", "info")
+    rerender()
+    try:
+        res = await call_ai_chat_api(
+            prov,
+            [{"role": "user", "content": "请只回复OK两个字母"}],
+            max_tokens=16,
+        )
+        if res.get("ok"):
+            ms = int(res.get("ms") or 0)
+            STATE.ai_last_log = f"测试成功 ({res.get('model')}, {ms}ms) @ {format_hhmmss()}"
+            set_status(f"接口连通正常：{res.get('model')}（{ms}ms）", "ok")
+        else:
+            STATE.ai_last_log = f"测试失败: {res.get('error')} @ {format_hhmmss()}"
+            set_status(str(res.get("error") or "接口测试失败"), "err")
+    finally:
+        STATE.ai_busy = False
+        rerender()
+
+
+def _expand_watch_ai_messages(req_obj: Dict[str, Any]) -> List[Dict[str, str]]:
+    msgs_raw = req_obj.get("messages")
+    if isinstance(msgs_raw, list) and msgs_raw:
+        out_full: List[Dict[str, str]] = []
+        for m in msgs_raw:
+            if isinstance(m, dict) and m.get("role") and m.get("content"):
+                out_full.append({"role": str(m["role"]), "content": str(m["content"])})
+        if out_full:
+            return out_full
+    q_list = req_obj.get("q")
+    if not isinstance(q_list, list) or not q_list:
+        return []
+    sys_txt = str(req_obj.get("sys") or STATE.ai_system_prompt or "你是小米穿戴设备上的 SparkBox AI 助手，请用简洁清晰的中文回答。").strip()
+    sk_ids_raw = req_obj.get("skIds")
+    sk_ids = [str(x).strip() for x in sk_ids_raw if str(x).strip()][:MAX_AI_SKILLS] if isinstance(sk_ids_raw, list) else []
+    sk_id = str(req_obj.get("skId") or "").strip()
+    if sk_id and sk_id not in sk_ids:
+        sk_ids.insert(0, sk_id)
+    if sk_ids and "当前激活" not in sys_txt and "当前同时激活" not in sys_txt:
+        matched_sks = [s for s in STATE.ai_skills if str(s.get("id") or "") in sk_ids and str(s.get("prompt") or "").strip()][:MAX_AI_SKILLS]
+        if len(matched_sks) == 1:
+            sys_txt = f"【当前激活技能/人格：{matched_sks[0].get('name', '')}】\n{matched_sks[0]['prompt']}\n\n{sys_txt}"
+        elif len(matched_sks) > 1:
+            sk_lines = [f"【当前同时激活 {len(matched_sks)} 个技能/人格】"]
+            for idx_s, sk_o in enumerate(matched_sks, 1):
+                sk_lines.append(f"{idx_s}. [{sk_o.get('name', '')}]：{str(sk_o['prompt'])[:320]}")
+            sys_txt = "\n".join(sk_lines) + "\n\n" + sys_txt
+    mem_txt = str(req_obj.get("mem") or "").strip()
+    if mem_txt:
+        sys_txt = f"{sys_txt}\n已记住的用户信息：{mem_txt}"
+    out: List[Dict[str, str]] = [{"role": "system", "content": sys_txt}]
+    for item in q_list:
+        if isinstance(item, list) and len(item) >= 2:
+            r = "assistant" if str(item[0]) == "a" else "user"
+            c = str(item[1] or "").strip()
+            if c:
+                out.append({"role": r, "content": c})
+        elif isinstance(item, dict) and item.get("c"):
+            r = "assistant" if str(item.get("r")) == "a" else "user"
+            out.append({"role": r, "content": str(item["c"]).strip()})
+    return out if len(out) > 1 else []
+
+
+async def handle_watch_ai_request(msg: Dict[str, Any]) -> None:
+    req_id = str(msg.get("id") or "")
+    try:
+        seq = int(msg.get("seq"))
+        tot = max(1, int(msg.get("tot") or 1))
+    except Exception:
+        return
+    if not req_id or seq < 0 or seq >= tot:
+        return
+    if not STATE.active_addr:
+        await refresh_devices(register_recv=True)
+    if req_id in STATE.ai_done_ids:
+        await send_to_active_watch_raw(
+            compact_json({"v": PROTO_VERSION, "op": "ai_req_ack", "id": req_id, "seq": seq})
+        )
+        return
+    # Prune stale incomplete sessions (>60s)
+    now = now_ms()
+    for k in list(STATE.ai_req_sessions.keys()):
+        if now - int(STATE.ai_req_sessions[k].get("ts") or 0) > 60000:
+            STATE.ai_req_sessions.pop(k, None)
+    enc = str(msg.get("enc") or "")
+    sess = STATE.ai_req_sessions.setdefault(req_id, {"parts": {}, "tot": tot, "enc": enc, "ts": now})
+    sess["tot"] = tot
+    if enc:
+        sess["enc"] = enc
+    sess["ts"] = now
+    part_text = str(msg.get("b") if msg.get("b") is not None else (msg.get("body") or ""))
+    sess["parts"][seq] = part_text
+    if len(sess["parts"]) < tot:
+        # Intermediate chunk: ACK immediately so watch advances to seq+1
+        await send_to_active_watch_raw(
+            compact_json({"v": PROTO_VERSION, "op": "ai_req_ack", "id": req_id, "seq": seq})
+        )
+        STATE.ai_last_log = f"接收手表 AI 请求分片 {len(sess['parts'])}/{tot} @ {format_hhmmss()}"
+        rerender_throttled()
+        return
+    full_raw = "".join(sess["parts"].get(i, "") for i in range(tot))
+    use_b64 = sess.get("enc") == "b64"
+    STATE.ai_req_sessions.pop(req_id, None)
+    STATE.ai_done_ids.append(req_id)
+    if len(STATE.ai_done_ids) > 24:
+        STATE.ai_done_ids = STATE.ai_done_ids[-24:]
+    try:
+        if use_b64:
+            pad = "=" * ((4 - (len(full_raw) % 4)) % 4)
+            full = base64.b64decode(full_raw + pad).decode("utf-8", errors="replace")
+        else:
+            full = full_raw
+        req_obj = json.loads(full)
+    except Exception as e:
+        STATE.ai_last_log = f"手表 AI 请求解析失败: {e} @ {format_hhmmss()}"
+        rerender()
+        await start_chunk_tx(
+            "ai_reply",
+            "AI 回复",
+            compact_json({"id": req_id, "ok": False, "error": "请求数据解析失败"}),
+            "AI 请求解析失败",
+            "err",
+            safe_mtu=True,
+        )
+        return
+
+    # Priority 1: Use the API URL & Key saved on the watch directly (if carried in ai_req),
+    # and auto-cache it into the plugin's persistent config so plugin never forgets it!
+    watch_url = str(req_obj.get("u") or req_obj.get("baseUrl") or "").strip()
+    watch_key = str(req_obj.get("k") or req_obj.get("apiKey") or "").strip()
+    watch_model = str(req_obj.get("model") or req_obj.get("m") or "").strip()
+    watch_pid = str(req_obj.get("providerId") or req_obj.get("pid") or "").strip()
+    watch_name = str(req_obj.get("pn") or req_obj.get("name") or "").strip()
+    watch_sys = str(req_obj.get("sys") or "").strip()
+    if watch_url and watch_key:
+        prov = _import_watch_provider(
+            watch_url,
+            watch_key,
+            model=watch_model,
+            name=watch_name,
+            pid=watch_pid,
+            sys_prompt=watch_sys,
+        )
+    else:
+        prov = _resolve_ai_provider(watch_pid, watch_model)
+    if not prov or not prov.get("baseUrl") or not prov.get("apiKey"):
+        STATE.ai_last_log = f"手表 AI 请求失败：缺少 API 地址或 Key @ {format_hhmmss()}"
+        set_status("缺少 API 配置：请在手环升级至 v1.0.25 或在插件「AI 助手」填写 Key", "warn")
+        rerender()
+        await start_chunk_tx(
+            "ai_reply",
+            "AI 回复",
+            compact_json({"id": req_id, "ok": False, "error": "缺少 API Key：请先在插件填写并同步，或升级手环端自动随请求携带"}),
+            "手表 AI 请求缺少 API 配置",
+            "warn",
+            safe_mtu=True,
+        )
+        return
+
+    msgs = _expand_watch_ai_messages(req_obj)
+    if not msgs:
+        await start_chunk_tx(
+            "ai_reply",
+            "AI 回复",
+            compact_json({"id": req_id, "ok": False, "error": "对话内容为空"}),
+            "手表 AI 请求为空",
+            "warn",
+            safe_mtu=True,
+        )
+        return
+
+    # Single combined ACK + thinking status packet (avoids 0ms back-to-back BLE collision)
+    st_ok, st_err = await send_to_active_watch_raw(
+        compact_json(
+            {
+                "v": PROTO_VERSION,
+                "op": "ai_status",
+                "id": req_id,
+                "seq": seq,
+                "status": "thinking",
+                "detail": f"插件正在请求 {prov['model']}...",
+            }
+        )
+    )
+    if not st_ok:
+        STATE.ai_last_log = f"回发状态失败: {st_err} @ {format_hhmmss()}"
+    STATE.ai_busy = True
+    STATE.ai_last_log = f"正在代连 {prov['model']}... @ {format_hhmmss()}"
+    set_status(f"正在为手表代连 AI（{prov['model']}）...", "info")
+    rerender()
+
+    async def _push_live_trace(kind: str, tr_text: str, detail_text: str) -> None:
+        STATE.ai_last_log = f"{tr_text[:48]} @ {format_hhmmss()}"
+        rerender_throttled()
+        pkt_obj = {
+            "v": PROTO_VERSION,
+            "op": "ai_status",
+            "id": req_id,
+            "status": "tool",
+            "detail": _trim_utf8_text(detail_text, 72),
+            "tk": kind,
+            "tr": _trim_utf8_text(tr_text, 140),
+        }
+        await send_to_active_watch_raw(compact_json(pkt_obj))
+
+    try:
+        try:
+            res = await run_ai_agent_turn(prov, msgs, req_obj, on_trace=_push_live_trace)
+        except Exception as e:
+            res = {"ok": False, "error": f"插件请求异常: {e}"}
+        res["id"] = req_id
+        if res.get("ok"):
+            tok = int(res.get("inTok") or 0) + int(res.get("outTok") or 0)
+            tr_cnt = len(res.get("traces") or [])
+            tr_suffix = f" · {tr_cnt}次调用" if tr_cnt else ""
+            STATE.ai_last_log = f"已代答 {res.get('model')} ({tok} tok{tr_suffix} · {res.get('ms')}ms) @ {format_hhmmss()}"
+            done_msg = f"已回传 AI 回复（{res.get('model')} · {tok} tokens）"
+            done_lvl = "ok"
+        else:
+            STATE.ai_last_log = f"代连失败: {res.get('error')} @ {format_hhmmss()}"
+            done_msg = str(res.get("error") or "AI 请求失败")
+            done_lvl = "err"
+        await start_chunk_tx(
+            "ai_reply",
+            "AI 回复",
+            compact_json(res),
+            done_msg,
+            done_lvl,
+            safe_mtu=True,
+        )
+    finally:
+        STATE.ai_busy = False
+        rerender()
 
 
 async def dispatch_remote_webhook(webhook_url: str, cmd: str) -> Tuple[bool, str]:
@@ -2921,6 +4971,12 @@ async def probe_watch_app_version(addr: str) -> None:
             if getattr(a, "package_name", "") == WATCH_PKG_NAME:
                 found = a
                 break
+        if found is None:
+            for a in app_list:
+                aname = str(getattr(a, "app_name", "") or "").lower()
+                if "sparkbox" in aname:
+                    found = a
+                    break
         if found is not None:
             STATE.watch_app_installed = True
             STATE.watch_app_info = found
@@ -2968,20 +5024,30 @@ def _active_watch_pkg() -> str:
     return pkg or WATCH_PKG_NAME
 
 
-async def ensure_recv_registered(addr: str) -> None:
-    if not addr or addr in STATE.registered_addrs:
-        return
+async def ensure_recv_registered(addr: str, force: bool = False) -> bool:
+    if not addr:
+        return False
+    if force:
+        STATE.registered_addrs.discard(addr)
+    if addr in STATE.registered_addrs and not STATE.last_recv_reg_err:
+        return True
     pkg = _active_watch_pkg()
     try:
         await register.register_interconnect_recv(addr, pkg)
         STATE.registered_addrs.add(addr)
+        STATE.registered_pkg = pkg
         STATE.last_recv_reg_err = ""
+        return True
     except Err as e:
+        STATE.registered_addrs.discard(addr)
         STATE.last_recv_reg_err = str(e.value)
         print(f"[SparkBox] register_interconnect_recv({addr}, {pkg}) err: {e.value}")
+        return False
     except Exception as e:
+        STATE.registered_addrs.discard(addr)
         STATE.last_recv_reg_err = str(e)
         print(f"[SparkBox] register_interconnect_recv({addr}, {pkg}) exc: {e}")
+        return False
 
 
 async def refresh_devices(register_recv: bool = True, send_ping: bool = False) -> None:
@@ -3005,17 +5071,19 @@ async def refresh_devices(register_recv: bool = True, send_ping: bool = False) -
     if STATE.active_addr != prev_addr or not STATE.active_addr:
         reset_watch_version_state()
 
+    # Probe installed watch apps FIRST so AstroBox host populates ResourceComponent.quick_apps
+    # before register_interconnect_recv resolves app_name & pushes SYNC_PHONE_APP_STATUS(Connected).
+    if STATE.active_addr:
+        await probe_watch_app_version(STATE.active_addr)
+
     if register_recv:
         for d in STATE.devices:
             if d.addr:
                 await ensure_recv_registered(d.addr)
 
-    if STATE.active_addr:
-        await probe_watch_app_version(STATE.active_addr)
-
     if send_ping and STATE.active_addr:
         try:
-            await interconnect.send_qaic_message(STATE.active_addr, WATCH_PKG_NAME, build_ping_packet())
+            await interconnect.send_qaic_message(STATE.active_addr, _active_watch_pkg(), build_ping_packet())
         except Exception as e:
             print(f"[SparkBox] auto-ping({STATE.active_addr}) skipped: {e}")
 
@@ -3249,11 +5317,11 @@ async def _send_current_chunk() -> bool:
         pct = round(((idx + 1) / total) * 100)
         retry_note = f" (重试 {job['retries']}/{MAX_CHUNK_RETRIES})" if job["retries"] > 0 else ""
         set_status(
-            f"正在分片传输「{job['title']}」 {idx + 1}/{total} ({pct}%){retry_note}...",
+            f"正在同步「{job['title']}」 {idx + 1}/{total} ({pct}%){retry_note}...",
             "info",
             update_card=False,
         )
-        delay = CHUNK_ACK_TIMEOUT_MS if STATE.watch_supports_chunk_ack else CHUNK_PACED_DELAY_MS
+        delay = CHUNK_ACK_TIMEOUT_MS if (STATE.watch_supports_chunk_ack and not job.get("paced_fallback")) else CHUNK_PACED_DELAY_MS
         token = f"chunk:{job['tx']}:{idx}:{job['retries']}"
         try:
             job["timer_id"] = timer.set_timeout(delay, token)
@@ -3332,18 +5400,14 @@ async def start_chunk_tx(
     done_msg: str,
     done_level: str = "ok",
     extra: Optional[Dict[str, Any]] = None,
-    safe_mtu: bool = False,
+    safe_mtu: bool = True,
     clear_queue: bool = True,
 ) -> bool:
+    """Normal reliable 1-by-1 chunk transfer for weather/news/stocks/AI/notes/etc.
+    Strictly decoupled from the high-speed E-Book turbo burst engine.
+    """
     cancel_tx_job(clear_queue=clear_queue)
-    use_burst = (
-        STATE.watch_supports_turbo
-        or ("eb_turbo" in STATE.watch_caps)
-        or STATE.watch_version_code >= MIN_TURBO_VERSION_CODE
-    )
-    # Keep live feed packets at conservative 360B BLE MTU so weather/news/stocks never hit MTU drops
-    use_safe = safe_mtu or kind == "feed"
-    pkt_cap = MAX_PACKET_BYTES if use_safe else (640 if use_burst else MAX_PACKET_BYTES)
+    pkt_cap = MAX_CHUNK_BYTES if safe_mtu else MAX_PACKET_BYTES
     STATE.tx_attempt_seq += 1
     tx = f"tx_{now_ms() % 100000000}_{STATE.tx_attempt_seq}"
     job: Dict[str, Any] = {
@@ -3353,7 +5417,7 @@ async def start_chunk_tx(
         "body_text": body_text,
         "extra": extra,
         "pkt_cap": pkt_cap,
-        "want_burst": use_burst,
+        "want_burst": False,
         "parts": [],
         "use_burst": False,
         "queue": [],
@@ -3370,14 +5434,7 @@ async def start_chunk_tx(
         "done_msg": done_msg,
         "done_level": done_level,
     }
-    parts = _tx_rechunk(job, pkt_cap)
-    if len(parts) == 1 and pkt_cap > MAX_PACKET_BYTES:
-        # Avoid sending a single oversized packet on classic path when > 360B
-        pkt_cap = MAX_PACKET_BYTES
-        job["pkt_cap"] = pkt_cap
-        parts = _tx_rechunk(job, pkt_cap)
-    job["parts"] = parts
-    job["use_burst"] = use_burst and len(parts) > 1
+    job["parts"] = _tx_rechunk(job, pkt_cap)
     STATE.tx_job = job
     return await _send_current_chunk()
 
@@ -5055,13 +7112,17 @@ async def handle_timer_event(event_payload: str) -> None:
         return
     job["timer_id"] = 0
 
-    if STATE.watch_supports_chunk_ack:
+    if STATE.watch_supports_chunk_ack and not job.get("paced_fallback"):
         if retry < MAX_CHUNK_RETRIES:
             job["retries"] = retry + 1
+            # Re-register interconnect receiver on retry >= 1 in case watch RPK was reinstalled
+            if job["retries"] >= 1 and STATE.active_addr:
+                STATE.registered_addrs.discard(STATE.active_addr)
+                await ensure_recv_registered(STATE.active_addr)
             await _send_current_chunk()
         else:
             cancel_tx_job()
-            set_status("分片传输超时，请确认手表已打开 SparkBox 并亮屏靠近手机后重试", "err")
+            set_status("同步超时，请确认手表已打开 SparkBox 并亮屏靠近手机后重试", "err")
             rerender()
     else:
         job["idx"] = seq + 1
@@ -5512,6 +7573,7 @@ def render_ui_tree(element_id: str) -> None:
             ("totp", "口令"),
             ("code", "生码"),
             ("feed", "资讯汇率"),
+            ("ai", "AI助手"),
             ("remote", "遥控备份"),
         ]
         if is_compact
@@ -5527,6 +7589,7 @@ def render_ui_tree(element_id: str) -> None:
             ("totp", "动态口令"),
             ("code", "快捷生码"),
             ("feed", "资讯与汇率"),
+            ("ai", "AI 助手"),
             ("remote", "遥控与备份"),
         ]
     )
@@ -6584,6 +8647,419 @@ def render_ui_tree(element_id: str) -> None:
             )
         )
 
+    elif STATE.active_tab == "ai":
+        panel = panel.child(_panel_header("AI 助手", "接口 · Skills · 记忆管理", "#102342", "#60A5FA"))
+        ai_sub_bar = (
+            ui.Element(ui.ElementType.GRID, None)
+            .grid_template_columns("repeat(3, minmax(0, 1fr))")
+            .gap(6)
+            .width_full()
+            .child(
+                _btn(
+                    "接口配置",
+                    "action:ai_sub:api",
+                    bg="#153263" if STATE.ai_sub not in ("skills", "memory") else "#141A26",
+                    fg="#FFFFFF" if STATE.ai_sub not in ("skills", "memory") else "#94A3B8",
+                    border_color="#3B82F6" if STATE.ai_sub not in ("skills", "memory") else "#243046",
+                    pad_y=8,
+                    size=12,
+                    full_width=True,
+                )
+            )
+            .child(
+                _btn(
+                    f"Skills ({len(STATE.ai_skills)})",
+                    "action:ai_sub:skills",
+                    bg="#153263" if STATE.ai_sub == "skills" else "#141A26",
+                    fg="#FFFFFF" if STATE.ai_sub == "skills" else "#94A3B8",
+                    border_color="#3B82F6" if STATE.ai_sub == "skills" else "#243046",
+                    pad_y=8,
+                    size=12,
+                    full_width=True,
+                )
+            )
+            .child(
+                _btn(
+                    f"记忆 ({len(STATE.ai_memories)})",
+                    "action:ai_sub:memory",
+                    bg="#153263" if STATE.ai_sub == "memory" else "#141A26",
+                    fg="#FFFFFF" if STATE.ai_sub == "memory" else "#94A3B8",
+                    border_color="#3B82F6" if STATE.ai_sub == "memory" else "#243046",
+                    pad_y=8,
+                    size=12,
+                    full_width=True,
+                )
+            )
+        )
+        panel = panel.child(ai_sub_bar)
+        if STATE.ai_sub == "memory":
+            panel = panel.child(
+                _segmented_two(
+                    "自动关键记忆：开启",
+                    "action:ai_automem:on",
+                    STATE.ai_auto_memory_enabled,
+                    "自动关键记忆：关闭",
+                    "action:ai_automem:off",
+                    not STATE.ai_auto_memory_enabled,
+                )
+            )
+            mrev = STATE.ai_mem_form_rev
+            panel = panel.child(
+                _text_input(
+                    "手动添加一条关键记忆",
+                    STATE.ai_mem_input,
+                    "例如：用户名字：Felix / 不吃香菜 / 正在备考英语",
+                    "input:ai_mem_input",
+                    key=f"ai_mem_in_{mrev}",
+                )
+            )
+            mem_ops_1 = (
+                ui.Element(ui.ElementType.GRID, None)
+                .grid_template_columns("repeat(2, minmax(0, 1fr))")
+                .gap(8)
+                .width_full()
+                .child(_btn("添加到列表", "action:ai_mem_add", bg="#1D2A44", fg="#E2E8F0", border_color="#3B5580", pad_y=10, size=12, full_width=True))
+                .child(_btn("同步记忆到手环", "action:ai_mem_push", bg="#0D6EFF", fg="#FFFFFF", border_color="#3B82F6", pad_y=10, size=12, full_width=True))
+            )
+            panel = panel.child(mem_ops_1)
+            mem_ops_2 = (
+                ui.Element(ui.ElementType.GRID, None)
+                .grid_template_columns("repeat(2, minmax(0, 1fr))")
+                .gap(8)
+                .width_full()
+                .child(_btn("从手环读取记忆", "action:ai_mem_pull", bg="#162A4C", fg="#93C5FD", border_color="#2A4D87", pad_y=9, size=12, full_width=True))
+                .child(_btn("清空全部记忆", "action:ai_mem_clear", bg="#3A1820", fg="#FCA5A5", border_color="#6E2634", pad_y=9, size=12, full_width=True))
+            )
+            panel = panel.child(mem_ops_2)
+            mem_box = (
+                ui.Element(ui.ElementType.DIV, None)
+                .flex()
+                .flex_direction(ui.FlexDirection.COLUMN)
+                .gap(6)
+                .padding(10)
+                .radius(11)
+                .bg("#0D111A")
+                .border(1, "#20283A")
+                .width_full()
+                .child(
+                    ui.Element(
+                        ui.ElementType.P,
+                        f"已保存记忆 ({len(STATE.ai_memories)}/{MAX_AI_MEMORIES}，删除后点「同步记忆到手环」生效)",
+                    )
+                    .text_color("#94A3B8")
+                    .size(12)
+                )
+            )
+            if not STATE.ai_memories:
+                mem_box = mem_box.child(
+                    ui.Element(ui.ElementType.P, "暂无记忆。对话时会自动提取关键记忆，也可点上方「从手环读取记忆」。")
+                    .text_color("#64748B")
+                    .size(12)
+                )
+            else:
+                for idx_m, m_txt in enumerate(STATE.ai_memories[:MAX_AI_MEMORIES]):
+                    mrow = (
+                        ui.Element(ui.ElementType.DIV, None)
+                        .flex()
+                        .flex_direction(ui.FlexDirection.ROW)
+                        .gap(6)
+                        .width_full()
+                        .child(
+                            ui.Element(ui.ElementType.DIV, None)
+                            .flex()
+                            .padding(8)
+                            .radius(8)
+                            .bg("#161E2E")
+                            .border(1, "#243046")
+                            .width_full()
+                            .child(ui.Element(ui.ElementType.P, m_txt).text_color("#E2E8F0").size(12))
+                        )
+                        .child(
+                            _btn(
+                                "删",
+                                f"action:ai_mem_del:{idx_m}",
+                                bg="#3A1820",
+                                fg="#FCA5A5",
+                                border_color="#6E2634",
+                                pad_y=8,
+                                pad_x=10,
+                                size=11,
+                            )
+                        )
+                    )
+                    mem_box = mem_box.child(mrow)
+            panel = panel.child(mem_box)
+        elif STATE.ai_sub == "skills":
+            sk_presets = (
+                ui.Element(ui.ElementType.GRID, None)
+                .grid_template_columns("repeat(4, minmax(0, 1fr))")
+                .gap(6)
+                .width_full()
+                .child(_btn("猫娘助手", "action:ai_skill_preset:catgirl", bg="#261B3B", fg="#E9D5FF", border_color="#5B3A8C", pad_y=7, size=11, full_width=True))
+                .child(_btn("英语私教", "action:ai_skill_preset:english", bg="#162544", fg="#93C5FD", border_color="#294880", pad_y=7, size=11, full_width=True))
+                .child(_btn("费曼导师", "action:ai_skill_preset:feynman", bg="#162544", fg="#93C5FD", border_color="#294880", pad_y=7, size=11, full_width=True))
+                .child(_btn("高情商", "action:ai_skill_preset:eq", bg="#261B3B", fg="#E9D5FF", border_color="#5B3A8C", pad_y=7, size=11, full_width=True))
+            )
+            panel = panel.child(sk_presets)
+            panel = panel.child(
+                _btn(
+                    "导入 Skill 文件 (SKILL.md / .zip / .skill / .json / .txt)",
+                    "action:ai_pick_skill_file",
+                    bg="#162A4C",
+                    fg="#93C5FD",
+                    border_color="#2A4D87",
+                    pad_y=10,
+                    size=12,
+                    full_width=True,
+                )
+            )
+            srev = STATE.ai_skill_form_rev
+            panel = panel.child(
+                _text_input(
+                    "Skill 名称（可选，留空自动从内容解析）",
+                    STATE.ai_skill_name,
+                    "例如：毒舌猫娘 / 翻译官",
+                    "input:ai_skill_name",
+                    key=f"sk_name_{srev}",
+                )
+            )
+            panel = panel.child(
+                _text_input(
+                    "Skill 内容 / 人格设定（支持 YAML + Markdown 或直接粘贴纯文本）",
+                    STATE.ai_skill_body,
+                    "直接粘贴 SKILL.md、JSON 或人设描述，插件自动解析清洗后同步到手环",
+                    "input:ai_skill_body",
+                    multiline=True,
+                    height_px=108,
+                    key=f"sk_body_{srev}",
+                )
+            )
+            sk_ops = (
+                ui.Element(ui.ElementType.GRID, None)
+                .grid_template_columns("repeat(2, minmax(0, 1fr))")
+                .gap(8)
+                .width_full()
+                .child(_btn("解析并添加到列表", "action:ai_add_skill", bg="#1D2A44", fg="#E2E8F0", border_color="#3B5580", pad_y=10, size=12, full_width=True))
+                .child(_btn("同步 Skills 到手环", "action:ai_push_skills", bg="#0D6EFF", fg="#FFFFFF", border_color="#3B82F6", pad_y=10, size=12, full_width=True))
+            )
+            panel = panel.child(sk_ops)
+            if STATE.ai_skills:
+                sk_box = (
+                    ui.Element(ui.ElementType.DIV, None)
+                    .flex()
+                    .flex_direction(ui.FlexDirection.COLUMN)
+                    .gap(6)
+                    .padding(10)
+                    .radius(11)
+                    .bg("#0D111A")
+                    .border(1, "#20283A")
+                    .width_full()
+                    .child(
+                        ui.Element(
+                            ui.ElementType.P,
+                            f"已解析 Skills ({len(STATE.ai_skills)}/{MAX_AI_SKILLS} · 已激活 {len(STATE.ai_active_skill_ids)}/{MAX_AI_SKILLS}，点击可多选)",
+                        )
+                        .text_color("#94A3B8")
+                        .size(12)
+                    )
+                )
+                for sk in STATE.ai_skills[:MAX_AI_SKILLS]:
+                    sid = str(sk.get("id") or "")
+                    is_act = sid in STATE.ai_active_skill_ids
+                    tag = "人格" if sk.get("cat") == "persona" else "技能"
+                    plen = len(str(sk.get("prompt") or ""))
+                    row = (
+                        ui.Element(ui.ElementType.DIV, None)
+                        .flex()
+                        .flex_direction(ui.FlexDirection.ROW)
+                        .gap(6)
+                        .width_full()
+                        .child(
+                            _btn(
+                                f"{'● ' if is_act else ''}[{tag}] {sk.get('name') or 'Skill'} ({plen}字)",
+                                f"action:ai_skill_pick:{sid}",
+                                bg="#153263" if is_act else "#1A2233",
+                                fg="#FFFFFF" if is_act else "#CBD5E1",
+                                border_color="#3B82F6" if is_act else "#263148",
+                                pad_y=8,
+                                size=11,
+                                full_width=True,
+                            )
+                        )
+                        .child(
+                            _btn(
+                                "删",
+                                f"action:ai_skill_del:{sid}",
+                                bg="#3A1820",
+                                fg="#FCA5A5",
+                                border_color="#6E2634",
+                                pad_y=8,
+                                pad_x=10,
+                                size=11,
+                            )
+                        )
+                    )
+                    sk_box = sk_box.child(row)
+                panel = panel.child(sk_box)
+        else:
+            preset_row = (
+                ui.Element(ui.ElementType.GRID, None)
+                .grid_template_columns("repeat(4, minmax(0, 1fr))")
+                .gap(6)
+                .width_full()
+                .child(_btn("DeepSeek", "action:ai_preset:deepseek", bg="#162544", fg="#93C5FD", border_color="#294880", pad_y=7, size=11, full_width=True))
+                .child(_btn("智谱GLM", "action:ai_preset:glm", bg="#162544", fg="#93C5FD", border_color="#294880", pad_y=7, size=11, full_width=True))
+                .child(_btn("千问", "action:ai_preset:qwen", bg="#162544", fg="#93C5FD", border_color="#294880", pad_y=7, size=11, full_width=True))
+                .child(_btn("OpenAI", "action:ai_preset:openai", bg="#162544", fg="#93C5FD", border_color="#294880", pad_y=7, size=11, full_width=True))
+            )
+            panel = panel.child(preset_row)
+            rev = STATE.ai_form_rev
+            panel = panel.child(_text_input("供应商名称", STATE.ai_name, "DeepSeek / 自定义中转", "input:ai_name", key=f"ai_name_{rev}"))
+            panel = panel.child(_text_input("API 地址 (OpenAI 兼容)", STATE.ai_base_url, "https://api.deepseek.com/v1", "input:ai_url", key=f"ai_url_{rev}"))
+            panel = panel.child(_text_input("API Key", STATE.ai_api_key, "sk-...", "input:ai_key", key=f"ai_key_{rev}"))
+            panel = panel.child(_text_input("模型名称", STATE.ai_model, "deepseek-chat / gpt-4o-mini", "input:ai_model", key=f"ai_model_{rev}"))
+            panel = panel.child(_text_input("系统提示词", STATE.ai_system_prompt, "手环回复风格提示词", "input:ai_sys", key=f"ai_sys_{rev}"))
+            ws_box = (
+                ui.Element(ui.ElementType.DIV, None)
+                .flex()
+                .flex_direction(ui.FlexDirection.COLUMN)
+                .gap(6)
+                .padding(10)
+                .radius(11)
+                .bg("#0D111A")
+                .border(1, "#20283A")
+                .width_full()
+                .child(
+                    _segmented_two(
+                        "联网搜索：开启",
+                        "action:ai_ws:on",
+                        STATE.ai_web_search_enabled,
+                        "联网搜索：关闭",
+                        "action:ai_ws:off",
+                        not STATE.ai_web_search_enabled,
+                    )
+                )
+            )
+            if STATE.ai_web_search_enabled:
+                eng = STATE.ai_search_engine or "auto"
+                eng_row = (
+                    ui.Element(ui.ElementType.GRID, None)
+                    .grid_template_columns("repeat(4, minmax(0, 1fr))")
+                    .gap(6)
+                    .width_full()
+                    .child(_btn("自动", "action:ai_ws_eng:auto", bg="#153263" if eng == "auto" else "#1A2233", fg="#FFFFFF" if eng == "auto" else "#94A3B8", border_color="#3B82F6" if eng == "auto" else "#263148", pad_y=6, size=11, full_width=True))
+                    .child(_btn("360搜索", "action:ai_ws_eng:so", bg="#153263" if eng == "so" else "#1A2233", fg="#FFFFFF" if eng == "so" else "#94A3B8", border_color="#3B82F6" if eng == "so" else "#263148", pad_y=6, size=11, full_width=True))
+                    .child(_btn("DDG", "action:ai_ws_eng:ddg", bg="#153263" if eng == "ddg" else "#1A2233", fg="#FFFFFF" if eng == "ddg" else "#94A3B8", border_color="#3B82F6" if eng == "ddg" else "#263148", pad_y=6, size=11, full_width=True))
+                    .child(_btn("API Key", "action:ai_ws_eng:api", bg="#153263" if eng == "api" else "#1A2233", fg="#FFFFFF" if eng == "api" else "#94A3B8", border_color="#3B82F6" if eng == "api" else "#263148", pad_y=6, size=11, full_width=True))
+                )
+                ws_box = ws_box.child(eng_row)
+                if eng == "api":
+                    ws_box = ws_box.child(
+                        _text_input(
+                            "搜索 API Key（支持 Tavily tvly-... 或 博查 Key）",
+                            STATE.ai_search_api_key,
+                            "tvly-... 或博查 API Key",
+                            "input:ai_ws_key",
+                            key=f"ai_ws_key_{rev}",
+                        )
+                    )
+            panel = panel.child(ws_box)
+            panel = panel.child(
+                _btn(
+                    "处理中..." if STATE.ai_busy else "保存并同步到手表",
+                    "action:ai_push_cfg",
+                    bg="#0D6EFF" if not STATE.ai_busy else "#253042",
+                    fg="#FFFFFF",
+                    border_color="#3B82F6",
+                    pad_y=12,
+                    size=14,
+                    full_width=True,
+                    is_disabled=STATE.ai_busy,
+                )
+            )
+            ai_ops = (
+                ui.Element(ui.ElementType.GRID, None)
+                .grid_template_columns("repeat(3, minmax(0, 1fr))")
+                .gap(6)
+                .width_full()
+                .child(_btn("从手环导入", "action:ai_pull_from_watch", bg="#1E293B", fg="#E2E8F0", border_color="#334155", pad_y=9, size=11, full_width=True))
+                .child(_btn("新增供应商", "action:ai_add_provider", bg="#162A4C", fg="#93C5FD", border_color="#2A4D87", pad_y=9, size=11, full_width=True))
+                .child(_btn("测试连通性", "action:ai_test", bg="#0F3527", fg="#6EE7B7", border_color="#10B981", pad_y=9, size=11, full_width=True, is_disabled=STATE.ai_busy))
+            )
+            panel = panel.child(ai_ops)
+            if STATE.ai_providers:
+                prov_box = (
+                    ui.Element(ui.ElementType.DIV, None)
+                    .flex()
+                    .flex_direction(ui.FlexDirection.COLUMN)
+                    .gap(6)
+                    .padding(10)
+                    .radius(11)
+                    .bg("#0D111A")
+                    .border(1, "#20283A")
+                    .width_full()
+                    .child(ui.Element(ui.ElementType.P, f"已保存供应商 ({len(STATE.ai_providers)}/{MAX_AI_PROVIDERS})").text_color("#94A3B8").size(12))
+                )
+                for p in STATE.ai_providers[:MAX_AI_PROVIDERS]:
+                    pid = str(p.get("id") or "")
+                    is_act = pid == STATE.ai_active_id
+                    row = (
+                        ui.Element(ui.ElementType.DIV, None)
+                        .flex()
+                        .flex_direction(ui.FlexDirection.ROW)
+                        .gap(6)
+                        .width_full()
+                        .child(
+                            _btn(
+                                f"{'● ' if is_act else ''}{p.get('name') or '接口'} · {p.get('model') or ''} ({_mask_api_key(p.get('apiKey') or '')})",
+                                f"action:ai_pick:{pid}",
+                                bg="#153263" if is_act else "#1A2233",
+                                fg="#FFFFFF" if is_act else "#CBD5E1",
+                                border_color="#3B82F6" if is_act else "#263148",
+                                pad_y=8,
+                                size=11,
+                                full_width=True,
+                            )
+                        )
+                        .child(
+                            _btn(
+                                "删",
+                                f"action:ai_del:{pid}",
+                                bg="#3A1820",
+                                fg="#FCA5A5",
+                                border_color="#6E2634",
+                                pad_y=8,
+                                pad_x=10,
+                                size=11,
+                            )
+                        )
+                    )
+                    prov_box = prov_box.child(row)
+                panel = panel.child(prov_box)
+        panel = panel.child(
+            ui.Element(ui.ElementType.P, f"代理记录：{STATE.ai_last_log}")
+            .text_color("#94A3B8")
+            .size(12)
+        )
+        if STATE.last_recv_reg_err:
+            ai_rx_txt = f"回传监听异常：{STATE.last_recv_reg_err}（请点击顶部「Ping」重新授权）"
+            ai_rx_col = "#FCA5A5"
+        elif STATE.active_addr and STATE.active_addr in STATE.registered_addrs:
+            ai_rx_txt = f"回传监听：已注册 ({STATE.registered_pkg or _active_watch_pkg()}) · 已收 {STATE.raw_ic_events} 包"
+            if STATE.last_rx_op:
+                ai_rx_txt += f" · op={STATE.last_rx_op}"
+            if STATE.last_ic_err:
+                ai_rx_txt += f" · 错:{STATE.last_ic_err[:40]}"
+            ai_rx_col = "#FCA5A5" if STATE.last_ic_err else ("#6EE7B7" if STATE.raw_ic_events > 0 else "#94A3B8")
+        else:
+            ai_rx_txt = "回传监听：未注册（请点击顶部「刷新」或「Ping」）"
+            ai_rx_col = "#FBBF24"
+        panel = panel.child(
+            ui.Element(ui.ElementType.P, ai_rx_txt)
+            .text_color(ai_rx_col)
+            .size(11)
+        )
+
     else:  # remote & backup
         panel = panel.child(_panel_header("遥控与备份", "备份 · Webhook", "#2B2214", "#FBBF24"))
         bk_box = (
@@ -6707,6 +9183,26 @@ def render_ui_tree(element_id: str) -> None:
             .text_color("#6EE7B7")
             .size(11)
         )
+    if STATE.last_recv_reg_err:
+        rx_diag = f"回传监听失败: {STATE.last_recv_reg_err}（请在 AstroBox 授权接收互联消息）"
+        rx_col = "#FCA5A5"
+    elif STATE.active_addr and STATE.active_addr in STATE.registered_addrs:
+        rx_diag = f"回传监听: 已注册 ({STATE.registered_pkg or _active_watch_pkg()}) · 收包 {STATE.raw_ic_events}"
+        if STATE.last_rx_op:
+            rx_diag += f" · op={STATE.last_rx_op}"
+        if STATE.last_ic_err:
+            rx_diag += f" · 异常: {STATE.last_ic_err[:48]}"
+        elif STATE.last_raw_ic and (STATE.last_rx_op in ("", "raw") or STATE.rx_count == 0):
+            rx_diag += f" · 原始: {STATE.last_raw_ic[:64]}"
+        rx_col = "#FCA5A5" if STATE.last_ic_err else ("#6EE7B7" if STATE.raw_ic_events > 0 else "#94A3B8")
+    else:
+        rx_diag = "回传监听: 未注册"
+        rx_col = "#FBBF24"
+    footer = footer.child(
+        ui.Element(ui.ElementType.P, rx_diag)
+        .text_color(rx_col)
+        .size(11)
+    )
     root = root.child(footer)
 
     ui.render(element_id, root)
@@ -6896,117 +9392,144 @@ class Event(exports.Event):
             return ""
 
         if event_type == event_types.EventType.INTERCONNECT_MESSAGE:
-            msg = parse_watch_message(event_payload)
-            if not msg:
-                return ""
-            src_addr = str(msg.get("_addr") or "").strip()
-            if src_addr and (not STATE.active_addr or (src_addr != STATE.active_addr and STATE.ebook_job is None and STATE.tx_job is None)):
-                STATE.active_addr = src_addr
-                save_config()
-            STATE.watch_app_installed = True
-            STATE.rx_count += 1
-            STATE.last_watch_rx_ms = now_ms()
-            op = msg.get("op")
-            caps = msg.get("cap")
-            if isinstance(caps, str) and caps.strip():
-                caps = [c.strip() for c in caps.split(",") if c.strip()]
-            if isinstance(caps, list):
-                for c in caps:
-                    if isinstance(c, str) and c.strip():
-                        STATE.watch_caps.add(c.strip())
-                if "chunk_ack" in STATE.watch_caps:
-                    STATE.watch_supports_chunk_ack = True
-                if "eb_turbo" in STATE.watch_caps:
-                    STATE.watch_supports_turbo = True
-
-            ver_str = str(msg.get("ver") or "").strip()
-            if ver_str:
-                STATE.watch_version_name = ver_str
+            STATE.raw_ic_events += 1
+            STATE.last_raw_ic = repr(event_payload)[:100] if not isinstance(event_payload, str) else event_payload[:100]
             try:
-                v_code = int(msg.get("verCode") or 0)
-                if v_code > 0:
-                    STATE.watch_version_code = v_code
-                    if v_code >= MIN_TURBO_VERSION_CODE:
+                msg = parse_watch_message(event_payload)
+                if not msg:
+                    STATE.last_rx_op = "empty"
+                    rerender()
+                    return ""
+                src_addr = str(msg.get("_addr") or "").strip()
+                if src_addr and (not STATE.active_addr or (src_addr != STATE.active_addr and STATE.ebook_job is None and STATE.tx_job is None)):
+                    STATE.active_addr = src_addr
+                    save_config()
+                STATE.watch_app_installed = True
+                STATE.rx_count += 1
+                STATE.last_watch_rx_ms = now_ms()
+                STATE.last_ic_err = ""
+                op = str(msg.get("op") or "").strip()
+                STATE.last_rx_op = op or "none"
+                caps = msg.get("cap")
+                if isinstance(caps, str) and caps.strip():
+                    caps = [c.strip() for c in caps.split(",") if c.strip()]
+                if isinstance(caps, list):
+                    for c in caps:
+                        if isinstance(c, str) and c.strip():
+                            STATE.watch_caps.add(c.strip())
+                    if "chunk_ack" in STATE.watch_caps:
+                        STATE.watch_supports_chunk_ack = True
+                    if "eb_turbo" in STATE.watch_caps:
                         STATE.watch_supports_turbo = True
-            except Exception:
-                pass
 
-            if op in ("pong", "hello", "ping"):
-                model = msg.get("model") or "Vela Watch"
-                shape = msg.get("shape") or "watch"
-                w = msg.get("width") or ""
-                h = msg.get("height") or ""
-                dim = f" {w}x{h}" if w and h else ""
-                ver_tag = f" v{STATE.watch_version_name}" if STATE.watch_version_name else ""
-                STATE.last_watch_info = f"{model} ({shape}{dim}){ver_tag}"
-                set_status("手表握手成功，互联通道畅通", "ok")
-                if op in ("hello", "ping"):
-                    await send_to_active_watch(build_pong_packet())
-            elif op == "eb_ack":
-                STATE.watch_caps.add("ebook_v2")
-                STATE.watch_supports_chunk_ack = True
-                await handle_eb_ack(msg)
-                return ""
-            elif op == "backup_part":
-                handle_backup_part(msg)
-                return ""
-            elif op == "chunk_ack":
-                tx = str(msg.get("tx") or "")
+                ver_str = str(msg.get("ver") or "").strip()
+                if ver_str:
+                    STATE.watch_version_name = ver_str
                 try:
-                    seq = int(msg.get("seq"))
+                    v_code = int(msg.get("verCode") or 0)
+                    if v_code > 0:
+                        STATE.watch_version_code = v_code
+                        if v_code >= MIN_TURBO_VERSION_CODE:
+                            STATE.watch_supports_turbo = True
                 except Exception:
-                    seq = -1
-                if tx and (seq >= 0 or msg.get("miss") is not None):
-                    await handle_chunk_ack(tx, seq, msg)
-                return ""
-            elif op == "ack":
-                if msg.get("tx") and STATE.tx_job and STATE.tx_job.get("tx") == msg.get("tx"):
-                    done_msg = STATE.tx_job.get("done_msg") or "手表已确认接收并保存到本地"
-                    done_lvl = STATE.tx_job.get("done_level") or "ok"
-                    if msg.get("ok"):
-                        cancel_tx_job(clear_queue=False)
-                        if STATE.tx_queue:
-                            await _start_next_queued_tx()
-                            return ""
-                        set_status(done_msg, done_lvl)
+                    pass
+
+                if op in ("pong", "hello", "ping"):
+                    model = msg.get("model") or "Vela Watch"
+                    shape = msg.get("shape") or "watch"
+                    w = msg.get("width") or ""
+                    h = msg.get("height") or ""
+                    dim = f" {w}x{h}" if w and h else ""
+                    ver_tag = f" v{STATE.watch_version_name}" if STATE.watch_version_name else ""
+                    STATE.last_watch_info = f"{model} ({shape}{dim}){ver_tag}"
+                    set_status("手表握手成功，互联通道畅通", "ok")
+                    if op in ("hello", "ping"):
+                        await send_to_active_watch(build_pong_packet())
+                elif op == "eb_ack":
+                    STATE.watch_caps.add("ebook_v2")
+                    STATE.watch_supports_chunk_ack = True
+                    await handle_eb_ack(msg)
+                    return ""
+                elif op == "backup_part":
+                    handle_backup_part(msg)
+                    return ""
+                elif op == "chunk_ack":
+                    tx = str(msg.get("tx") or "")
+                    try:
+                        seq = int(msg.get("seq"))
+                    except Exception:
+                        seq = -1
+                    if tx and (seq >= 0 or msg.get("miss") is not None):
+                        await handle_chunk_ack(tx, seq, msg)
+                    return ""
+                elif op == "ack":
+                    if msg.get("tx") and STATE.tx_job and STATE.tx_job.get("tx") == msg.get("tx"):
+                        done_msg = STATE.tx_job.get("done_msg") or "手表已确认接收并保存到本地"
+                        done_lvl = STATE.tx_job.get("done_level") or "ok"
+                        if msg.get("ok"):
+                            cancel_tx_job(clear_queue=False)
+                            if STATE.tx_queue:
+                                await _start_next_queued_tx()
+                                return ""
+                            set_status(done_msg, done_lvl)
+                        else:
+                            cancel_tx_job(clear_queue=True)
+                            set_status("手表返回保存失败，请重试", "err")
+                    elif msg.get("ok"):
+                        set_status("手表已确认接收并保存到本地", "ok")
                     else:
-                        cancel_tx_job(clear_queue=True)
-                        set_status("手表返回保存失败，请重试", "err")
-                elif msg.get("ok"):
-                    set_status("手表已确认接收并保存到本地", "ok")
-                else:
-                    set_status("手表返回接收失败，请重试", "err")
-            elif op == "remote":
-                cmd = str(msg.get("cmd") or "")
-                ok, detail = await dispatch_remote_webhook(STATE.remote_webhook_url, cmd)
-                STATE.last_remote_cmd = f"{cmd} -> {detail} @ {format_hhmmss()}"
-                set_status(detail, "ok" if ok else "warn")
-                ack_pkt = json.dumps(
-                    {
-                        "v": PROTO_VERSION,
-                        "op": "remote_ack",
-                        "cmd": cmd,
-                        "ok": ok,
-                        "detail": detail,
-                        "ts": now_ms(),
-                    },
-                    ensure_ascii=False,
-                )
-                await send_to_active_watch(ack_pkt)
-            elif op == "pull" and msg.get("kind") == "feed":
-                await fetch_and_push_live_feed()
-                return ""
-            elif op == "export_note":
-                note_obj = (
-                    msg["data"]
-                    if isinstance(msg.get("data"), dict)
-                    else {"title": msg.get("title") or "未命名便签", "content": msg.get("content") or ""}
-                )
-                STATE.received_notes.insert(0, note_obj)
-                STATE.received_notes = STATE.received_notes[:20]
-                ntitle = note_obj.get("title") or "未命名便签"
-                set_status(f"收到手表回传便签「{ntitle}」", "ok")
-            rerender()
+                        set_status("手表返回接收失败，请重试", "err")
+                elif op == "remote":
+                    cmd = str(msg.get("cmd") or "")
+                    ok, detail = await dispatch_remote_webhook(STATE.remote_webhook_url, cmd)
+                    STATE.last_remote_cmd = f"{cmd} -> {detail} @ {format_hhmmss()}"
+                    set_status(detail, "ok" if ok else "warn")
+                    ack_pkt = json.dumps(
+                        {
+                            "v": PROTO_VERSION,
+                            "op": "remote_ack",
+                            "cmd": cmd,
+                            "ok": ok,
+                            "detail": detail,
+                            "ts": now_ms(),
+                        },
+                        ensure_ascii=False,
+                    )
+                    await send_to_active_watch(ack_pkt)
+                elif op == "pull" and msg.get("kind") == "feed":
+                    await fetch_and_push_live_feed()
+                    return ""
+                elif op == "pull" and msg.get("kind") == "ai_cfg":
+                    await push_ai_config_to_watch()
+                    return ""
+                elif op == "ai_req":
+                    await handle_watch_ai_request(msg)
+                    return ""
+                elif op == "ai_cfg_export":
+                    await handle_watch_ai_cfg_export(msg)
+                    return ""
+                elif op == "ai_mem_export":
+                    await handle_watch_ai_mem_export(msg)
+                    return ""
+                elif op == "raw":
+                    raw_txt = str(msg.get("text") or "")[:90]
+                    STATE.ai_last_log = f"收到未识别回包: {raw_txt} @ {format_hhmmss()}"
+                elif op == "export_note":
+                    note_obj = (
+                        msg["data"]
+                        if isinstance(msg.get("data"), dict)
+                        else {"title": msg.get("title") or "未命名便签", "content": msg.get("content") or ""}
+                    )
+                    STATE.received_notes.insert(0, note_obj)
+                    STATE.received_notes = STATE.received_notes[:20]
+                    ntitle = note_obj.get("title") or "未命名便签"
+                    set_status(f"收到手表回传便签「{ntitle}」", "ok")
+                rerender()
+            except Exception as e:
+                STATE.last_ic_err = f"{type(e).__name__}: {e}"
+                STATE.ai_last_log = f"处理回包异常: {STATE.last_ic_err} @ {format_hhmmss()}"
+                print(f"[SparkBox] INTERCONNECT_MESSAGE error: {STATE.last_ic_err}")
+                rerender()
         return ""
 
     async def on_ui_event(self, event_id: str, event: ui.Event, event_payload: str) -> str:
@@ -7075,6 +9598,39 @@ class Event(exports.Event):
             return ""
         if eid == "input:mq_input":
             STATE.mq_input = extract_input_value(event_payload)
+            return ""
+        if eid == "input:ai_name":
+            STATE.ai_name = extract_input_value(event_payload).strip()
+            save_config()
+            return ""
+        if eid == "input:ai_url":
+            STATE.ai_base_url = extract_input_value(event_payload).strip()
+            save_config()
+            return ""
+        if eid == "input:ai_key":
+            STATE.ai_api_key = extract_input_value(event_payload).strip()
+            save_config()
+            return ""
+        if eid == "input:ai_model":
+            STATE.ai_model = extract_input_value(event_payload).strip()
+            save_config()
+            return ""
+        if eid == "input:ai_sys":
+            STATE.ai_system_prompt = extract_input_value(event_payload).strip()
+            save_config()
+            return ""
+        if eid == "input:ai_ws_key":
+            STATE.ai_search_api_key = extract_input_value(event_payload).strip()
+            save_config()
+            return ""
+        if eid == "input:ai_skill_name":
+            STATE.ai_skill_name = extract_input_value(event_payload).strip()
+            return ""
+        if eid == "input:ai_skill_body":
+            STATE.ai_skill_body = extract_input_value(event_payload)
+            return ""
+        if eid == "input:ai_mem_input":
+            STATE.ai_mem_input = extract_input_value(event_payload).strip()
             return ""
 
         if event != ui.Event.CLICK:
@@ -7326,15 +9882,37 @@ class Event(exports.Event):
                 STATE.active_addr = addrs[(idx + 1) % len(addrs)]
                 save_config()
                 reset_watch_version_state()
-                await ensure_recv_registered(STATE.active_addr)
                 await probe_watch_app_version(STATE.active_addr)
+                await ensure_recv_registered(STATE.active_addr)
                 set_status(f"已切换目标设备: {active_device_label()}", "info")
                 rerender()
             return ""
 
         if eid == "action:ping":
+            if not STATE.active_addr:
+                await refresh_devices(register_recv=True, send_ping=False)
+            if not STATE.active_addr:
+                set_status("未发现已连接设备，请先在 AstroBox 连接手表/手环", "warn")
+                rerender()
+                return ""
+            if STATE.watch_app_info is None:
+                await probe_watch_app_version(STATE.active_addr)
+            reg_ok = await ensure_recv_registered(
+                STATE.active_addr,
+                force=(STATE.rx_count == 0 or bool(STATE.last_recv_reg_err)),
+            )
+            if not reg_ok and STATE.last_recv_reg_err:
+                set_status(
+                    f"回传监听注册失败({STATE.last_recv_reg_err})，请在 AstroBox 允许接收互联消息权限后重试",
+                    "err",
+                )
+                rerender()
+                return ""
             if await send_to_active_watch(build_ping_packet()):
-                set_status("已发送 Ping 握手包，等待手表回应...", "info")
+                set_status(
+                    f"已发送 Ping（监听已注册 {_active_watch_pkg()}），等待手表回应...",
+                    "info",
+                )
                 rerender()
             return ""
 
@@ -7416,6 +9994,231 @@ class Event(exports.Event):
 
         if eid == "action:push_fx":
             await push_fx_rates()
+            return ""
+
+        if eid.startswith("action:ai_sub:"):
+            sub = eid.split(":")[-1]
+            STATE.ai_sub = sub if sub in ("api", "skills", "memory") else "api"
+            rerender()
+            return ""
+
+        if eid.startswith("action:ai_automem:"):
+            STATE.ai_auto_memory_enabled = eid.split(":")[-1] == "on"
+            save_config()
+            set_status("已开启 AI 自动关键记忆" if STATE.ai_auto_memory_enabled else "已关闭 AI 自动关键记忆", "ok")
+            rerender()
+            return ""
+
+        if eid == "action:ai_mem_add":
+            txt = STATE.ai_mem_input.strip()[:60]
+            if len(txt) < 2:
+                set_status("请先输入至少 2 个字的记忆内容", "warn")
+                rerender()
+                return ""
+            STATE.ai_memories, added = _merge_ai_memories(STATE.ai_memories, [txt])
+            STATE.ai_mem_input = ""
+            STATE.ai_mem_form_rev += 1
+            save_config()
+            set_status(f"已添加记忆「{txt}」，点「同步记忆到手环」生效" if added else "该记忆已存在", "ok" if added else "info")
+            rerender()
+            return ""
+
+        if eid == "action:ai_mem_push":
+            await push_ai_memories_to_watch()
+            return ""
+
+        if eid == "action:ai_mem_pull":
+            await pull_ai_memories_from_watch()
+            return ""
+
+        if eid == "action:ai_mem_clear":
+            STATE.ai_memories = []
+            STATE.ai_mem_form_rev += 1
+            save_config()
+            set_status("已清空插件记忆列表（点「同步记忆到手环」同步清空手环）", "info")
+            rerender()
+            return ""
+
+        if eid.startswith("action:ai_mem_del:"):
+            try:
+                idx_m = int(eid.split(":")[-1])
+                if 0 <= idx_m < len(STATE.ai_memories):
+                    removed = STATE.ai_memories.pop(idx_m)
+                    save_config()
+                    set_status(f"已删除记忆「{removed[:20]}」（点「同步记忆到手环」生效）", "info")
+                    rerender()
+            except Exception:
+                pass
+            return ""
+
+        if eid.startswith("action:ai_ws:"):
+            STATE.ai_web_search_enabled = eid.split(":")[-1] == "on"
+            save_config()
+            set_status("已开启 AI 联网搜索" if STATE.ai_web_search_enabled else "已关闭 AI 联网搜索", "ok")
+            rerender()
+            return ""
+
+        if eid.startswith("action:ai_ws_eng:"):
+            eng = eid.split(":")[-1]
+            if eng in ("auto", "so", "ddg", "api"):
+                STATE.ai_search_engine = eng
+                save_config()
+                eng_names = {"auto": "自动免费搜索", "so": "360搜索", "ddg": "DuckDuckGo", "api": "自定义搜索 API Key"}
+                set_status(f"联网搜索引擎已切换：{eng_names[eng]}", "info")
+                rerender()
+            return ""
+
+        if eid.startswith("action:ai_skill_preset:"):
+            pk = eid.split(":")[-1]
+            if pk in AI_SKILL_PRESETS:
+                sk = dict(AI_SKILL_PRESETS[pk])
+                _merge_skills_into_state([sk], activate_first=True)
+                STATE.ai_skill_name = sk["name"]
+                STATE.ai_skill_body = sk["prompt"]
+                STATE.ai_skill_form_rev += 1
+                set_status(f"已载入预设 Skill「{sk['name']}」，点「同步 Skills 到手环」生效", "ok")
+                rerender()
+            return ""
+
+        if eid == "action:ai_pick_skill_file":
+            fname, raw_bytes, err = await pick_local_file_bytes()
+            if err:
+                set_status(err, "info" if "取消" in err else "warn")
+                rerender()
+                return ""
+            try:
+                parsed_list = parse_skill_bytes(fname or "SKILL.md", raw_bytes or b"")
+                cnt = _merge_skills_into_state(parsed_list, activate_first=True)
+                first = parsed_list[0]
+                STATE.ai_skill_name = first["name"]
+                STATE.ai_skill_body = first["prompt"]
+                STATE.ai_skill_form_rev += 1
+                set_status(f"已解析「{fname}」并导入 {cnt} 个 Skill（当前：{first['name']}），点「同步 Skills 到手环」即可使用", "ok")
+            except Exception as e:
+                set_status(f"解析 Skill 文件失败: {e}", "err")
+            rerender()
+            return ""
+
+        if eid == "action:ai_add_skill":
+            raw_b = STATE.ai_skill_body.strip()
+            if not raw_b:
+                set_status("请先粘贴 Skill / 人格提示词，或点上方导入文件", "warn")
+                rerender()
+                return ""
+            parsed_list = parse_skill_text(raw_b, fallback_name=STATE.ai_skill_name.strip())
+            if not parsed_list:
+                set_status("未能解析出有效 Skill 内容", "warn")
+                rerender()
+                return ""
+            if STATE.ai_skill_name.strip() and len(parsed_list) == 1:
+                parsed_list[0]["name"] = STATE.ai_skill_name.strip()[:20]
+            cnt = _merge_skills_into_state(parsed_list, activate_first=True)
+            first = parsed_list[0]
+            STATE.ai_skill_name = ""
+            STATE.ai_skill_body = ""
+            STATE.ai_skill_form_rev += 1
+            set_status(f"已解析添加 {cnt} 个 Skill（{first['name']}），点「同步 Skills 到手环」生效", "ok")
+            rerender()
+            return ""
+
+        if eid == "action:ai_push_skills":
+            await push_ai_skills_to_watch()
+            return ""
+
+        if eid.startswith("action:ai_skill_pick:"):
+            sid = eid.split(":", 2)[-1]
+            for sk in STATE.ai_skills:
+                if sk.get("id") == sid:
+                    if sid in STATE.ai_active_skill_ids:
+                        STATE.ai_active_skill_ids = [x for x in STATE.ai_active_skill_ids if x != sid]
+                        msg_st = f"已停用 Skill：「{sk.get('name')}」（当前激活 {len(STATE.ai_active_skill_ids)}/{MAX_AI_SKILLS}）"
+                    elif len(STATE.ai_active_skill_ids) >= MAX_AI_SKILLS:
+                        msg_st = f"最多同时激活 {MAX_AI_SKILLS} 个 Skills，请先取消一个"
+                    else:
+                        STATE.ai_active_skill_ids.append(sid)
+                        msg_st = f"已激活 Skill：「{sk.get('name')}」（当前激活 {len(STATE.ai_active_skill_ids)}/{MAX_AI_SKILLS}）"
+                    STATE.ai_active_skill_id = STATE.ai_active_skill_ids[0] if STATE.ai_active_skill_ids else ""
+                    STATE.ai_skill_name = str(sk.get("name") or "")
+                    STATE.ai_skill_body = str(sk.get("prompt") or "")
+                    STATE.ai_skill_form_rev += 1
+                    save_config()
+                    set_status(msg_st, "ok")
+                    rerender()
+                    break
+            return ""
+
+        if eid.startswith("action:ai_skill_del:"):
+            sid = eid.split(":", 2)[-1]
+            STATE.ai_skills = [s for s in STATE.ai_skills if s.get("id") != sid]
+            STATE.ai_active_skill_ids = [x for x in STATE.ai_active_skill_ids if x != sid]
+            STATE.ai_active_skill_id = STATE.ai_active_skill_ids[0] if STATE.ai_active_skill_ids else ""
+            STATE.ai_skills_dirty_del = True
+            save_config()
+            set_status("已删除所选 Skill（同步到手环后更新）", "info")
+            rerender()
+            return ""
+
+        if eid.startswith("action:ai_preset:"):
+            pk = eid.split(":")[-1]
+            if pk in AI_PRESETS:
+                nm, url, mdl = AI_PRESETS[pk]
+                STATE.ai_name = nm
+                STATE.ai_base_url = url
+                STATE.ai_model = mdl
+                STATE.ai_form_rev += 1
+                save_config()
+                set_status(f"已填入 {nm} 预设地址与模型，请补充 API Key", "info")
+                rerender()
+            return ""
+
+        if eid == "action:ai_pull_from_watch":
+            await pull_ai_config_from_watch()
+            return ""
+
+        if eid == "action:ai_add_provider":
+            if not STATE.ai_base_url.strip():
+                set_status("请先填写 API 地址", "warn")
+                rerender()
+                return ""
+            p = _upsert_current_ai_provider(force_new=True)
+            if p:
+                set_status(f"已添加供应商「{p['name']}」({p['model']})", "ok")
+            rerender()
+            return ""
+
+        if eid == "action:ai_push_cfg":
+            await push_ai_config_to_watch()
+            return ""
+
+        if eid == "action:ai_test":
+            await test_ai_connection()
+            return ""
+
+        if eid.startswith("action:ai_pick:"):
+            pid = eid.split(":", 2)[-1]
+            for p in STATE.ai_providers:
+                if p.get("id") == pid:
+                    STATE.ai_active_id = pid
+                    STATE.ai_name = str(p.get("name") or "")
+                    STATE.ai_base_url = str(p.get("baseUrl") or "")
+                    STATE.ai_api_key = str(p.get("apiKey") or "")
+                    STATE.ai_model = str(p.get("model") or "")
+                    STATE.ai_form_rev += 1
+                    save_config()
+                    set_status(f"已切换当前 AI 接口：{STATE.ai_name} ({STATE.ai_model})", "ok")
+                    rerender()
+                    break
+            return ""
+
+        if eid.startswith("action:ai_del:"):
+            pid = eid.split(":", 2)[-1]
+            STATE.ai_providers = [p for p in STATE.ai_providers if p.get("id") != pid]
+            if STATE.ai_active_id == pid:
+                STATE.ai_active_id = STATE.ai_providers[0]["id"] if STATE.ai_providers else ""
+            STATE.ai_providers_dirty_del = True
+            save_config()
+            set_status("已删除所选供应商（点「保存并同步到手表」同步删除）", "info")
+            rerender()
             return ""
 
         if eid.startswith("action:clip_to:"):
@@ -7641,6 +10444,8 @@ class Event(exports.Event):
 
     async def on_ui_render(self, element_id: str) -> None:
         STATE.ui_element_id = element_id
+        if not STATE.ai_api_key and not STATE.ai_providers:
+            load_saved_config()
         try:
             size = await ui.get_render_size()
             STATE.render_width = int(size.width or 0)
@@ -7655,11 +10460,11 @@ class Event(exports.Event):
                 set_status(f"已发现 {len(STATE.devices)} 台设备 · {ver_lbl}", "ok")
             rerender()
         else:
-            if STATE.active_addr and STATE.active_addr not in STATE.registered_addrs:
-                await ensure_recv_registered(STATE.active_addr)
             if STATE.active_addr and STATE.watch_version_code == 0 and STATE.watch_app_installed is None:
                 await probe_watch_app_version(STATE.active_addr)
-                rerender()
+            if STATE.active_addr and (STATE.active_addr not in STATE.registered_addrs or STATE.last_recv_reg_err):
+                await ensure_recv_registered(STATE.active_addr)
+            rerender()
 
     async def on_card_render(self, card_id: str) -> None:
         STATE.last_card_id = card_id

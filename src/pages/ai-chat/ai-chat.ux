@@ -1,0 +1,1075 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+
+    <scroll id="chatScroll" class="scroll-body" scroll-y="true" bounces="true">
+      <div class="chat-wrap">
+        <div class="status-strip">
+          <div class="model-tag" onclick="openSettings">
+            <text class="model-txt">{{ activeModelLabel }}</text>
+          </div>
+          <div class="skill-tag {{activeSkillCount > 0 ? 'skill-tag-on' : ''}}" onclick="openSkillsManager">
+            <text class="skill-txt">{{ activeSkillLabel }}</text>
+          </div>
+          <div class="new-tag" onclick="createNewSession">
+            <text class="new-txt">+ 新会话</text>
+          </div>
+        </div>
+
+        <stack if="{{messages.length === 0 && !busy}}" class="hero-ai">
+          <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
+          <div class="hero-ai-inner">
+            <text class="text-md">SparkBox AI 助手</text>
+            <text class="text-xs mt-6">{{ hasProvider ? "支持插件代理联网与多轮记忆，点击下方输入提问" : "请先在手机 AstroBox 插件「AI 助手」同步 API 地址与 Key" }}</text>
+            <div class="row-wrap mt-10">
+              <div class="chip" onclick="sendQuick('写一句简短的早安问候')"><text class="chip-text">早安问候</text></div>
+              <div class="chip" onclick="sendQuick('用三句话科普量子计算')"><text class="chip-text">量子科普</text></div>
+              <div class="chip" onclick="sendQuick('给我3个提高专注力的小技巧')"><text class="chip-text">专注技巧</text></div>
+            </div>
+            <div if="{{!hasProvider}}" class="btn-sm btn-sm-active mt-8" onclick="pullConfigNow">
+              <text class="btn-sm-text">从 AstroBox 插件同步配置</text>
+            </div>
+          </div>
+        </stack>
+
+        <div for="{{m in messages}}" class="msg-row {{m.role === 'user' ? 'msg-right' : 'msg-left'}}">
+          <div if="{{m.role === 'user'}}" class="bubble-user">
+            <text class="bubble-user-txt">{{ m.content }}</text>
+          </div>
+          <div else class="bubble-ai">
+            <div class="row-between">
+              <text class="ai-meta-model">{{ m.model || activeModelLabel }}</text>
+              <text if="{{m.memSaved}}" class="ai-mem-tag" onclick="openMemoryManager">记忆已更新</text>
+            </div>
+            <div if="{{m.traces && m.traces.length > 0}}" class="trace-box mt-4">
+              <text for="{{tr in m.traces}}" class="trace-line {{tr.k === 'call' ? 'trace-call' : 'trace-ok'}}">{{ tr.t }}</text>
+            </div>
+            <text class="bubble-ai-txt mt-6">{{ m.content }}</text>
+            <text if="{{m.meta}}" class="ai-meta-foot mt-6">{{ m.meta }}</text>
+          </div>
+        </div>
+
+        <div if="{{busy}}" class="bubble-ai">
+          <div class="row-between">
+            <text class="ai-meta-model">{{ activeModelLabel }}</text>
+            <div class="cancel-chip" onclick="cancelPending"><text class="cancel-txt">取消</text></div>
+          </div>
+          <div if="{{liveTraces.length > 0}}" class="trace-box mt-6">
+            <text for="{{tr in liveTraces}}" class="trace-line {{tr.k === 'call' ? 'trace-call' : 'trace-ok'}}">{{ tr.t }}</text>
+          </div>
+          <text class="text-sm mt-6">{{ busyText }}</text>
+        </div>
+      </div>
+    </scroll>
+
+    <div if="{{showSessions}}" class="drawer-mask">
+      <div class="drawer-card">
+        <div class="row-between mb-8">
+          <text class="text-md">会话记录 ({{ sessions.length }})</text>
+          <div class="btn-sm" onclick="toggleSessions"><text class="btn-sm-text">关闭</text></div>
+        </div>
+        <scroll class="drawer-scroll" scroll-y="true">
+          <div class="col-full">
+            <div
+              for="{{s in sessions}}"
+              class="sess-item {{s.id === activeSessionId ? 'sess-active' : ''}}"
+              onclick="selectSession(s.id)"
+            >
+              <div class="col flex-1">
+                <text class="sess-title">{{ s.title || "新会话" }}</text>
+                <text class="text-xs mt-4">{{ s.messages.length }} 条消息</text>
+              </div>
+              <div class="del-btn" onclick="deleteSession(s.id)"><text class="del-btn-txt">删</text></div>
+            </div>
+          </div>
+        </scroll>
+        <div class="row-between mt-8">
+          <div class="btn-ai-soft flex-1 mr-6" onclick="createNewSession"><text class="btn-text">+ 新对话</text></div>
+          <div class="btn-mem-soft" onclick="openMemoryManager"><text class="btn-mem-txt">记忆({{ memoryList.length }})</text></div>
+        </div>
+      </div>
+    </div>
+
+    <div if="{{!showSessions}}" class="dock-wrap">
+      <div class="dock-sess" onclick="toggleSessions">
+        <text class="dock-sess-txt">会话</text>
+      </div>
+      <div class="dock-web {{webSearch ? 'dock-web-on' : ''}}" onclick="toggleWebSearch">
+        <text class="dock-web-txt {{webSearch ? 'dock-web-txt-on' : ''}}">{{ webSearch ? "联网" : "搜关" }}</text>
+      </div>
+      <div class="dock-input" onclick="openInput">
+        <text class="dock-input-txt">{{ busy ? "思考中..." : "点击输入" }}</text>
+      </div>
+    </div>
+
+    <sb-header
+      title="{{headerTitle}}"
+      right-icon="settings"
+      onrightclick="openSettings"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, setJson} from "../../common/utils/storage"
+import {
+  loadAiConfig,
+  saveAiConfig,
+  getActiveProvider,
+  loadAiSkills,
+  getActiveSkills,
+  composeSystemPrompt,
+  loadAiSessions,
+  saveAiSessions,
+  loadAiMemory,
+  saveAiMemory,
+  extractMemoryItems,
+  selectRelevantMemories,
+  mergeMemoryList,
+  recordAiUsage,
+  directAiChat
+} from "../../common/utils/ai-store"
+import {
+  initAiInterconnect,
+  probeAiConnection,
+  requestAiConfigSync,
+  sendAiChatRequest,
+  cancelAiSend,
+  setAiAwake,
+  subscribeAiEvents
+} from "../../common/utils/interconnect-ai"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  private: {
+    headerTitle: "AI 助手",
+    connMode: "plugin",
+    webSearch: true,
+    autoMemory: true,
+    hasProvider: false,
+    activeModelLabel: "未配置",
+    sessions: [],
+    activeSessionId: "",
+    messages: [],
+    memoryList: [],
+    busy: false,
+    busyText: "正在发送至 AstroBox 插件...",
+    liveTraces: [],
+    pendingReqId: "",
+    showSessions: false,
+    activeSkillCount: 0,
+    activeSkillLabel: "Skills"
+  },
+  onInit() {
+    this._cfg = null
+    this._skillStore = {activeId: "", activeIds: [], items: []}
+    this._timeoutId = null
+    initAiInterconnect()
+    this._unsub = subscribeAiEvents((ev) => {
+      if (!ev) return
+      if (ev.type === "ai_cfg" && ev.config) {
+        this.applyConfig(ev.config)
+        showToast("已同步 AI 接口配置")
+      } else if (ev.type === "ai_skills" && ev.skills) {
+        this.applySkills(ev.skills)
+        showToast(`已同步 ${ev.skills.items ? ev.skills.items.length : 0} 个 Skills`)
+      } else if (ev.type === "ai_memory" && Array.isArray(ev.memory)) {
+        this.memoryList = ev.memory.slice(0, 24)
+        showToast(`已同步 ${this.memoryList.length} 条记忆`)
+      } else if (ev.type === "ai_status") {
+        if (this.busy && (!ev.id || ev.id === this.pendingReqId)) {
+          if (ev.tr) this.pushLiveTrace(ev.tk || "ok", ev.tr)
+          this.busyText = ev.detail || "插件正在请求模型..."
+          this.scrollToBottom()
+        }
+      } else if (ev.type === "ai_progress") {
+        if (this.busy) {
+          this.busyText = ev.detail || "正在接收回复..."
+        }
+      } else if (ev.type === "ai_reply" && ev.reply) {
+        this.handleAiReply(ev.reply)
+      }
+    })
+    this.loadAll()
+  },
+  onShow() {
+    initAiInterconnect()
+    loadAiConfig((cfg) => this.applyConfig(cfg))
+    loadAiSkills((sk) => this.applySkills(sk))
+    loadAiMemory((mem) => {
+      this.memoryList = mem
+    })
+    this.consumeImeInput()
+  },
+  onBackPress() {
+    if (this.showSessions) {
+      this.showSessions = false
+      return true
+    }
+    return false
+  },
+  onDestroy() {
+    this.clearPendingTimer()
+    cancelAiSend()
+    if (this._unsub) {
+      this._unsub()
+      this._unsub = null
+    }
+    triggerGC()
+  },
+  clearPendingTimer() {
+    if (this._timeoutId) {
+      clearTimeout(this._timeoutId)
+      this._timeoutId = null
+    }
+  },
+  loadAll() {
+    loadAiConfig((cfg) => this.applyConfig(cfg))
+    loadAiSkills((sk) => this.applySkills(sk))
+    loadAiMemory((mem) => {
+      this.memoryList = mem
+    })
+    loadAiSessions((list) => {
+      if (list && list.length > 0) {
+        this.sessions = list
+        this.selectSession(list[0].id, true)
+      } else {
+        this.createNewSession(true)
+      }
+    })
+  },
+  applyConfig(cfg) {
+    this._cfg = cfg
+    this.connMode = cfg && cfg.connMode === "fetch" ? "fetch" : "plugin"
+    this.webSearch = !cfg || cfg.webSearch !== false
+    this.autoMemory = !cfg || cfg.autoMemory !== false
+    const p = getActiveProvider(cfg)
+    this.hasProvider = !!(p && (p.baseUrl || p.model))
+    this.activeModelLabel = p ? p.model || p.name || "已配置" : "未配置"
+  },
+  openMemoryManager() {
+    vibrateShort()
+    this.showSessions = false
+    router.push({uri: "/pages/ai-settings", params: {mode: "memory"}})
+  },
+  toggleWebSearch() {
+    vibrateShort()
+    this.webSearch = !this.webSearch
+    saveAiConfig({webSearch: this.webSearch}, (ok, norm) => {
+      if (norm) this._cfg = norm
+      showToast(this.webSearch ? "已开启联网搜索" : "已关闭联网搜索")
+    })
+  },
+  pushLiveTrace(kind, text) {
+    const clean = String(text || "").trim().slice(0, 88)
+    if (!clean) return
+    const k = kind === "call" ? "call" : "ok"
+    for (let i = 0; i < this.liveTraces.length; i++) {
+      if (this.liveTraces[i].t === clean) return
+    }
+    if (this.liveTraces.length >= 8) return
+    this.liveTraces = this.liveTraces.concat([{k, t: clean}])
+  },
+  applySkills(skStore) {
+    const st = skStore && typeof skStore === "object" ? skStore : {activeId: "", activeIds: [], items: []}
+    this._skillStore = st
+    const acts = getActiveSkills(st)
+    this.activeSkillCount = acts.length
+    if (acts.length === 0) this.activeSkillLabel = "Skills"
+    else if (acts.length === 1) this.activeSkillLabel = acts[0].name.slice(0, 6)
+    else this.activeSkillLabel = "技能" + acts.length + "/5"
+  },
+  openSkillsManager() {
+    vibrateShort()
+    this.showSessions = false
+    router.push({uri: "/pages/ai-settings", params: {mode: "skills"}})
+  },
+  consumeImeInput() {
+    getJson("ime_result", null, (res) => {
+      const hasPending = !!(res && res.target === "ai_chat" && res.text && Date.now() - (Number(res.ts) || 0) <= 60000)
+      if (!hasPending) {
+        if (!this.busy) probeAiConnection()
+        return
+      }
+      const txt = String(res.text).trim()
+      setJson("ime_result", null, () => {
+        if (txt) {
+          setTimeout(() => this.sendUserMessage(txt), 150)
+        }
+      })
+    })
+  },
+  openInput() {
+    vibrateShort()
+    if (this.busy) {
+      showToast("正在等待回复，请稍候")
+      return
+    }
+    router.push({
+      uri: "/pages/ai-input",
+      params: {target: "ai_chat", placeholder: "输入你想问的问题...", sendLabel: "发送"}
+    })
+  },
+  openSettings() {
+    vibrateShort()
+    router.push({uri: "/pages/ai-settings", params: {}})
+  },
+  pullConfigNow() {
+    vibrateShort()
+    requestAiConfigSync((ok) => {
+      showToast(ok ? "已向 AstroBox 插件请求 AI 配置" : "未连接 AstroBox 插件，请先打开手机插件")
+    })
+  },
+  toggleSessions() {
+    vibrateShort()
+    this.showSessions = !this.showSessions
+  },
+  createNewSession(silent) {
+    if (!silent) vibrateShort()
+    this.clearPendingTimer()
+    cancelAiSend()
+    this.busy = false
+    this.liveTraces = []
+    this.pendingReqId = ""
+    const s = {id: "s_" + Date.now(), title: "新会话", ts: Date.now(), messages: []}
+    const next = [s].concat(this.sessions.slice(0, 9))
+    this.sessions = next
+    this.activeSessionId = s.id
+    this.messages = []
+    this.headerTitle = "AI 助手"
+    this.showSessions = false
+    saveAiSessions(next)
+  },
+  selectSession(sid, silent) {
+    if (!silent) vibrateShort()
+    for (let i = 0; i < this.sessions.length; i++) {
+      if (this.sessions[i].id === sid) {
+        const s = this.sessions[i]
+        this.activeSessionId = s.id
+        this.messages = Array.isArray(s.messages) ? s.messages.slice() : []
+        this.headerTitle = s.title && s.title !== "新会话" ? s.title : "AI 助手"
+        this.showSessions = false
+        this.scrollToBottom()
+        return
+      }
+    }
+  },
+  deleteSession(sid) {
+    vibrateShort()
+    const next = this.sessions.filter((s) => s.id !== sid)
+    this.sessions = next
+    saveAiSessions(next)
+    if (this.activeSessionId === sid) {
+      if (next.length > 0) this.selectSession(next[0].id, true)
+      else this.createNewSession(true)
+    }
+  },
+  persistActiveMessages() {
+    const list = this.sessions.slice()
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === this.activeSessionId) {
+        list[i] = Object.assign({}, list[i], {
+          title: this.headerTitle === "AI 助手" ? "新会话" : this.headerTitle,
+          ts: Date.now(),
+          messages: this.messages.slice(-16)
+        })
+        break
+      }
+    }
+    this.sessions = list
+    saveAiSessions(list)
+  },
+  scrollToBottom() {
+    setTimeout(() => {
+      try {
+        const el = this.$element("chatScroll")
+        if (el && typeof el.scrollTo === "function") el.scrollTo({top: 99999, behavior: "smooth"})
+      } catch (e) {}
+    }, 80)
+  },
+  sendQuick(text) {
+    vibrateShort()
+    this.sendUserMessage(text)
+  },
+  cancelPending() {
+    vibrateShort()
+    this.clearPendingTimer()
+    cancelAiSend()
+    this.busy = false
+    this.liveTraces = []
+    this.pendingReqId = ""
+    showToast("已取消本次请求")
+  },
+  buildCompactHistory() {
+    const recent = this.messages.slice(-6)
+    const out = []
+    for (let i = 0; i < recent.length; i++) {
+      const role = recent[i].role === "assistant" ? "a" : "u"
+      const txt = String(recent[i].content || "").slice(0, 220)
+      if (txt) out.push([role, txt])
+    }
+    return out
+  },
+  buildPromptMessages(relevantMems) {
+    const cfg = this._cfg || {}
+    const actSkills = getActiveSkills(this._skillStore)
+    const sys = composeSystemPrompt(cfg, actSkills, relevantMems || [])
+    const out = [{role: "system", content: sys}]
+    const recent = this.messages.slice(-6)
+    for (let i = 0; i < recent.length; i++) {
+      out.push({role: recent[i].role, content: String(recent[i].content || "").slice(0, 320)})
+    }
+    return out
+  },
+  sendUserMessage(text) {
+    if (this.busy) return
+    const clean = String(text || "").trim()
+    if (!clean) return
+
+    const cfg = this._cfg || {}
+    const memOn = cfg.memoryEnabled !== false
+    const actSkills = getActiveSkills(this._skillStore)
+    this.liveTraces = []
+
+    if (actSkills.length === 1) {
+      const skTag = actSkills[0].cat === "persona" ? "人格" : "技能"
+      this.pushLiveTrace("ok", `加载技能: [${skTag}] ${actSkills[0].name}`)
+    } else if (actSkills.length > 1) {
+      const names = actSkills.map((s) => s.name).join("、").slice(0, 56)
+      this.pushLiveTrace("ok", `加载技能 (${actSkills.length}个): ${names}`)
+    }
+
+    let memAdded = false
+    let relevantMems = []
+    if (memOn) {
+      let autoAdded = []
+      if (this.autoMemory) {
+        const extracted = extractMemoryItems(clean)
+        if (extracted.length > 0) {
+          const merged = mergeMemoryList(this.memoryList, extracted)
+          if (merged.added.length > 0) {
+            this.memoryList = merged.list
+            saveAiMemory(merged.list)
+            autoAdded = merged.added
+            memAdded = true
+          }
+        }
+      }
+      relevantMems = selectRelevantMemories(clean, this.memoryList)
+      if (relevantMems.length > 0) {
+        this.pushLiveTrace("ok", `智能读取记忆 (命中${relevantMems.length}条)`)
+      }
+      if (autoAdded.length > 0) {
+        for (let i = 0; i < autoAdded.length; i++) {
+          this.pushLiveTrace("call", `调用: save_memory({"content": "${autoAdded[i].slice(0, 24)}"})`)
+        }
+        this.pushLiveTrace("ok", `自动写入记忆 (${autoAdded.length}条)`)
+      }
+    }
+
+    if (this.messages.length === 0) {
+      this.headerTitle = clean.slice(0, 8)
+    }
+    this.messages = this.messages.concat([{role: "user", content: clean}])
+    this._pendingMemSaved = memAdded
+    this.persistActiveMessages()
+    this.scrollToBottom()
+
+    const reqId = "ai_" + (Date.now() % 1000000)
+    this.pendingReqId = reqId
+    this.busy = true
+    const prov = getActiveProvider(this._cfg)
+
+    if (this.connMode === "fetch") {
+      if (this.webSearch) {
+        this.pushLiveTrace("ok", "直连暂不支持网页搜索，建议切插件代理")
+      }
+      const promptMsgs = this.buildPromptMessages(relevantMems)
+      this.busyText = "直连模型思考中..."
+      directAiChat(prov, promptMsgs, (res) => {
+        if (this.pendingReqId !== reqId) return
+        res.id = reqId
+        this.handleAiReply(res)
+      })
+      return
+    }
+
+    this.busyText = this.webSearch ? "正在通过 AstroBox 插件联网..." : "正在请求 AstroBox 插件..."
+    this.clearPendingTimer()
+    this._timeoutId = setTimeout(() => {
+      if (!this.busy || this.pendingReqId !== reqId) return
+      cancelAiSend()
+      const snapTraces = this.liveTraces.slice()
+      this.liveTraces = []
+      this.busy = false
+      this.pendingReqId = ""
+      this.messages = this.messages.concat([
+        {
+          role: "assistant",
+          model: this.activeModelLabel,
+          content: "请求超时，请确认手机 AstroBox 插件已打开并已配置 API Key。",
+          traces: snapTraces
+        }
+      ])
+      this.persistActiveMessages()
+      this.scrollToBottom()
+    }, this.webSearch ? 85000 : 65000)
+
+    const payload = {
+      id: reqId,
+      pid: prov ? prov.id : "",
+      m: prov ? prov.model : "",
+      q: this.buildCompactHistory(),
+      ws: this.webSearch ? 1 : 0,
+      memOn,
+      autoMem: this.autoMemory
+    }
+    if (prov && prov.baseUrl) payload.u = prov.baseUrl
+    if (prov && prov.apiKey) payload.k = prov.apiKey
+    if (prov && prov.name) payload.pn = prov.name
+    if (actSkills.length > 0) {
+      payload.skId = actSkills[0].id
+      payload.skIds = actSkills.map((s) => s.id)
+      payload.sys = composeSystemPrompt(cfg, actSkills, []).slice(0, 1400)
+    } else if (cfg.systemPrompt) {
+      payload.sys = String(cfg.systemPrompt).slice(0, 220)
+    }
+    if (memOn && relevantMems.length > 0) {
+      payload.mem = relevantMems.join("；").slice(0, 260)
+    }
+    if (memOn && this.memoryList.length > 0) {
+      payload.mp = this.memoryList.slice(0, 12).join("；").slice(0, 280)
+    }
+    sendAiChatRequest(payload, (ok, errDetail) => {
+      if (!ok && this.pendingReqId === reqId) {
+        this.clearPendingTimer()
+        setAiAwake(false)
+        const snapTraces = this.liveTraces.slice()
+        this.liveTraces = []
+        this.busy = false
+        this.pendingReqId = ""
+        const reason = errDetail ? `（${errDetail}）` : ""
+        showToast("无法联系 AstroBox 插件")
+        this.messages = this.messages.concat([
+          {
+            role: "assistant",
+            model: "系统提示",
+            content: `插件联网发送失败${reason}。请打开手机 AstroBox 插件「AI 助手」页确认设备已连接。`,
+            traces: snapTraces
+          }
+        ])
+        this.persistActiveMessages()
+        this.scrollToBottom()
+      }
+    })
+  },
+  handleAiReply(rep) {
+    if (!rep) return
+    if (rep.id && this.pendingReqId && rep.id !== this.pendingReqId) return
+    this.clearPendingTimer()
+    this.busy = false
+    this.pendingReqId = ""
+
+    const mergedTraces = this.liveTraces.slice()
+    const seenTrace = {}
+    for (let i = 0; i < mergedTraces.length; i++) seenTrace[mergedTraces[i].t] = true
+    if (Array.isArray(rep.traces)) {
+      for (let i = 0; i < rep.traces.length && mergedTraces.length < 8; i++) {
+        const it = rep.traces[i]
+        const txt = String(typeof it === "string" ? it : (it && it.t) || "").trim().slice(0, 88)
+        if (!txt || seenTrace[txt]) continue
+        seenTrace[txt] = true
+        const k = (it && it.k === "call") || txt.indexOf("调用:") === 0 ? "call" : "ok"
+        mergedTraces.push({k, t: txt})
+      }
+    }
+    this.liveTraces = []
+
+    let memUpdated = !!this._pendingMemSaved
+    if (Array.isArray(rep.memAdd) && rep.memAdd.length > 0) {
+      const merged = mergeMemoryList(this.memoryList, rep.memAdd)
+      if (merged.added.length > 0) {
+        this.memoryList = merged.list
+        saveAiMemory(merged.list)
+        memUpdated = true
+      }
+    }
+    this._pendingMemSaved = false
+
+    if (!rep.ok) {
+      const errText = String(rep.error || "模型调用失败")
+      this.messages = this.messages.concat([{role: "assistant", model: "错误提示", content: errText, traces: mergedTraces}])
+      this.persistActiveMessages()
+      this.scrollToBottom()
+      return
+    }
+    const modelName = String(rep.model || this.activeModelLabel || "AI")
+    const inTok = Number(rep.inTok) || 0
+    const outTok = Number(rep.outTok) || 0
+    const totTok = inTok + outTok
+    const sec = rep.ms ? (Number(rep.ms) / 1000).toFixed(1) + "s" : ""
+    const metaParts = []
+    if (totTok > 0) metaParts.push(totTok + " tokens")
+    if (sec) metaParts.push(sec)
+    this.messages = this.messages.concat([
+      {
+        role: "assistant",
+        model: modelName,
+        content: String(rep.content || ""),
+        meta: metaParts.join(" · "),
+        memSaved: memUpdated,
+        traces: mergedTraces
+      }
+    ])
+    if (totTok > 0 || modelName) recordAiUsage(modelName, inTok, outTok)
+    this.persistActiveMessages()
+    this.scrollToBottom()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.bg-glow-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 210px;
+}
+
+.chat-wrap {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 106px 8px 98px 8px;
+}
+
+.status-strip {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.model-tag {
+  flex: 1;
+  height: 36px;
+  border-radius: 18px;
+  background-color: rgba(24, 28, 33, 0.9);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.18);
+  padding: 0 10px;
+  margin-right: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.model-txt {
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.86);
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.skill-tag {
+  height: 36px;
+  border-radius: 18px;
+  background-color: rgba(24, 28, 33, 0.9);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.18);
+  padding: 0 10px;
+  margin-right: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.skill-tag-on {
+  background-color: rgba(96, 62, 168, 0.34);
+  border-color: rgba(196, 168, 255, 0.48);
+}
+
+.skill-txt {
+  font-size: 15px;
+  color: #d8b4fe;
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.new-tag {
+  height: 36px;
+  border-radius: 18px;
+  background-color: rgba(45, 118, 235, 0.16);
+  border-width: 1px;
+  border-color: rgba(165, 212, 255, 0.34);
+  padding: 0 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+.new-txt {
+  font-size: 15px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.hero-ai {
+  width: 100%;
+  background-color: rgba(20, 26, 38, 0.9);
+  border-width: 2px;
+  border-color: rgba(165, 196, 236, 0.24);
+  border-radius: 34px;
+  margin-bottom: 8px;
+}
+
+.glass-sheen {
+  width: 100%;
+  height: 76px;
+  border-radius: 33px;
+  object-fit: fill;
+}
+
+.hero-ai-inner {
+  width: 100%;
+  flex-direction: column;
+  padding: 18px 20px;
+}
+
+.msg-row {
+  width: 100%;
+  flex-direction: row;
+  margin-bottom: 10px;
+}
+
+.msg-right {
+  justify-content: flex-end;
+}
+
+.msg-left {
+  justify-content: flex-start;
+}
+
+.bubble-user {
+  max-width: 86%;
+  border-radius: 24px;
+  background-color: rgba(45, 118, 235, 0.18);
+  border-width: 1px;
+  border-color: rgba(165, 212, 255, 0.36);
+  padding: 12px 16px;
+}
+
+.bubble-user-txt {
+  font-size: 22px;
+  color: #ffffff;
+  line-height: 30px;
+}
+
+.bubble-ai {
+  width: 96%;
+  flex-direction: column;
+  border-radius: 26px;
+  background-color: rgba(24, 28, 33, 0.92);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.16);
+  padding: 14px 16px;
+}
+
+.ai-meta-model {
+  font-size: 16px;
+  font-weight: bold;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.ai-mem-tag {
+  font-size: 15px;
+  color: #34d399;
+}
+
+.trace-box {
+  width: 100%;
+  flex-direction: column;
+  border-radius: 14px;
+  background-color: rgba(10, 16, 24, 0.72);
+  border-width: 1px;
+  border-color: rgba(52, 211, 153, 0.24);
+  padding: 7px 10px;
+}
+
+.trace-line {
+  font-size: 15px;
+  line-height: 21px;
+  margin-bottom: 2px;
+}
+
+.trace-call {
+  color: #38bdf8;
+}
+
+.trace-ok {
+  color: #34d399;
+}
+
+.bubble-ai-txt {
+  font-size: 22px;
+  color: #ffffff;
+  line-height: 31px;
+}
+
+.ai-meta-foot {
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.cancel-chip {
+  height: 30px;
+  border-radius: 15px;
+  background-color: rgba(236, 44, 48, 0.78);
+  padding: 0 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+.cancel-txt {
+  font-size: 15px;
+  color: #ffffff;
+}
+
+.dock-wrap {
+  position: absolute;
+  bottom: 12px;
+  left: 0;
+  width: 100%;
+  padding: 0 10px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dock-sess {
+  width: 72px;
+  height: 58px;
+  border-radius: 29px;
+  background-color: rgba(28, 32, 38, 0.92);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.18);
+  margin-right: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.dock-sess-txt {
+  font-size: 19px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.dock-web {
+  width: 64px;
+  height: 58px;
+  border-radius: 29px;
+  background-color: rgba(28, 32, 38, 0.92);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.16);
+  margin-right: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.dock-web-on {
+  background-color: rgba(14, 116, 144, 0.3);
+  border-color: rgba(56, 189, 248, 0.52);
+}
+
+.dock-web-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.dock-web-txt-on {
+  color: #7dd3fc;
+}
+
+.dock-input {
+  flex: 1;
+  height: 58px;
+  border-radius: 29px;
+  background-color: rgba(28, 32, 38, 0.92);
+  border-width: 2px;
+  border-color: rgba(180, 212, 248, 0.26);
+  align-items: center;
+  justify-content: center;
+}
+
+.dock-input-txt {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.drawer-mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.84);
+  padding: 96px 10px 16px 10px;
+  flex-direction: column;
+}
+
+.drawer-card {
+  width: 100%;
+  flex: 1;
+  flex-direction: column;
+  border-radius: 28px;
+  background-color: rgba(20, 23, 28, 0.96);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.18);
+  padding: 16px;
+}
+
+.drawer-scroll {
+  width: 100%;
+  flex: 1;
+  flex-direction: column;
+}
+
+.sess-item {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 20px;
+  background-color: rgba(28, 32, 38, 0.92);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.16);
+  padding: 12px 14px;
+  margin-bottom: 8px;
+}
+
+.sess-active {
+  background-color: rgba(45, 118, 235, 0.16);
+  border-color: rgba(165, 212, 255, 0.42);
+}
+
+.btn-ai-soft {
+  height: 60px;
+  border-radius: 30px;
+  background-color: rgba(45, 118, 235, 0.18);
+  border-width: 1px;
+  border-color: rgba(165, 212, 255, 0.38);
+  justify-content: center;
+  align-items: center;
+  padding: 0 16px;
+}
+
+.btn-mem-soft {
+  height: 60px;
+  border-radius: 30px;
+  background-color: rgba(16, 128, 92, 0.22);
+  border-width: 1px;
+  border-color: rgba(52, 211, 153, 0.42);
+  justify-content: center;
+  align-items: center;
+  padding: 0 14px;
+}
+
+.btn-mem-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #6ee7b7;
+}
+
+.sess-title {
+  font-size: 21px;
+  font-weight: bold;
+  color: #ffffff;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.del-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background-color: rgba(236, 44, 48, 0.72);
+  align-items: center;
+  justify-content: center;
+  margin-left: 8px;
+}
+
+.del-btn-txt {
+  font-size: 17px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+@media screen and (shape: pill-shaped) {
+  .chat-wrap {
+    padding: 94px 4px 82px 4px;
+  }
+  .model-tag,
+  .skill-tag,
+  .new-tag {
+    height: 30px;
+    border-radius: 15px;
+    padding: 0 6px;
+  }
+  .model-txt,
+  .skill-txt,
+  .new-txt {
+    font-size: 12px;
+  }
+  .trace-line {
+    font-size: 12px;
+    line-height: 17px;
+  }
+  .bubble-user-txt,
+  .bubble-ai-txt {
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .dock-sess {
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    margin-right: 4px;
+  }
+  .dock-sess-txt {
+    font-size: 13px;
+  }
+  .dock-web {
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    margin-right: 4px;
+  }
+  .dock-web-txt {
+    font-size: 13px;
+  }
+  .dock-input {
+    height: 44px;
+    border-radius: 22px;
+  }
+  .dock-input-txt {
+    font-size: 16px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .chat-wrap {
+    padding: 120px 44px 104px 44px;
+  }
+  .dock-wrap {
+    padding: 0 62px;
+    bottom: 24px;
+  }
+}
+</style>

@@ -262,7 +262,7 @@ export default {
 }
 
 .c-empty {
-  background-color: #192030;
+  background-color: #0e0e12;
 }
 
 .c-body {

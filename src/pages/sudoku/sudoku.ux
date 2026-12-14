@@ -334,7 +334,7 @@ export default {
 }
 
 .cell-norm {
-  background-color: #1f2636;
+  background-color: #121216;
 }
 
 .cell-alt {
@@ -342,7 +342,7 @@ export default {
 }
 
 .cell-sel {
-  background-color: #1d3a6b;
+  background-color: rgba(255, 255, 255, 0.16);
   border: 2px solid #3b82f6;
 }
 

@@ -1,9 +1,9 @@
 <template>
-  <stack class="page-stack">
+  <stack class="page-stack" onswipe="onPageSwipe">
     <div class="full-screen" style="background-color: {{testBg}};">
       <div if="{{testStep < 6}}" class="test-tap" onclick="nextTestStep">
         <text class="test-label" style="color: {{testDarkText ? '#000000' : '#ffffff'}};">{{ testName }}</text>
-        <text class="text-xs mt-6" style="color: {{testDarkText ? '#222222' : '#cccccc'}};">检查坏点/偏色 · 点击下一项 ({{ testStep + 1 }}/7)</text>
+        <text class="text-xs mt-6" style="color: {{testDarkText ? '#222222' : '#cccccc'}};">点击下一项 ({{ testStep + 1 }}/7) · 右滑退出</text>
       </div>
       <div if="{{testStep === 6}}" class="touch-wrap">
         <div class="touch-grid">
@@ -20,10 +20,14 @@
         </div>
       </div>
     </div>
+    <div class="exit-btn" onclick="exitPage">
+      <image class="ic-22" src="/common/icons/ic_back.png"></image>
+    </div>
   </stack>
 </template>
 
 <script>
+import router from "@system.router"
 import {boostScreenBrightness, restoreScreenBrightness, vibrateShort, triggerGC} from "../../common/utils/hardware"
 
 const TEST_STEPS = [
@@ -56,7 +60,18 @@ export default {
     restoreScreenBrightness()
     triggerGC()
   },
+  onPageSwipe(e) {
+    if (e && e.direction === "right") {
+      this._swipedAt = Date.now()
+      this.exitPage()
+    }
+  },
+  exitPage() {
+    restoreScreenBrightness()
+    router.back()
+  },
   nextTestStep() {
+    if (Date.now() - (this._swipedAt || 0) < 350) return
     vibrateShort()
     this.testStep = (this.testStep + 1) % 7
     this.applyTestStep()
@@ -123,12 +138,27 @@ export default {
   justify-content: space-between;
 }
 
+.exit-btn {
+  position: absolute;
+  top: 18px;
+  left: 14px;
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  background-color: rgba(16, 16, 20, 0.45);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.22);
+  align-items: center;
+  justify-content: center;
+}
+
 .touch-cell {
   width: 31%;
   height: 21%;
   border-radius: 14px;
   background-color: #242429;
-  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.14);
   margin-bottom: 8px;
   align-items: center;
   justify-content: center;
@@ -149,7 +179,8 @@ export default {
   padding: 0 20px;
   border-radius: 22px;
   background-color: #242429;
-  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.22);
   align-items: center;
   justify-content: center;
   margin-top: 6px;

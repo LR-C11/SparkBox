@@ -1,7 +1,10 @@
 <template>
-  <stack class="page-stack">
+  <stack class="page-stack" onswipe="onPageSwipe">
     <div class="full-screen" style="background-color: {{glowBg}};" onclick="nextGlowColor">
       <text class="glow-title">{{ glowModeLabel }}</text>
+    </div>
+    <div class="exit-btn" onclick="exitPage">
+      <image class="ic-22" src="/common/icons/ic_back.png"></image>
     </div>
     <div class="flash-bar">
       <div class="pill-mini" onclick="setGlowEffect('solid')"><text class="pill-mini-txt">常亮</text></div>
@@ -12,6 +15,7 @@
 </template>
 
 <script>
+import router from "@system.router"
 import {boostScreenBrightness, restoreScreenBrightness, vibrateShort, triggerGC} from "../../common/utils/hardware"
 
 const GLOW_COLORS = ["#ff375f", "#0d6eff", "#19ce79", "#ff9500", "#7c5cff", "#00e5ff", "#ffe600", "#ffffff"]
@@ -46,7 +50,18 @@ export default {
     }
     restoreScreenBrightness()
   },
+  onPageSwipe(e) {
+    if (e && e.direction === "right") {
+      this._swipedAt = Date.now()
+      this.exitPage()
+    }
+  },
+  exitPage() {
+    this.cleanup()
+    router.back()
+  },
   nextGlowColor() {
+    if (Date.now() - (this._swipedAt || 0) < 350) return
     vibrateShort()
     this.glowIdx = (this.glowIdx + 1) % GLOW_COLORS.length
     this.glowBg = GLOW_COLORS[this.glowIdx]
@@ -67,7 +82,7 @@ export default {
       this._fxTimer = setInterval(() => {
         on = !on
         this.glowBg = on ? GLOW_COLORS[this.glowIdx] : "#000000"
-      }, 220)
+      }, 380)
     } else {
       this.glowModeLabel = "彩虹循环"
       this._fxTimer = setInterval(() => {
@@ -98,11 +113,26 @@ export default {
   text-align: center;
 }
 
+.exit-btn {
+  position: absolute;
+  top: 18px;
+  left: 14px;
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  background-color: rgba(16, 16, 20, 0.45);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.22);
+  align-items: center;
+  justify-content: center;
+}
+
 .flash-bar {
   position: absolute;
   bottom: 24px;
-  left: 12px;
-  right: 12px;
+  left: 0;
+  width: 100%;
+  padding: 0 12px;
   flex-direction: row;
   justify-content: center;
 }
@@ -111,7 +141,8 @@ export default {
   height: 44px;
   border-radius: 22px;
   background-color: rgba(16, 16, 20, 0.65);
-  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.22);
   padding: 0 12px;
   margin: 0 4px;
   align-items: center;
@@ -127,16 +158,14 @@ export default {
 @media screen and (shape: circle) {
   .flash-bar {
     bottom: 56px;
-    left: 48px;
-    right: 48px;
+    padding: 0 48px;
   }
 }
 
 @media screen and (shape: pill-shaped) {
   .flash-bar {
     bottom: 34px;
-    left: 4px;
-    right: 4px;
+    padding: 0 4px;
   }
   .pill-mini {
     height: 36px;

@@ -162,34 +162,34 @@ export default {
   flex: 1;
   height: 54px;
   border-radius: 18px;
-  background-color: #24242a;
-  background-image: url("/common/icons/key_dark.png");
-  background-size: 100% 100%;
+  background-color: rgba(16, 16, 18, 0.84);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.22);
   margin: 0 2px;
   align-items: center;
   justify-content: center;
 }
 
 .c-fn {
-  background-color: #32323a;
-  background-image: url("/common/icons/key_sub.png");
+  background-color: rgba(30, 30, 34, 0.88);
+  border-color: rgba(255, 255, 255, 0.26);
 }
 
 .c-op {
-  background-color: #e08200;
-  background-image: url("/common/icons/key_amber.png");
+  background-color: rgba(224, 130, 0, 0.92);
+  border-color: rgba(255, 214, 140, 0.42);
 }
 
 .c-eq {
-  background-color: #0d6eff;
-  background-image: url("/common/icons/key_blue.png");
+  background-color: rgba(13, 110, 255, 0.92);
+  border-color: rgba(180, 222, 255, 0.44);
 }
 
 .c-sci {
   height: 42px;
   border-radius: 14px;
-  background-color: #2d2d35;
-  background-image: url("/common/icons/key_sub.png");
+  background-color: rgba(24, 24, 28, 0.86);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 .c-txt {

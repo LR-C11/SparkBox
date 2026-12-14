@@ -1,0 +1,473 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+
+    <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div if="{{mode !== 'memory' && mode !== 'skills'}}" class="col-full">
+        <text class="section-label">联网方式</text>
+        <div class="card">
+          <text class="text-xs">支持插件代理联网，也可在连接 AstroBox 时切「手表直连」</text>
+          <div class="row-between mt-10">
+            <div class="btn-sm flex-1 mr-6 {{connMode === 'plugin' ? 'btn-sm-active' : ''}}" onclick="setConnMode('plugin')">
+              <text class="btn-sm-text">插件代理联网</text>
+            </div>
+            <div class="btn-sm flex-1 {{connMode === 'fetch' ? 'btn-sm-active' : ''}}" onclick="setConnMode('fetch')">
+              <text class="btn-sm-text">手表直连</text>
+            </div>
+          </div>
+          <div class="row-between mt-10">
+            <text class="text-xs flex-1">{{ linkDiagText }}</text>
+            <div class="btn-sm" onclick="testPluginLink"><text class="btn-sm-text">测互联</text></div>
+          </div>
+          <div class="row-between mt-10">
+            <text class="text-sm">联网搜索 (Web Search)</text>
+            <div class="btn-sm {{webSearch ? 'btn-sm-active' : ''}}" onclick="toggleWebSearch">
+              <text class="btn-sm-text">{{ webSearch ? "已开启" : "已关闭" }}</text>
+            </div>
+          </div>
+        </div>
+
+        <text class="section-label">模型供应商 ({{ providers.length }}/5 · 插件同步)</text>
+        <div if="{{providers.length === 0}}" class="card">
+          <text class="text-sm">尚未同步 API 地址与 Key</text>
+          <text class="text-xs mt-4">请在手机 AstroBox 打开 SparkBox 插件「AI 助手」页填写并同步</text>
+        </div>
+
+        <div
+          for="{{p in providers}}"
+          class="card {{p.id === activeId ? 'card-active' : ''}}"
+        >
+          <div class="row-between" onclick="pickProvider(p.id)">
+            <text class="text-md">{{ p.name }}</text>
+            <text class="text-xs">{{ p.id === activeId ? "当前使用" : "点击切换" }}</text>
+          </div>
+          <text class="text-xs mt-4" onclick="pickProvider(p.id)">模型：{{ p.model }}</text>
+          <text class="text-xs mt-4 url-line" onclick="pickProvider(p.id)">地址：{{ p.baseUrl }}</text>
+          <div class="row-between mt-6">
+            <text class="text-xs flex-1" onclick="pickProvider(p.id)">Key：{{ p.maskedKey }}</text>
+            <div class="mem-del" onclick="removeProvider(p.id)"><text class="mem-del-txt">删</text></div>
+          </div>
+        </div>
+
+        <div class="btn-ai-soft mt-6 mb-8" onclick="syncFromPlugin">
+          <text class="btn-text">从 AstroBox 插件同步配置</text>
+        </div>
+        </div>
+
+        <div if="{{mode !== 'memory'}}" class="col-full">
+        <text class="section-label">已导入 Skills ({{ skillRows.length }}/5 · 启用 {{ activeSkillIds.length }}/5)</text>
+        <div if="{{activeSkillIds.length > 0}}" class="btn-sm mb-8" onclick="clearActiveSkills">
+          <text class="btn-sm-text">切回默认助手 (停用全部)</text>
+        </div>
+        <div if="{{skillRows.length === 0}}" class="card">
+          <text class="text-sm">尚未导入人格 / 技能 Skills</text>
+          <text class="text-xs mt-4">请在手机 AstroBox 插件「AI 助手 > Skills」导入 SKILL.md / .zip / 人设并同步</text>
+        </div>
+        <div
+          for="{{sk in skillRows}}"
+          class="card {{sk.active ? 'card-active' : ''}}"
+        >
+          <div class="row-between" onclick="toggleSkillActive(sk.id)">
+            <text class="text-md">[{{ sk.cat === 'persona' ? '人格' : '技能' }}] {{ sk.name }}</text>
+            <text class="text-xs">{{ sk.active ? "已激活" : "点击启用" }}</text>
+          </div>
+          <text class="text-xs mt-4" onclick="toggleSkillActive(sk.id)">{{ sk.desc }}</text>
+          <div class="row-between mt-8">
+            <text class="text-xs">{{ sk.promptLen }} 字指令</text>
+            <div class="btn-sm" onclick="removeSkill(sk.id)"><text class="btn-sm-text text-red">删除</text></div>
+          </div>
+        </div>
+        </div>
+
+        <div if="{{mode !== 'skills'}}" class="col-full">
+        <text class="section-label">长期记忆管理 ({{ memoryList.length }}/24)</text>
+        <div class="card">
+          <div class="row-between">
+            <text class="text-sm">对话记忆开关</text>
+            <div class="btn-sm {{memoryEnabled ? 'btn-sm-active' : ''}}" onclick="toggleMemory">
+              <text class="btn-sm-text">{{ memoryEnabled ? "已开启" : "已关闭" }}</text>
+            </div>
+          </div>
+          <div class="row-between mt-10">
+            <text class="text-sm">自动写入关键记忆</text>
+            <div class="btn-sm {{autoMemory ? 'btn-sm-active' : ''}}" onclick="toggleAutoMemory">
+              <text class="btn-sm-text">{{ autoMemory ? "已开启" : "已关闭" }}</text>
+            </div>
+          </div>
+          <div class="btn-sm mt-10" onclick="openAddMemory">
+            <text class="btn-sm-text">+ 手动添加记忆</text>
+          </div>
+          <text if="{{memoryRows.length === 0}}" class="text-xs mt-8">暂无记忆，对话时会自动提取关键信息，也可手动添加或删除</text>
+          <div for="{{row in memoryRows}}" class="mem-card mt-8">
+            <text class="mem-txt flex-1">{{ row.text }}</text>
+            <div class="mem-del" onclick="deleteMemoryAt(row.idx)"><text class="mem-del-txt">删</text></div>
+          </div>
+          <div if="{{memoryRows.length > 0}}" class="btn-sm mt-10" onclick="clearMemory">
+            <text class="btn-sm-text text-red">清空全部记忆</text>
+          </div>
+        </div>
+        </div>
+
+        <div if="{{mode !== 'memory' && mode !== 'skills'}}" class="col-full">
+        <text class="section-label">用量统计</text>
+        <div class="card">
+          <text if="{{statRows.length === 0}}" class="text-xs">暂无调用记录</text>
+          <div for="{{r in statRows}}" class="stat-item mb-8">
+            <div class="row-between">
+              <text class="text-sm text-blue">{{ r.model }}</text>
+              <text class="text-xs">{{ r.calls }} 次</text>
+            </div>
+            <text class="text-xs mt-4">输入 {{ r.inTok }} · 输出 {{ r.outTok }} Tokens</text>
+          </div>
+          <div if="{{statRows.length > 0}}" class="btn-sm mt-6" onclick="resetStats">
+            <text class="btn-sm-text">重置统计</text>
+          </div>
+        </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="{{mode === 'memory' ? '记忆管理' : (mode === 'skills' ? 'Skills 管理' : 'AI 设置')}}"></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, setJson} from "../../common/utils/storage"
+import {
+  loadAiConfig,
+  saveAiConfig,
+  loadAiSkills,
+  saveAiSkills,
+  maskApiKey,
+  loadAiMemory,
+  saveAiMemory,
+  mergeMemoryList,
+  loadAiStats
+} from "../../common/utils/ai-store"
+import {
+  initAiInterconnect,
+  requestAiConfigSync,
+  getAiLinkDiag,
+  runAiLinkTest,
+  subscribeAiEvents
+} from "../../common/utils/interconnect-ai"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  protected: {
+    mode: ""
+  },
+  private: {
+    connMode: "plugin",
+    webSearch: true,
+    activeId: "",
+    providers: [],
+    activeSkillIds: [],
+    skillItems: [],
+    skillRows: [],
+    memoryEnabled: true,
+    autoMemory: true,
+    memoryList: [],
+    memoryRows: [],
+    statRows: [],
+    linkDiagText: "通道待检测"
+  },
+  onInit() {
+    initAiInterconnect()
+    this.linkDiagText = getAiLinkDiag().summary
+    this._unsub = subscribeAiEvents((ev) => {
+      if (!ev) return
+      if (ev.type === "ai_cfg" && ev.config) {
+        this.applyConfig(ev.config)
+        showToast("已收到插件推送的 AI 配置")
+      } else if (ev.type === "ai_skills" && ev.skills) {
+        this.applySkills(ev.skills)
+        showToast(`已收到 ${ev.skills.items ? ev.skills.items.length : 0} 个 Skills`)
+      } else if (ev.type === "ai_memory" && Array.isArray(ev.memory)) {
+        this.applyMemoryList(ev.memory)
+        showToast(`已同步 ${ev.memory.length} 条记忆`)
+      } else if (ev.type === "diag" || ev.type === "conn") {
+        this.linkDiagText = getAiLinkDiag().summary
+      }
+    })
+  },
+  onShow() {
+    initAiInterconnect()
+    this.linkDiagText = getAiLinkDiag().summary
+    this.reload()
+    this.consumeImeMemory()
+  },
+  onDestroy() {
+    if (this._unsub) {
+      this._unsub()
+      this._unsub = null
+    }
+    triggerGC()
+  },
+  reload() {
+    loadAiConfig((cfg) => this.applyConfig(cfg))
+    loadAiSkills((sk) => this.applySkills(sk))
+    loadAiMemory((mem) => {
+      this.applyMemoryList(mem)
+    })
+    loadAiStats((st) => {
+      const rows = []
+      const keys = Object.keys(st || {})
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i]
+        const v = st[k] || {}
+        rows.push({model: k, calls: Number(v.calls) || 0, inTok: Number(v.inTok) || 0, outTok: Number(v.outTok) || 0})
+      }
+      this.statRows = rows
+    })
+  },
+  applyConfig(cfg) {
+    this._cfg = cfg || {}
+    this.connMode = cfg && cfg.connMode === "fetch" ? "fetch" : "plugin"
+    this.webSearch = !cfg || cfg.webSearch !== false
+    this.activeId = (cfg && cfg.activeId) || ""
+    this.memoryEnabled = !cfg || cfg.memoryEnabled !== false
+    this.autoMemory = !cfg || cfg.autoMemory !== false
+    const list = (cfg && Array.isArray(cfg.providers) ? cfg.providers : []).slice(0, 5).map((p) => ({
+      id: p.id,
+      name: p.name,
+      model: p.model,
+      baseUrl: p.baseUrl,
+      maskedKey: maskApiKey(p.apiKey)
+    }))
+    this.providers = list
+  },
+  applySkills(skStore) {
+    const st = skStore && typeof skStore === "object" ? skStore : {activeId: "", activeIds: [], items: []}
+    const ids = Array.isArray(st.activeIds) ? st.activeIds.slice(0, 5) : st.activeId ? [st.activeId] : []
+    const items = Array.isArray(st.items) ? st.items.slice(0, 5) : []
+    this.activeSkillIds = ids
+    this.skillItems = items
+    this.skillRows = items.map((s) => ({
+      id: s.id,
+      name: s.name,
+      desc: s.desc,
+      cat: s.cat,
+      promptLen: s.prompt ? s.prompt.length : 0,
+      active: ids.indexOf(s.id) >= 0
+    }))
+  },
+  toggleSkillActive(sid) {
+    vibrateShort()
+    const ids = this.activeSkillIds.slice()
+    const pos = ids.indexOf(sid)
+    let added = false
+    if (pos >= 0) {
+      ids.splice(pos, 1)
+    } else if (ids.length >= 5) {
+      showToast("最多同时激活 5 个 Skills")
+      return
+    } else {
+      ids.push(sid)
+      added = true
+    }
+    saveAiSkills({activeIds: ids, activeId: ids[0] || "", items: this.skillItems.slice()}, (ok, norm) => {
+      this.applySkills(norm)
+      showToast(added ? `已激活 (${ids.length}/5)` : ids.length ? `已停用 (剩余 ${ids.length}/5)` : "已切回默认助手")
+    })
+  },
+  clearActiveSkills() {
+    vibrateShort()
+    saveAiSkills({activeIds: [], activeId: "", items: this.skillItems.slice()}, (ok, norm) => {
+      this.applySkills(norm)
+      showToast("已切回默认助手")
+    })
+  },
+  removeSkill(sid) {
+    vibrateShort()
+    const rest = this.skillItems.filter((s) => s.id !== sid)
+    const nextIds = this.activeSkillIds.filter((id) => id !== sid)
+    saveAiSkills({activeIds: nextIds, activeId: nextIds[0] || "", items: rest}, (ok, norm) => {
+      this.applySkills(norm)
+      showToast("已删除该 Skill")
+    })
+  },
+  removeProvider(pid) {
+    vibrateShort()
+    const rawProvs = this._cfg && Array.isArray(this._cfg.providers) ? this._cfg.providers : []
+    const rest = rawProvs.filter((p) => p.id !== pid)
+    const nextAid = this.activeId === pid ? (rest[0] ? rest[0].id : "") : this.activeId
+    saveAiConfig({providers: rest, activeId: nextAid}, (ok, norm) => {
+      this.applyConfig(norm)
+      showToast("已删除该供应商")
+    })
+  },
+  setConnMode(mode) {
+    vibrateShort()
+    this.connMode = mode === "fetch" ? "fetch" : "plugin"
+    saveAiConfig({connMode: this.connMode}, () => {
+      showToast(this.connMode === "plugin" ? "已切换为插件代理联网" : "已切换为手表直连")
+    })
+  },
+  pickProvider(pid) {
+    vibrateShort()
+    this.activeId = pid
+    saveAiConfig({activeId: pid}, () => {
+      showToast("已切换当前供应商")
+    })
+  },
+  syncFromPlugin() {
+    vibrateShort()
+    requestAiConfigSync((ok) => {
+      this.linkDiagText = getAiLinkDiag().summary
+      showToast(ok ? "已向 AstroBox 插件请求 AI 配置" : "未连接 AstroBox 插件，请先打开手机插件")
+    })
+  },
+  testPluginLink() {
+    vibrateShort()
+    this.linkDiagText = "正在诊断互联..."
+    runAiLinkTest((d) => {
+      this.linkDiagText = (d && d.summary) || getAiLinkDiag().summary
+      showToast(d && d.rx > 0 ? "互联通道正常" : "已发送探测，请查看状态")
+    })
+  },
+  toggleMemory() {
+    vibrateShort()
+    this.memoryEnabled = !this.memoryEnabled
+    saveAiConfig({memoryEnabled: this.memoryEnabled})
+  },
+  toggleAutoMemory() {
+    vibrateShort()
+    this.autoMemory = !this.autoMemory
+    saveAiConfig({autoMemory: this.autoMemory}, () => {
+      showToast(this.autoMemory ? "已开启自动关键记忆" : "已关闭自动关键记忆")
+    })
+  },
+  applyMemoryList(mem) {
+    const arr = Array.isArray(mem) ? mem.slice(0, 24) : []
+    this.memoryList = arr
+    this.memoryRows = arr.map((t, i) => ({id: "sm_" + i, idx: i, text: t}))
+  },
+  openAddMemory() {
+    vibrateShort()
+    router.push({
+      uri: "/pages/ai-input",
+      params: {target: "ai_memory_settings", placeholder: "输入要记住的关键信息...", sendLabel: "保存"}
+    })
+  },
+  consumeImeMemory() {
+    getJson("ime_result", null, (res) => {
+      if (!res || res.target !== "ai_memory_settings" || !res.text || Date.now() - (Number(res.ts) || 0) > 60000) return
+      const txt = String(res.text).trim().slice(0, 60)
+      setJson("ime_result", null, () => {
+        if (txt.length >= 2) {
+          loadAiMemory((cur) => {
+            const merged = mergeMemoryList(cur, [txt])
+            saveAiMemory(merged.list, (ok, safe) => {
+              this.applyMemoryList(safe)
+              showToast(merged.added.length ? "已添加新记忆" : "该记忆已存在")
+            })
+          })
+        }
+      })
+    })
+  },
+  deleteMemoryAt(idx) {
+    vibrateShort()
+    const i = Number(idx)
+    if (isNaN(i) || i < 0 || i >= this.memoryList.length) return
+    const next = this.memoryList.slice()
+    next.splice(i, 1)
+    saveAiMemory(next, (ok, safe) => {
+      this.applyMemoryList(safe)
+      showToast("已删除该条记忆")
+    })
+  },
+  toggleWebSearch() {
+    vibrateShort()
+    this.webSearch = !this.webSearch
+    saveAiConfig({webSearch: this.webSearch}, () => {
+      showToast(this.webSearch ? "已开启联网搜索" : "已关闭联网搜索")
+    })
+  },
+  clearMemory() {
+    vibrateShort()
+    saveAiMemory([], () => {
+      this.applyMemoryList([])
+      showToast("记忆已清空")
+    })
+  },
+  resetStats() {
+    vibrateShort()
+    this.statRows = []
+    setJson("ai_stats", {}, () => showToast("统计已重置"))
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.bg-glow-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 210px;
+}
+
+.url-line {
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.mem-card {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 16px;
+  background-color: rgba(16, 20, 26, 0.9);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.14);
+  padding: 10px 12px;
+}
+
+.mem-txt {
+  font-size: 18px;
+  color: #ffffff;
+  line-height: 24px;
+}
+
+.mem-del {
+  width: 38px;
+  height: 38px;
+  border-radius: 19px;
+  background-color: rgba(236, 44, 48, 0.72);
+  align-items: center;
+  justify-content: center;
+  margin-left: 8px;
+}
+
+.mem-del-txt {
+  font-size: 16px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.stat-item {
+  width: 100%;
+  flex-direction: column;
+}
+
+.btn-ai-soft {
+  height: 68px;
+  border-radius: 34px;
+  background-color: rgba(45, 118, 235, 0.18);
+  border-width: 1px;
+  border-color: rgba(165, 212, 255, 0.38);
+  justify-content: center;
+  align-items: center;
+  padding: 0 20px;
+}
+</style>

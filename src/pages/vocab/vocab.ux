@@ -219,7 +219,9 @@ export default {
 
 .vocab-meaning {
   width: 100%;
-  background-color: #162238;
+  background-color: rgba(24, 28, 33, 0.9);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.16);
   border-radius: 20px;
   padding: 14px;
 }

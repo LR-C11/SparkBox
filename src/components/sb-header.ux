@@ -1,27 +1,34 @@
 <template>
-  <div class="sb-hdr-float">
-    <div class="sb-hdr-side">
-      <div if="{{showBack !== false && !isCircle}}" class="sb-circle-btn sb-circle-dark sb-back-btn" onclick="handleBack">
-        <image class="sb-ic" src="/common/icons/ic_back.png"></image>
+  <stack class="sb-hdr-float">
+    <image class="sb-hdr-fade" src="/common/icons/fade_top.png"></image>
+    <div class="sb-hdr-row">
+      <div class="sb-hdr-side">
+        <stack if="{{showBack !== false && !isCircle}}" class="sb-circle-btn sb-back-btn" onclick="handleBack">
+          <image class="sb-btn-bg" src="/common/icons/btn_circle_dark.png"></image>
+          <div class="sb-btn-fg"><image class="sb-ic" src="/common/icons/ic_back.png"></image></div>
+        </stack>
+      </div>
+
+      <div class="sb-hdr-mid">
+        <text class="sb-hdr-clock">{{ clock }}</text>
+        <text class="sb-hdr-title">{{ title }}</text>
+      </div>
+
+      <div class="sb-hdr-side sb-hdr-right">
+        <stack
+          if="{{(rightIcon || rightText) && !(isCircle && rightIcon === 'settings')}}"
+          class="sb-circle-btn {{rightIcon === 'settings' ? 'sb-settings-btn' : ''}}"
+          onclick="handleRight"
+        >
+          <image class="sb-btn-bg" src="/common/icons/btn_circle_{{rightType === 'primary' ? 'blue' : rightType === 'danger' ? 'red' : rightType === 'success' ? 'green' : 'dark'}}.png"></image>
+          <div class="sb-btn-fg">
+            <image if="{{rightIcon}}" class="sb-ic" src="/common/icons/ic_{{rightIcon}}.png"></image>
+            <text if="{{!rightIcon && rightText}}" class="sb-circle-txt">{{ rightText }}</text>
+          </div>
+        </stack>
       </div>
     </div>
-
-    <div class="sb-hdr-mid">
-      <text class="sb-hdr-clock">{{ clock }}</text>
-      <text class="sb-hdr-title">{{ title }}</text>
-    </div>
-
-    <div class="sb-hdr-side sb-hdr-right">
-      <div
-        if="{{(rightIcon || rightText) && !(isCircle && rightIcon === 'settings')}}"
-        class="sb-circle-btn {{rightIcon === 'settings' ? 'sb-settings-btn' : ''}} {{rightType === 'primary' ? 'sb-circle-blue' : rightType === 'danger' ? 'sb-circle-red' : rightType === 'success' ? 'sb-circle-green' : 'sb-circle-dark'}}"
-        onclick="handleRight"
-      >
-        <image if="{{rightIcon}}" class="sb-ic" src="/common/icons/ic_{{rightIcon}}.png"></image>
-        <text if="{{!rightIcon && rightText}}" class="sb-circle-txt">{{ rightText }}</text>
-      </div>
-    </div>
-  </div>
+  </stack>
 </template>
 
 <script>
@@ -80,12 +87,21 @@ export default {
   left: 0;
   width: 100%;
   height: 106px;
+}
+
+.sb-hdr-fade {
+  width: 100%;
+  height: 106px;
+  object-fit: fill;
+}
+
+.sb-hdr-row {
+  width: 100%;
+  height: 100%;
   padding: 12px 10px 0 10px;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  background-image: url("/common/icons/fade_top.png");
-  background-size: 100% 100%;
 }
 
 .sb-hdr-side {
@@ -126,30 +142,18 @@ export default {
 .sb-circle-btn {
   width: 76px;
   height: 76px;
-  border-radius: 38px;
-  background-size: 100% 100%;
+}
+
+.sb-btn-bg {
+  width: 100%;
+  height: 100%;
+}
+
+.sb-btn-fg {
+  width: 100%;
+  height: 100%;
   align-items: center;
   justify-content: center;
-}
-
-.sb-circle-dark {
-  background-color: transparent;
-  background-image: url("/common/icons/btn_circle_dark.png");
-}
-
-.sb-circle-blue {
-  background-color: transparent;
-  background-image: url("/common/icons/btn_circle_blue.png");
-}
-
-.sb-circle-red {
-  background-color: transparent;
-  background-image: url("/common/icons/btn_circle_red.png");
-}
-
-.sb-circle-green {
-  background-color: transparent;
-  background-image: url("/common/icons/btn_circle_green.png");
 }
 
 .sb-ic {
@@ -167,6 +171,11 @@ export default {
 @media screen and (shape: pill-shaped) {
   .sb-hdr-float {
     height: 98px;
+  }
+  .sb-hdr-fade {
+    height: 98px;
+  }
+  .sb-hdr-row {
     padding: 26px 10px 0 10px;
   }
   .sb-hdr-side {
@@ -176,7 +185,6 @@ export default {
   .sb-circle-btn {
     width: 46px;
     height: 46px;
-    border-radius: 23px;
   }
   .sb-ic {
     width: 24px;
@@ -196,6 +204,11 @@ export default {
 @media screen and (shape: circle) {
   .sb-hdr-float {
     height: 128px;
+  }
+  .sb-hdr-fade {
+    height: 128px;
+  }
+  .sb-hdr-row {
     padding: 46px 72px 0 72px;
   }
   .sb-hdr-side {
@@ -211,7 +224,6 @@ export default {
   .sb-circle-btn {
     width: 64px;
     height: 64px;
-    border-radius: 32px;
   }
   .sb-ic {
     width: 32px;

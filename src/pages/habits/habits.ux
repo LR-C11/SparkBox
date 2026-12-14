@@ -26,7 +26,10 @@
         </div>
 
         <div if="{{showAddHabit}}" class="card">
-          <text class="text-sm mb-8">选择快捷习惯添加（上限16项）</text>
+          <text class="text-sm mb-8">选择快捷习惯或自定义输入（上限16项）</text>
+          <div class="btn-primary mb-8" onclick="openHabitIme">
+            <text class="btn-text">+ 自定义输入习惯</text>
+          </div>
           <div class="row-wrap">
             <div class="chip" for="{{p in habitPresets}}" onclick="addHabitPreset(p)">
               <text class="chip-text">+ {{ p }}</text>
@@ -44,6 +47,7 @@
 
 <script>
 import {getJson, setJson} from "../../common/utils/storage"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {formatDateStr, addDays} from "../../common/engines/lunar"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
@@ -75,6 +79,13 @@ export default {
     initInterconnect(true)
     this.updateDateKeys()
     this.loadHabits()
+    consumeGlassIme("habits", (txt) => {
+      this.addHabitPreset(txt.slice(0, 24))
+    })
+  },
+  openHabitIme() {
+    vibrateShort()
+    openGlassIme({target: "habits", placeholder: "输入打卡习惯名...", sendLabel: "添加"})
   },
   onDestroy() {
     if (this._unsubSync) {

@@ -1,8 +1,8 @@
 {
   "package": "com.lrc.sparkbox",
   "name": "SparkBox",
-  "versionName": "1.0.20",
-  "versionCode": 120,
+  "versionName": "1.0.32",
+  "versionCode": 132,
   "minPlatformVersion": 1000,
   "icon": "/common/logo.png",
   "deviceTypeList": [
@@ -387,6 +387,18 @@
       "pages/imaball-about": {
         "component": "imaball-about",
         "path": "/pages/imaball-about"
+      },
+      "pages/ai-chat": {
+        "component": "ai-chat",
+        "path": "/pages/ai-chat"
+      },
+      "pages/ai-input": {
+        "component": "ai-input",
+        "path": "/pages/ai-input"
+      },
+      "pages/ai-settings": {
+        "component": "ai-settings",
+        "path": "/pages/ai-settings"
       }
     }
   },

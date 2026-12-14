@@ -1,0 +1,270 @@
+<import name="input-method" src="../../components/InputMethod/InputMethod.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+
+    <div class="ime-page">
+      <div class="ime-top {{isCircle ? 'ime-top-circle' : isPill ? 'ime-top-pill' : ''}}">
+        <div class="ime-bar">
+          <div class="ime-pill" onclick="cancelInput"><text class="ime-pill-txt">返回</text></div>
+          <div if="{{!isPill}}" class="ime-pill" onclick="toggleKbType">
+            <text class="ime-pill-txt">{{ kbType === "T9" ? "九键" : "全键" }}</text>
+          </div>
+          <div class="ime-pill" onclick="clearText"><text class="ime-pill-txt">清空</text></div>
+          <div class="ime-send" onclick="submitInput"><text class="ime-send-txt">{{ sendLabel }}</text></div>
+        </div>
+
+        <scroll class="ime-preview" scroll-y="true">
+          <text class="ime-text {{textValue ? '' : 'ime-ph'}}">{{ textValue ? textValue + "_" : placeholder }}</text>
+        </scroll>
+      </div>
+    </div>
+
+    <input-method
+      hide="{{false}}"
+      keyboardtype="{{kbType}}"
+      maxlength="5"
+      vibratemode="short"
+      screentype="{{screenType}}"
+      @delete="onImeDelete"
+      @complete="onImeComplete"
+    ></input-method>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+
+export default {
+  protected: {
+    target: "ai_chat",
+    initial: "",
+    placeholder: "请输入问题...",
+    sendLabel: "发送"
+  },
+  private: {
+    textValue: "",
+    kbType: "QWERTY",
+    screenType: "rect",
+    isCircle: false,
+    isPill: false
+  },
+  onInit() {
+    if (this.initial) this.textValue = String(this.initial)
+    if (!this.placeholder) this.placeholder = "请输入问题..."
+    if (!this.sendLabel) this.sendLabel = "发送"
+    this.applyProfile(getDeviceProfile())
+    initDeviceProfile((prof) => {
+      this.applyProfile(prof)
+    })
+    getJson("ai_config", null, (cfg) => {
+      if (!this.isPill && cfg && cfg.kbType === "T9") this.kbType = "T9"
+    })
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  applyProfile(prof) {
+    if (!prof) return
+    if (prof.shape === "circle") {
+      this.screenType = "circle"
+      this.isCircle = true
+      this.isPill = false
+    } else if (prof.shape === "pill") {
+      this.screenType = "pill-shaped"
+      this.isPill = true
+      this.isCircle = false
+      this.kbType = "QWERTY"
+    } else {
+      this.screenType = "rect"
+      this.isCircle = false
+      this.isPill = false
+    }
+  },
+  onImeComplete(evt) {
+    const ch = evt && evt.detail && evt.detail.content !== undefined ? String(evt.detail.content) : ""
+    if (!ch) return
+    if (this.textValue.length >= 240) {
+      showToast("已达输入上限")
+      return
+    }
+    this.textValue += ch
+  },
+  onImeDelete() {
+    if (this.textValue.length > 0) {
+      this.textValue = this.textValue.slice(0, -1)
+    }
+  },
+  clearText() {
+    vibrateShort()
+    this.textValue = ""
+  },
+  toggleKbType() {
+    vibrateShort()
+    if (this.isPill) return
+    this.kbType = this.kbType === "T9" ? "QWERTY" : "T9"
+    getJson("ai_config", {}, (cur) => {
+      setJson("ai_config", Object.assign({}, cur || {}, {kbType: this.kbType}))
+    })
+  },
+  cancelInput() {
+    vibrateShort()
+    router.back()
+  },
+  submitInput() {
+    vibrateShort()
+    const clean = String(this.textValue || "").trim()
+    if (!clean) {
+      showToast("请先输入内容")
+      return
+    }
+    setJson("ime_result", {target: String(this.target || "ai_chat"), text: clean, ts: Date.now()}, () => {
+      router.back()
+    })
+  }
+}
+</script>
+
+<style>
+.page-stack {
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+}
+
+.bg-glow-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 220px;
+}
+
+.ime-page {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ime-top {
+  width: 100%;
+  flex-direction: column;
+  padding: 14px 10px 0 10px;
+}
+
+.ime-top-circle {
+  padding: 36px 56px 0 56px;
+}
+
+.ime-top-pill {
+  padding: 20px 6px 0 6px;
+}
+
+.ime-bar {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.ime-pill {
+  height: 44px;
+  border-radius: 22px;
+  background-color: rgba(28, 32, 38, 0.9);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.18);
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+}
+
+.ime-pill-txt {
+  font-size: 19px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.ime-send {
+  height: 44px;
+  border-radius: 22px;
+  background-color: rgba(255, 255, 255, 0.18);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.48);
+  padding: 0 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+.ime-send-txt {
+  font-size: 19px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.ime-preview {
+  width: 100%;
+  height: 112px;
+  border-radius: 22px;
+  background-color: rgba(24, 28, 33, 0.88);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.18);
+  padding: 10px 14px;
+  flex-direction: column;
+}
+
+.ime-text {
+  font-size: 23px;
+  color: #ffffff;
+  line-height: 31px;
+}
+
+.ime-ph {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+@media screen and (shape: pill-shaped) {
+  .ime-pill {
+    height: 34px;
+    border-radius: 17px;
+    padding: 0 8px;
+  }
+  .ime-pill-txt {
+    font-size: 14px;
+  }
+  .ime-send {
+    height: 34px;
+    border-radius: 17px;
+    padding: 0 10px;
+  }
+  .ime-send-txt {
+    font-size: 14px;
+  }
+  .ime-preview {
+    height: 82px;
+    border-radius: 16px;
+    padding: 8px 10px;
+  }
+  .ime-text {
+    font-size: 17px;
+    line-height: 23px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .ime-preview {
+    height: 68px;
+    border-radius: 18px;
+    padding: 8px 12px;
+  }
+  .ime-text {
+    font-size: 20px;
+    line-height: 26px;
+  }
+}
+</style>

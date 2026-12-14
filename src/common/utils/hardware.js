@@ -8,8 +8,8 @@ import {getSettingsSync, loadSettings} from "./storage"
 let activeVibId = null
 let vibCancelled = false
 let savedBrightness = null
-let savedBrightMode = null
 let boostActive = false
+let boostTimer = null
 
 // Eagerly hydrate settings in every page VM so haptic:false works across all 70 pages
 loadSettings()
@@ -106,81 +106,68 @@ export function stopVibration() {
   activeVibId = null
 }
 
+function noop() {}
+
 export function boostScreenBrightness(keepOn, targetValue) {
   boostActive = true
+  if (boostTimer) {
+    clearTimeout(boostTimer)
+    boostTimer = null
+  }
   const applyTarget = () => {
     if (!boostActive) return
     try {
       if (typeof targetValue === "number" && typeof brightness.setValue === "function") {
-        brightness.setValue({value: Math.max(1, Math.min(255, Math.round(targetValue)))})
-      }
-      if (keepOn && typeof brightness.setKeepScreenOn === "function") {
-        brightness.setKeepScreenOn({keepScreenOn: true})
+        brightness.setValue({value: Math.max(1, Math.min(240, Math.round(targetValue))), success: noop, fail: noop})
       }
     } catch (e) {}
   }
-  try {
-    if (keepOn && typeof brightness.setKeepScreenOn === "function") {
-      brightness.setKeepScreenOn({keepScreenOn: true})
-    }
-    if (savedBrightMode === null && typeof brightness.getMode === "function") {
-      try {
-        brightness.getMode({
-          success(d) {
-            if (d && typeof d.mode === "number") savedBrightMode = d.mode
-          }
+  // Defer brightness IPC past Vela page transition to avoid UI-thread deadlock on wearables
+  boostTimer = setTimeout(() => {
+    boostTimer = null
+    if (!boostActive) return
+    try {
+      if (keepOn && typeof brightness.setKeepScreenOn === "function") {
+        brightness.setKeepScreenOn({keepScreenOn: true, success: noop, fail: noop})
+      }
+      if (savedBrightness === null && typeof brightness.getValue === "function") {
+        brightness.getValue({
+          success(data) {
+            if (savedBrightness === null && data && typeof data.value === "number") savedBrightness = data.value
+            applyTarget()
+          },
+          fail: applyTarget
         })
-      } catch (e) {}
-    }
-    if (savedBrightness === null && typeof brightness.getValue === "function") {
-      brightness.getValue({
-        success(data) {
-          if (savedBrightness === null && data && typeof data.value === "number") {
-            savedBrightness = data.value
-          }
-          applyTarget()
-        },
-        fail() {
-          applyTarget()
-        }
-      })
-      return
-    }
-    applyTarget()
-  } catch (e) {
-    // ignore
-  }
+        return
+      }
+      applyTarget()
+    } catch (e) {}
+  }, 150)
 }
 
 export function setKeepScreenOn(flag) {
   try {
     if (typeof brightness.setKeepScreenOn === "function") {
-      brightness.setKeepScreenOn({keepScreenOn: !!flag})
+      brightness.setKeepScreenOn({keepScreenOn: !!flag, success: noop, fail: noop})
     }
-  } catch (e) {
-    // ignore
-  }
+  } catch (e) {}
 }
 
 export function restoreScreenBrightness() {
   boostActive = false
+  if (boostTimer) {
+    clearTimeout(boostTimer)
+    boostTimer = null
+  }
   try {
     if (typeof brightness.setKeepScreenOn === "function") {
-      brightness.setKeepScreenOn({keepScreenOn: false})
+      brightness.setKeepScreenOn({keepScreenOn: false, success: noop, fail: noop})
     }
     if (savedBrightness !== null && typeof brightness.setValue === "function") {
-      brightness.setValue({value: savedBrightness})
+      brightness.setValue({value: savedBrightness, success: noop, fail: noop})
     }
-    if (savedBrightMode !== null && typeof brightness.setMode === "function") {
-      try {
-        brightness.setMode({mode: savedBrightMode})
-      } catch (e) {}
-    }
-  } catch (e) {
-    // ignore
-  }
+  } catch (e) {}
   savedBrightness = null
-  savedBrightMode = null
 }
 
 export function subscribeAccel(interval, onData, onFail) {

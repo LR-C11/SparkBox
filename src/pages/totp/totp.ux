@@ -1,5 +1,4 @@
 <import name="sb-header" src="../../components/sb-header.ux"></import>
-<import name="sb-keypad" src="../../components/sb-keypad.ux"></import>
 
 <template>
   <stack class="page-stack">
@@ -89,18 +88,17 @@
 
         <!-- 3. 手动添加 Base32 密钥 -->
         <div if="{{view === 'add'}}" class="col-full">
-          <div class="card">
+          <div class="card" onclick="openTotpIme">
             <text class="text-xs">输入 Base32 密钥 (A-Z, 2-7)</text>
-            <text class="text-md text-blue mt-6">{{ newTotpSecret || "例如 JBSWY3DPEHPK3PXP" }}</text>
+            <text class="text-md text-blue mt-6">{{ newTotpSecret || "点击打开玻璃输入法" }}</text>
           </div>
-          <sb-keypad
-            mode="text"
-            show-confirm="{{true}}"
-            onkey="onTotpKey"
-            onbackspace="onTotpBack"
-            onclear="onTotpClear"
-            onconfirm="saveNewTotp"
-          ></sb-keypad>
+          <div class="btn-primary mb-8" onclick="openTotpIme">
+            <text class="btn-text">打开输入法输入密钥</text>
+          </div>
+          <div class="row-between">
+            <div class="btn-secondary flex-1 mr-6" onclick="onTotpClear"><text class="btn-text">清空</text></div>
+            <div class="btn-success flex-1" onclick="saveNewTotp"><text class="btn-text">保存口令</text></div>
+          </div>
         </div>
       </div>
     </scroll>
@@ -120,6 +118,7 @@
 <script>
 import {generateTotp} from "../../common/engines/security"
 import {getJson, setJson} from "../../common/utils/storage"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
 
@@ -157,6 +156,15 @@ export default {
     initInterconnect(true)
     this.loadAccounts()
     this.startTimer()
+    consumeGlassIme("totp", (txt) => {
+      this.newTotpSecret = txt.replace(/[^A-Za-z2-7]/g, "").toUpperCase().slice(0, 64)
+      this.view = "add"
+      this.headerTitle = "添加口令"
+    })
+  },
+  openTotpIme() {
+    vibrateShort()
+    openGlassIme({target: "totp", initial: this.newTotpSecret, placeholder: "输入 Base32 密钥...", sendLabel: "填入"})
   },
   onHide() {
     this.stopTimer()

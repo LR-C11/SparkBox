@@ -1,5 +1,4 @@
 <import name="sb-header" src="../../components/sb-header.ux"></import>
-<import name="sb-keypad" src="../../components/sb-keypad.ux"></import>
 
 <template>
   <stack class="page-stack">
@@ -49,19 +48,18 @@
             </div>
           </div>
 
-          <div class="card">
+          <div class="card" onclick="openCodeIme">
             <text class="text-xs">{{ newFmt === "barcode" ? "Code128 限 20 字节内英文数字" : "输入文本/链接/卡号" }}</text>
-            <text class="text-md text-blue mt-6">{{ newVal || "点击下方键盘输入" }}</text>
+            <text class="text-md text-blue mt-6">{{ newVal || "点击打开玻璃输入法" }}</text>
           </div>
 
-          <sb-keypad
-            mode="text"
-            show-confirm="{{true}}"
-            onkey="onKey"
-            onbackspace="onBack"
-            onclear="onClear"
-            onconfirm="saveCode"
-          ></sb-keypad>
+          <div class="btn-primary mb-8" onclick="openCodeIme">
+            <text class="btn-text">打开输入法输入内容</text>
+          </div>
+          <div class="row-between">
+            <div class="btn-secondary flex-1 mr-6" onclick="onClear"><text class="btn-text">清空</text></div>
+            <div class="btn-success flex-1" onclick="saveCode"><text class="btn-text">生成保存</text></div>
+          </div>
         </div>
       </div>
     </scroll>
@@ -81,6 +79,7 @@
 <script>
 import router from "@system.router"
 import {getJson, setJson} from "../../common/utils/storage"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {
@@ -137,6 +136,15 @@ export default {
   onShow() {
     initInterconnect(true)
     this.loadCodes()
+    consumeGlassIme("codes", (txt) => {
+      const maxLen = this.newFmt === "barcode" ? 20 : 120
+      this.newVal = txt.slice(0, maxLen)
+      this.view = "add"
+    })
+  },
+  openCodeIme() {
+    vibrateShort()
+    openGlassIme({target: "codes", initial: this.newVal, placeholder: "输入二维码或条码内容...", sendLabel: "填入"})
   },
   onHide() {
     restoreScreenBrightness()

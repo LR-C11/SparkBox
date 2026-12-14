@@ -3,6 +3,7 @@
 <template>
   <stack class="page-stack">
     <div class="ruler-wrap">
+      <div class="ruler-edge"></div>
       <div class="ruler-ticks">
         <div class="tick-row" for="{{t in rulerTicks}}" style="height: {{tickPx}}px;">
           <div class="tick-line {{t.major ? 'tick-major' : t.half ? 'tick-half' : 'tick-minor'}}"></div>
@@ -109,11 +110,16 @@ export default {
   background-color: #000000;
 }
 
+.ruler-edge {
+  width: 3px;
+  height: 100%;
+  background-color: #ff9f1a;
+}
+
 .ruler-ticks {
   width: 96px;
   height: 100%;
   flex-direction: column;
-  border-left: 3px solid #ff9f1a;
 }
 
 .tick-row {

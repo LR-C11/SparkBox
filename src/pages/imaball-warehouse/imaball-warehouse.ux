@@ -169,8 +169,8 @@ export default {
   align-items: center;
   padding-left: 15px;
   padding-right: 15px;
-  border-bottom-width: 1px;
-  border-bottom-color: rgba(255, 255, 255, 0.3);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 .back-text {

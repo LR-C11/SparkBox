@@ -1,5 +1,4 @@
 <import name="sb-header" src="../../components/sb-header.ux"></import>
-<import name="sb-keypad" src="../../components/sb-keypad.ux"></import>
 
 <template>
   <stack class="page-stack">
@@ -112,8 +111,12 @@
     <stack if="{{view === 'edit'}}" class="page-stack">
       <scroll class="scroll-body" scroll-y="true">
         <div class="content-wrap">
-          <div class="card edit-box">
-            <text class="text-md edit-text">{{ draftText || "点击下方键盘或快捷短语输入..." }}</text>
+          <div class="card edit-box" onclick="openNoteIme">
+            <text class="text-md edit-text">{{ draftText || "点击此处打开玻璃输入法..." }}</text>
+          </div>
+
+          <div class="btn-primary mb-8" onclick="openNoteIme">
+            <text class="btn-text">打开输入法编辑</text>
           </div>
 
           <div class="row-wrap">
@@ -122,14 +125,14 @@
             </div>
           </div>
 
-          <sb-keypad
-            mode="text"
-            show-confirm="{{true}}"
-            onkey="onKey"
-            onbackspace="onBackspace"
-            onclear="onClearDraft"
-            onconfirm="saveNote"
-          ></sb-keypad>
+          <div class="row-between mt-8">
+            <div class="btn-secondary flex-1 mr-6" onclick="onClearDraft">
+              <text class="btn-text">清空</text>
+            </div>
+            <div class="btn-success flex-1" onclick="saveNote">
+              <text class="btn-text">保存便签</text>
+            </div>
+          </div>
         </div>
       </scroll>
 
@@ -149,6 +152,7 @@
 <script>
 import router from "@system.router"
 import {getJson, setJson} from "../../common/utils/storage"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
 import {initInterconnect, subscribeSyncState, exportNoteToPhone} from "../../common/utils/interconnect"
 import {
@@ -200,6 +204,14 @@ export default {
   onShow() {
     initInterconnect(true)
     this.loadNotes()
+    consumeGlassIme("notes", (txt) => {
+      this.draftText = txt
+      this.view = "edit"
+    })
+  },
+  openNoteIme() {
+    vibrateShort()
+    openGlassIme({target: "notes", initial: this.draftText, placeholder: "输入便签内容...", sendLabel: "填入"})
   },
   onHide() {
     restoreScreenBrightness()

@@ -17,6 +17,10 @@
           </div>
         </div>
 
+        <div class="btn-primary mb-8" onclick="openWasteIme">
+          <text class="btn-text">{{ wasteKeyword ? "搜索：" + wasteKeyword + "（点此修改）" : "输入垃圾名称搜索" }}</text>
+        </div>
+
         <text class="section-label">快捷关键词</text>
         <div class="row-wrap">
           <div
@@ -52,6 +56,7 @@
 
 <script>
 import {WASTE_CATEGORIES, getAllWasteItems, searchWasteItems} from "../../common/data/waste"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {vibrateShort, triggerGC} from "../../common/utils/hardware"
 
 export default {
@@ -71,6 +76,17 @@ export default {
     this._wasteLimit = 24
     this.totalWaste = getAllWasteItems().length
     this.refreshWaste()
+  },
+  onShow() {
+    consumeGlassIme("waste", (txt) => {
+      this.wasteKeyword = txt.slice(0, 20)
+      this._wasteLimit = 24
+      this.refreshWaste()
+    })
+  },
+  openWasteIme() {
+    vibrateShort()
+    openGlassIme({target: "waste", initial: this.wasteKeyword, placeholder: "输入物品名称搜索...", sendLabel: "搜索"})
   },
   onDestroy() {
     triggerGC()

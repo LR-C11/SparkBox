@@ -309,8 +309,8 @@ export default {
 }
 
 .hero-quick {
-  background-color: #132138;
-  border-color: rgba(43, 134, 255, 0.55);
+  background-color: rgba(16, 26, 45, 0.88);
+  border-color: rgba(155, 185, 230, 0.34);
 }
 
 .hero-done {

@@ -18,6 +18,9 @@ export const CACHE_STORAGE_KEYS = [
 
 export const DOC_STORAGE_KEYS = ["ebook_index", "reader_docs", "ebook_bookmarks", "eb_active_sess"]
 
+export const AI_STORAGE_KEYS = ["ai_config", "ai_skills", "ai_sessions", "ai_memory", "ai_stats"]
+export const AI_HISTORY_KEYS = ["ai_sessions", "ai_stats"]
+
 function utf8ByteLen(str) {
   const s = String(str || "")
   let bytes = 0
@@ -76,6 +79,11 @@ export function scanStorageBreakdown(cb) {
     clearableBytes: 0,
     cacheBytes: 0,
     docBytes: 0,
+    aiBytes: 0,
+    aiSessionBytes: 0,
+    aiSkillBytes: 0,
+    aiMemoryBytes: 0,
+    aiConfigBytes: 0,
     coreBytes: 0,
     keyCount: 0,
     fileCount: 0,
@@ -92,8 +100,8 @@ export function scanStorageBreakdown(cb) {
     const doneDir = () => {
       dirPending--
       if (dirPending <= 0) {
-        stats.totalBytes = stats.cacheBytes + stats.docBytes + stats.coreBytes
-        stats.clearableBytes = stats.cacheBytes + stats.docBytes
+        stats.totalBytes = stats.cacheBytes + stats.docBytes + stats.aiBytes + stats.coreBytes
+        stats.clearableBytes = stats.cacheBytes + stats.docBytes + stats.aiSessionBytes
         if (typeof cb === "function") cb(stats)
       }
     }
@@ -175,6 +183,12 @@ export function scanStorageBreakdown(cb) {
               stats.cacheBytes += sz
             } else if (DOC_STORAGE_KEYS.indexOf(k) >= 0) {
               stats.docBytes += sz
+            } else if (AI_STORAGE_KEYS.indexOf(k) >= 0) {
+              stats.aiBytes += sz
+              if (k === "ai_sessions") stats.aiSessionBytes += sz
+              else if (k === "ai_skills") stats.aiSkillBytes += sz
+              else if (k === "ai_memory") stats.aiMemoryBytes += sz
+              else stats.aiConfigBytes += sz
             } else {
               stats.coreBytes += sz
             }
@@ -250,6 +264,17 @@ export function clearDocsAndEbooks(cb) {
     }
     deleteFileUris(st.docFiles || [], doneOne)
   })
+}
+
+export function clearAiHistoryOnly(cb) {
+  let pending = AI_HISTORY_KEYS.length
+  const doneOne = () => {
+    pending--
+    if (pending <= 0 && typeof cb === "function") cb(true)
+  }
+  for (let i = 0; i < AI_HISTORY_KEYS.length; i++) {
+    removeKey(AI_HISTORY_KEYS[i], doneOne)
+  }
 }
 
 export function clearAllDataAndFiles(clearStorageFn, cb) {

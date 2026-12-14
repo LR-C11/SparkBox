@@ -3,7 +3,7 @@
 <template>
   <stack class="page-stack">
     <!-- ==================== 1. 竖屏全屏自底向上跑马灯 ==================== -->
-    <stack if="{{marqueeFull}}" class="full-screen marquee-stage" onclick="exitMarqueeFull">
+    <stack if="{{marqueeFull}}" class="full-screen marquee-stage" onclick="exitMarqueeFull" onswipe="onFullSwipe">
       <!-- 模式 A：横字灯牌（字旋转 90° 横躺，从底部向顶部飘过，横举即超大单行弹幕） -->
       <stack
         if="{{layoutMode === 'sideways'}}"
@@ -106,6 +106,10 @@
           </div>
         </div>
 
+        <div class="btn-primary mb-8" onclick="openMarqueeIme">
+          <text class="btn-text">自定义输入弹幕</text>
+        </div>
+
         <text class="section-label">快捷弹幕预设</text>
         <div class="row-wrap">
           <div class="chip" for="{{p in marqueePresets}}" onclick="setMarqueePreset(p)">
@@ -129,6 +133,7 @@
 <script>
 import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
 import {getJson} from "../../common/utils/storage"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {setKeepScreenOn, vibrateShort, triggerGC} from "../../common/utils/hardware"
 
@@ -250,10 +255,17 @@ export default {
   onShow() {
     initInterconnect(true)
     this.loadCustomBanner(false)
+    consumeGlassIme("marquee", (txt) => {
+      this.setMarqueePreset(txt.slice(0, 80))
+    })
     if (this.marqueeFull) {
       setKeepScreenOn(true)
       this.startAnim()
     }
+  },
+  openMarqueeIme() {
+    vibrateShort()
+    openGlassIme({target: "marquee", placeholder: "输入弹幕文字...", sendLabel: "应用"})
   },
   onHide() {
     this.stopAnim()
@@ -291,6 +303,9 @@ export default {
       return true
     }
     return false
+  },
+  onFullSwipe(e) {
+    if (this.marqueeFull && e && e.direction === "right") this.exitMarqueeFull()
   },
   syncMetrics(prof) {
     this.screenW = prof && prof.width ? Number(prof.width) : 336

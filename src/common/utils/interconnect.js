@@ -133,6 +133,7 @@ let lastMetaWriteAt = 0
 let lastLiveWriteAt = 0
 let lastLivePhase = ""
 let lastPersistedConn = null
+let lastDiagnosisAt = 0
 let preferStrPayload = false
 const BACKUP_KEYS = [
   "totp_accounts",
@@ -145,6 +146,8 @@ const BACKUP_KEYS = [
   "passbox",
   "custom_flashcards",
   "marquee_custom",
+  "ai_config",
+  "ai_skills",
   "settings"
 ]
 
@@ -341,24 +344,24 @@ function getAppVersionInfo() {
     const info = app && typeof app.getInfo === "function" ? app.getInfo() : null
     if (info && typeof info === "object") {
       return {
-        ver: String(info.versionName || "1.0.18"),
-        verCode: Number(info.versionCode) || 118
+        ver: String(info.versionName || "1.0.32"),
+        verCode: Number(info.versionCode) || 132
       }
     }
   } catch (e) {
     // ignore
   }
-  return {ver: "1.0.18", verCode: 118}
+  return {ver: "1.0.32", verCode: 132}
 }
 
 function buildHelloFields() {
   const prof = getDeviceProfile()
   const vInfo = getAppVersionInfo()
   return {
-    app: "SuperBox",
+    app: "SparkBox",
     ver: vInfo.ver,
     verCode: vInfo.verCode,
-    cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee",
+    cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee,ai",
     model: prof && prof.info ? prof.info.model : "Vela",
     shape: prof ? prof.shape : "rect",
     width: prof ? prof.width : 0,
@@ -526,8 +529,14 @@ export function refreshConnectionState(cb, opts) {
           finish(true)
           return
         }
-        // AstroBox QAIC frequently reports getReadyState().status === 2 even when
-        // the live BLE interconnect channel works — verify with an active ping probe!
+        // AstroBox QAIC frequently reports getReadyState().status === 2 until BasicInfo handshake runs;
+        // trigger throttled conn.diagnosis() so Vela asks AstroBox for SYNC_PHONE_APP_STATUS(Connected).
+        if (typeof c.diagnosis === "function" && (forcePing || Date.now() - lastDiagnosisAt > 5000)) {
+          lastDiagnosisAt = Date.now()
+          try {
+            c.diagnosis({timeout: 5000, success() {}, fail() {}})
+          } catch (e) {}
+        }
         fallbackProbe()
       },
       fail() {
@@ -614,26 +623,38 @@ export function exportNoteToPhone(note, cb) {
 }
 
 function handleIncomingRaw(raw) {
-  let msg = null
-  if (typeof raw === "string") {
-    const trimmed = raw.replace(/^\uFEFF/, "").replace(/\u0000+$/g, "").trim()
-    if (!trimmed) return
-    try {
-      msg = JSON.parse(trimmed)
-    } catch (e) {
-      // Never save corrupted/truncated JSON protocol packets as bogus notes!
-      if (trimmed.charAt(0) === "{" || trimmed.charAt(0) === "[") {
-        syncState.phase = "failed"
-        syncState.label = "数据包解析异常"
-        syncState.subLabel = "请保持蓝牙靠近后重新同步"
-        notify()
+  let msg = raw
+  for (let pass = 0; pass < 3; pass++) {
+    if (typeof msg === "string") {
+      const trimmed = msg.replace(/^\uFEFF/, "").replace(/\u0000+$/g, "").trim()
+      if (!trimmed) return
+      try {
+        msg = JSON.parse(trimmed)
+        continue
+      } catch (e) {
+        if (pass === 0) {
+          // Never save corrupted/truncated JSON protocol packets as bogus notes!
+          if (trimmed.charAt(0) === "{" || trimmed.charAt(0) === "[") {
+            syncState.phase = "failed"
+            syncState.label = "数据包解析异常"
+            syncState.subLabel = "请保持蓝牙靠近后重新同步"
+            notify()
+            return
+          }
+          applyIncomingPayload("note", "手机传输文本", raw, () => {})
+        }
         return
       }
-      applyIncomingPayload("note", "手机传输文本", raw, () => {})
-      return
     }
-  } else if (raw && typeof raw === "object") {
-    msg = raw
+    if (msg && typeof msg === "object") {
+      if (msg.op) break
+      if (msg.data !== undefined && msg.data !== msg && typeof msg.data === "object") {
+        msg = msg.data
+        continue
+      }
+      break
+    }
+    return
   }
   if (!msg || typeof msg !== "object") return
 
@@ -684,6 +705,58 @@ function handleIncomingRaw(raw) {
       persistLiveSync(syncState.phase, syncState.label, syncState.subLabel, syncState.progress, title)
       notify()
       sendPacket({op: "ack", id: msg.id || "", ok})
+    })
+    return
+  }
+
+  if (msg.op === "ai_cfg_pull" || msg.op === "ai_mem_pull") {
+    const isMem = msg.op === "ai_mem_pull"
+    getJson(isMem ? "ai_memory" : "ai_config", isMem ? [] : null, (raw) => {
+      let out
+      if (isMem) {
+        const items = Array.isArray(raw) ? raw.filter((x) => typeof x === "string" && x.trim()).slice(0, 24) : []
+        out = {items, ts: Date.now()}
+      } else {
+        const provs = raw && Array.isArray(raw.providers) ? raw.providers.slice(0, 12) : []
+        out = {
+          activeId: (raw && raw.activeId) || (provs[0] && provs[0].id) || "",
+          providers: provs,
+          systemPrompt: (raw && raw.systemPrompt) || ""
+        }
+      }
+      const s = JSON.stringify(out)
+      const bytes = []
+      for (let i = 0; i < s.length; i++) {
+        let cp = s.charCodeAt(i)
+        if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < s.length) {
+          const lo = s.charCodeAt(++i)
+          cp = 0x10000 + (((cp - 0xd800) << 10) | (lo - 0xdc00))
+        }
+        if (cp < 0x80) bytes.push(cp)
+        else if (cp < 0x800) bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f))
+        else if (cp < 0x10000) bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f))
+        else bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f))
+      }
+      const b64c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+      let b64 = ""
+      for (let i = 0; i < bytes.length; i += 3) {
+        const a = bytes[i], b = i + 1 < bytes.length ? bytes[i + 1] : 0, c = i + 2 < bytes.length ? bytes[i + 2] : 0
+        const n = (a << 16) | (b << 8) | c
+        b64 += b64c[(n >> 18) & 63] + b64c[(n >> 12) & 63] + (i + 1 < bytes.length ? b64c[(n >> 6) & 63] : "=") + (i + 2 < bytes.length ? b64c[n & 63] : "=")
+      }
+      const eid = String(msg.id || (isMem ? "mem_" : "cfg_") + (Date.now() % 1000000))
+      const parts = []
+      for (let i = 0; i < b64.length; i += 120) parts.push(b64.slice(i, i + 120))
+      if (!parts.length) parts.push("")
+      let idx = 0
+      const pushNext = () => {
+        if (idx >= parts.length) return
+        const cur = idx++
+        sendPacket({op: isMem ? "ai_mem_export" : "ai_cfg_export", id: eid, seq: cur, tot: parts.length, b: parts[cur]}, () => {
+          if (idx < parts.length) setTimeout(pushNext, 90)
+        })
+      }
+      pushNext()
     })
     return
   }
@@ -878,7 +951,7 @@ function handleIncomingRaw(raw) {
   }
 }
 
-const KIND_LABELS = {note: "便签", lyrics: "长文", ebook: "电子书", timetable: "课表", target: "目标日", code: "快捷码", totp: "口令", habit: "打卡", feed: "资讯", passbox: "票夹", todo: "待办", fx: "汇率", flashcards: "词卡", marquee: "弹幕", restore: "还原"}
+const KIND_LABELS = {note: "便签", lyrics: "长文", ebook: "电子书", timetable: "课表", target: "目标日", code: "快捷码", totp: "口令", habit: "打卡", feed: "资讯", passbox: "票夹", todo: "待办", fx: "汇率", flashcards: "词卡", marquee: "弹幕", ai_cfg: "AI配置", ai_skills: "AI Skills", ai_memory: "AI 记忆", restore: "还原"}
 function kindLabel(k) {
   return KIND_LABELS[k] || "内容"
 }
@@ -995,6 +1068,88 @@ function applyIncomingPayload(kind, title, data, done) {
       setJson("habits", next.slice(0, 16), (ok) => done(!!ok, ok ? `已同步日常打卡（共 ${next.length} 项）` : "打卡写入失败"))
     })
     return
+  }
+  if (kind === "ai_cfg") {
+    if (!data || typeof data !== "object") return done(false, "AI 配置无效")
+    return getJson("ai_config", {}, (c) => {
+      const cur = c && typeof c === "object" ? c : {}
+      const curP = Array.isArray(cur.providers) ? cur.providers : []
+      let provs = curP.slice(0, 5)
+      if (Array.isArray(data.providers)) {
+        if (data.mode === "replace") {
+          provs = data.providers.slice(0, 5)
+        } else {
+          const merged = []
+          const addP = (p) => {
+            if (!p || typeof p !== "object" || merged.length >= 5) return
+            const u = String(p.baseUrl || p.url || "").trim().toLowerCase()
+            const m = String(p.model || "").trim().toLowerCase()
+            const id = String(p.id || "")
+            if (!u && !m) return
+            if (!merged.some((x) => (id && x.id === id) || (u && m && String(x.baseUrl || "").toLowerCase() === u && String(x.model || "").toLowerCase() === m))) {
+              merged.push(p)
+            }
+          }
+          for (let i = 0; i < data.providers.length; i++) addP(data.providers[i])
+          for (let i = 0; i < curP.length; i++) addP(curP[i])
+          provs = merged
+        }
+      }
+      const next = Object.assign({connMode: "plugin", memoryEnabled: true, autoMemory: true, webSearch: true, kbType: "QWERTY"}, cur, data, {providers: provs})
+      setJson("ai_config", next, (ok) => done(!!ok, ok ? `AI 配置已更新 (${provs.length}/5)` : "写入失败"))
+    })
+  }
+  if (kind === "ai_skills") {
+    const rawItems = Array.isArray(data) ? data : data && Array.isArray(data.items) ? data.items : data && Array.isArray(data.skills) ? data.skills : null
+    if (!rawItems) return done(false, "Skills 数据无效")
+    const incItems = []
+    for (let i = 0; i < rawItems.length && incItems.length < 5; i++) {
+      const s = rawItems[i]
+      if (!s || typeof s !== "object") continue
+      const prompt = String(s.prompt || s.content || "").trim().slice(0, 900)
+      if (!prompt) continue
+      incItems.push({
+        id: String(s.id || "sk_" + (i + 1)).slice(0, 28),
+        name: String(s.name || "Skill").trim().slice(0, 20),
+        desc: String(s.desc || s.description || "").trim().slice(0, 48),
+        cat: s.cat === "persona" ? "persona" : "skill",
+        prompt
+      })
+    }
+    const mode = data && data.mode === "replace" ? "replace" : "merge"
+    const incAct = data && Array.isArray(data.activeIds) ? data.activeIds : data && data.activeId ? [data.activeId] : []
+    return getJson("ai_skills", null, (cur) => {
+      const merged = []
+      const pushU = (sk) => {
+        if (!sk || !sk.prompt || merged.length >= 5) return
+        if (!merged.some((x) => x.id === sk.id || x.name === sk.name)) merged.push(sk)
+      }
+      for (let i = 0; i < incItems.length; i++) pushU(incItems[i])
+      if (mode !== "replace" && incItems.length > 0 && cur && Array.isArray(cur.items)) {
+        for (let i = 0; i < cur.items.length; i++) pushU(cur.items[i])
+      }
+      const actIds = []
+      const addA = (id) => {
+        const s = String(id || "")
+        if (s && actIds.length < 5 && actIds.indexOf(s) < 0 && merged.some((x) => x.id === s)) actIds.push(s)
+      }
+      for (let i = 0; i < incAct.length; i++) addA(incAct[i])
+      if (mode !== "replace" && cur) {
+        const oldAct = Array.isArray(cur.activeIds) ? cur.activeIds : cur.activeId ? [cur.activeId] : []
+        for (let i = 0; i < oldAct.length; i++) addA(oldAct[i])
+      }
+      setJson("ai_skills", {activeId: actIds[0] || "", activeIds: actIds, items: merged, updatedAt: now}, (ok) => done(!!ok, ok ? `已同步 ${merged.length} 个 AI Skills` : "Skills 写入失败"))
+    })
+  }
+  if (kind === "ai_memory") {
+    const rawItems = Array.isArray(data) ? data : data && Array.isArray(data.items) ? data.items : null
+    if (!rawItems) return done(false, "记忆数据无效")
+    const items = []
+    for (let i = 0; i < rawItems.length && items.length < 24; i++) {
+      const t = String(rawItems[i] || "").trim().slice(0, 60)
+      if (t.length >= 2 && items.indexOf(t) < 0) items.push(t)
+    }
+    return setJson("ai_memory", items, (ok) => done(!!ok, ok ? `已同步 ${items.length} 条 AI 记忆` : "记忆写入失败"))
   }
   if (kind === "feed") {
     if (!data || typeof data !== "object") return done(false, "资讯数据无效")

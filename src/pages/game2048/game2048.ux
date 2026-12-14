@@ -157,9 +157,9 @@ export default {
   flex: 1;
   height: 44px;
   border-radius: 14px;
-  background-color: #24242a;
-  background-image: url("/common/icons/key_dark.png");
-  background-size: 100% 100%;
+  background-color: rgba(32, 36, 42, 0.92);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.18);
   align-items: center;
   justify-content: center;
 }

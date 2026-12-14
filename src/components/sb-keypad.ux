@@ -156,9 +156,9 @@ export default {
   flex: 1;
   height: 58px;
   border-radius: 18px;
-  background-color: #24242a;
-  background-image: url("/common/icons/key_dark.png");
-  background-size: 100% 100%;
+  background-color: rgba(16, 16, 18, 0.84);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.22);
   margin-left: 3px;
   margin-right: 3px;
   align-items: center;
@@ -169,9 +169,9 @@ export default {
   flex: 1;
   height: 50px;
   border-radius: 16px;
-  background-color: #24242a;
-  background-image: url("/common/icons/key_dark.png");
-  background-size: 100% 100%;
+  background-color: rgba(16, 16, 18, 0.84);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.22);
   margin-left: 2px;
   margin-right: 2px;
   align-items: center;
@@ -179,13 +179,13 @@ export default {
 }
 
 .kp-sub {
-  background-color: #32323a;
-  background-image: url("/common/icons/key_sub.png");
+  background-color: rgba(30, 30, 34, 0.88);
+  border-color: rgba(255, 255, 255, 0.26);
 }
 
 .kp-blue {
-  background-color: #0d6eff;
-  background-image: url("/common/icons/key_blue.png");
+  background-color: rgba(13, 110, 255, 0.92);
+  border-color: rgba(180, 222, 255, 0.44);
 }
 
 .kp-txt {

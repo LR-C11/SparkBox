@@ -82,8 +82,8 @@ function setUi(phase, label, sub, prog, item) {
 
 function helloFields() {
   const p = getDeviceProfile()
-  let ver = "1.0.18"
-  let verCode = 118
+  let ver = "1.0.32"
+  let verCode = 132
   try {
     const info = app && typeof app.getInfo === "function" ? app.getInfo() : null
     if (info) {

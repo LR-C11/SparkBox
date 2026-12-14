@@ -5,8 +5,9 @@
     <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
     <scroll class="scroll-body" scroll-y="true" bounces="true">
       <div class="content-wrap">
-        <div class="hero-glass" onclick="openSync">
-          <div class="row-between">
+        <stack class="hero-glass" onclick="openSync">
+          <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
+          <div class="hero-inner row-between">
             <div class="col flex-1">
               <text class="hero-date">{{ todayText }}</text>
               <text class="text-xs mt-4">{{ lunarText }}</text>
@@ -16,7 +17,7 @@
               <text class="sync-txt">{{ syncConnected ? "已连" : "互联" }}</text>
             </div>
           </div>
-        </div>
+        </stack>
 
         <div if="{{recentList.length > 0}}" class="col-full">
           <text class="section-label">最近使用</text>
@@ -232,15 +233,23 @@ export default {
 
 .hero-glass {
   width: 100%;
-  background-color: rgba(20, 36, 68, 0.84);
-  background-image: url("/common/icons/card_hero_sheen.png");
-  background-size: 100% 100%;
-  border: 1px solid rgba(130, 185, 255, 0.24);
-  border-top-color: rgba(215, 238, 255, 0.48);
-  border-bottom-color: rgba(80, 140, 230, 0.1);
+  background-color: rgba(16, 26, 45, 0.88);
+  border-width: 2px;
+  border-color: rgba(155, 185, 230, 0.28);
   border-radius: 34px;
-  padding: 18px 18px 18px 20px;
   margin-bottom: 8px;
+}
+
+.glass-sheen {
+  width: 100%;
+  height: 76px;
+  border-radius: 33px;
+  object-fit: fill;
+}
+
+.hero-inner {
+  width: 100%;
+  padding: 18px 18px 18px 20px;
 }
 
 .hero-date {
@@ -285,15 +294,9 @@ export default {
 
 .pin-card {
   width: 100%;
-  background-color: rgba(26, 31, 44, 0.78);
-  background-image: url("/common/icons/card_glass_sheen.png");
-  background-size: 100% 100%;
-  border-width: 1px;
-  border-style: solid;
-  border-top-color: rgba(255, 255, 255, 0.26);
-  border-left-color: rgba(255, 255, 255, 0.13);
-  border-right-color: rgba(255, 255, 255, 0.11);
-  border-bottom-color: rgba(255, 255, 255, 0.05);
+  background-color: rgba(24, 28, 33, 0.9);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.16);
   border-radius: 30px;
   padding: 14px 16px;
   margin-bottom: 8px;
@@ -335,11 +338,9 @@ export default {
 }
 
 .collab-card {
-  background-color: rgba(30, 38, 56, 0.8);
-  border-top-color: rgba(255, 206, 120, 0.5);
-  border-left-color: rgba(255, 168, 38, 0.28);
-  border-right-color: rgba(255, 168, 38, 0.22);
-  border-bottom-color: rgba(255, 168, 38, 0.1);
+  background-color: rgba(24, 28, 33, 0.9);
+  border-width: 2px;
+  border-color: rgba(255, 200, 110, 0.32);
 }
 
 .collab-tag {
@@ -352,7 +353,13 @@ export default {
 @media screen and (shape: pill-shaped) {
   .hero-glass {
     border-radius: 24px;
+  }
+  .hero-inner {
     padding: 12px;
+  }
+  .glass-sheen {
+    height: 52px;
+    border-radius: 23px;
   }
   .hero-date {
     font-size: 18px;

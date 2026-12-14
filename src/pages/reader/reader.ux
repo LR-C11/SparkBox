@@ -225,7 +225,10 @@ export default {
   onReaderSwipe(e) {
     if (!e) return
     if (e.direction === "left") this.nextPage()
-    else if (e.direction === "right" && this.pageIdx > 0) this.prevPage()
+    else if (e.direction === "right") {
+      if (this.pageIdx > 0) this.prevPage()
+      else this.closeReader()
+    }
   },
   changeFont(delta) {
     vibrateShort()
@@ -320,8 +323,8 @@ export default {
   width: 100%;
   height: 68px;
   border-radius: 34px;
-  background-color: rgba(32, 32, 36, 0.94);
-  border: 2px solid rgba(255, 255, 255, 0.16);
+  background-color: rgba(24, 28, 33, 0.94);
+  border: 2px solid rgba(255, 255, 255, 0.18);
   padding: 0 8px;
   flex-direction: row;
   align-items: center;
@@ -332,8 +335,9 @@ export default {
   width: 48px;
   height: 48px;
   border-radius: 24px;
-  background-image: url("/common/icons/btn_circle_dark.png");
-  background-size: 100% 100%;
+  background-color: rgba(34, 38, 44, 0.92);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.2);
   align-items: center;
   justify-content: center;
   margin: 0 2px;

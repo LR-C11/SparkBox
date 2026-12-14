@@ -1,17 +1,21 @@
 <template>
-  <stack class="page-stack">
+  <stack class="page-stack" onswipe="onPageSwipe">
     <div class="full-screen desk-bg" onclick="cycleDeskColor">
       <div class="desk-shift" style="margin-top: {{shiftY}}px; margin-left: {{shiftX}}px;">
         <text class="desk-hm" style="color: {{deskColor}};">{{ deskHM }}</text>
         <text class="desk-sec" style="color: {{deskColor}};">:{{ deskSec }}</text>
         <text class="text-sm mt-8">{{ deskDate }} · 电量 {{ deskBat }}%</text>
-        <text class="text-xs mt-4">常亮防烧屏已开启 · 点击换色</text>
+        <text class="text-xs mt-4">常亮防烧屏已开启 · 点击换色 · 右滑退出</text>
       </div>
+    </div>
+    <div class="exit-btn" onclick="exitPage">
+      <image class="ic-22" src="/common/icons/ic_back.png"></image>
     </div>
   </stack>
 </template>
 
 <script>
+import router from "@system.router"
 import {setKeepScreenOn, getBatteryInfo, vibrateShort, triggerGC} from "../../common/utils/hardware"
 
 const DESK_COLORS = ["#ffffff", "#2b86ff", "#19ce79", "#ff9f1a", "#ff375f"]
@@ -74,7 +78,18 @@ export default {
       this.refreshBattery()
     }
   },
+  onPageSwipe(e) {
+    if (e && e.direction === "right") {
+      this._swipedAt = Date.now()
+      this.exitPage()
+    }
+  },
+  exitPage() {
+    this.cleanup()
+    router.back()
+  },
   cycleDeskColor() {
+    if (Date.now() - (this._swipedAt || 0) < 350) return
     vibrateShort()
     this.deskColorIdx = (this.deskColorIdx + 1) % DESK_COLORS.length
     this.deskColor = DESK_COLORS[this.deskColorIdx]
@@ -92,6 +107,20 @@ export default {
   align-items: center;
   justify-content: center;
   padding: 16px;
+}
+
+.exit-btn {
+  position: absolute;
+  top: 18px;
+  left: 14px;
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  background-color: rgba(24, 28, 34, 0.55);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.18);
+  align-items: center;
+  justify-content: center;
 }
 
 .desk-bg {

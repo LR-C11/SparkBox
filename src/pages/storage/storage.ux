@@ -36,14 +36,59 @@
             <text class="text-md text-blue">{{ docStr }}</text>
           </div>
           <div class="row-between mt-8">
+            <text class="text-sm">AI 助手数据</text>
+            <text class="text-md text-green">{{ aiStr }}</text>
+          </div>
+          <div class="row-between mt-8">
             <text class="text-sm">设置、口令、便签等</text>
             <text class="text-md">{{ coreStr }}</text>
+          </div>
+        </div>
+
+        <!-- 2b. AI 空间占用明细 -->
+        <div class="card">
+          <div class="row-between">
+            <text class="text-sm text-green">AI 助手空间明细</text>
+            <text class="text-sm text-green">{{ aiStr }}</text>
+          </div>
+          <div class="row-between mt-8">
+            <text class="text-xs">对话会话记录</text>
+            <text class="text-sm">{{ aiSessionStr }}</text>
+          </div>
+          <div class="row-between mt-6">
+            <text class="text-xs">Skills 技能与人格</text>
+            <text class="text-sm">{{ aiSkillStr }}</text>
+          </div>
+          <div class="row-between mt-6">
+            <text class="text-xs">长期记忆</text>
+            <text class="text-sm">{{ aiMemoryStr }}</text>
+          </div>
+          <div class="row-between mt-6">
+            <text class="text-xs">接口配置与统计</text>
+            <text class="text-sm">{{ aiConfigStr }}</text>
           </div>
         </div>
 
         <!-- 3. 清理操作区 -->
         <div class="btn-primary mt-6" onclick="clearCacheAction">
           <text class="btn-text">清理缓存 ({{ cacheStr }})</text>
+        </div>
+
+        <div class="btn-secondary mt-8" onclick="askClearAiHist">
+          <text class="btn-text">清理 AI 对话记录 ({{ aiSessionStr }})</text>
+        </div>
+
+        <div if="{{confirmAction === 'ai_hist'}}" class="card mt-8">
+          <text class="text-md text-center">确认清理 AI 对话记录？</text>
+          <text class="text-xs text-center mt-6">可释放 {{ aiSessionStr }}，保留 API 配置、Skills 与长期记忆</text>
+          <div class="row-between mt-10">
+            <div class="btn-secondary flex-1 mr-6" onclick="cancelConfirm">
+              <text class="btn-text">取消</text>
+            </div>
+            <div class="btn-danger flex-1" onclick="confirmClearAiHist">
+              <text class="btn-text">确认清理</text>
+            </div>
+          </div>
         </div>
 
         <div class="btn-secondary mt-8" onclick="askClearDocs">
@@ -109,6 +154,7 @@ import {clearAllStorage} from "../../common/utils/storage"
 import {
   scanStorageBreakdown,
   clearCacheOnly,
+  clearAiHistoryOnly,
   clearDocsAndEbooks,
   clearAllDataAndFiles
 } from "../../common/utils/storage-audit"
@@ -119,10 +165,15 @@ export default {
     clearableStr: "0 B",
     cacheStr: "0 B",
     docStr: "0 B",
+    aiStr: "0 B",
+    aiSessionStr: "0 B",
+    aiSkillStr: "0 B",
+    aiMemoryStr: "0 B",
+    aiConfigStr: "0 B",
     coreStr: "0 B",
     clearablePct: 0,
     itemSummary: "0 项 · 0 文件",
-    confirmAction: "", // "" | "docs" | "all"
+    confirmAction: "", // "" | "ai_hist" | "docs" | "all"
     devSupported: false,
     totalStr: "",
     availStr: "",
@@ -143,6 +194,11 @@ export default {
       this.clearableStr = formatBytes(st.clearableBytes)
       this.cacheStr = formatBytes(st.cacheBytes)
       this.docStr = formatBytes(st.docBytes)
+      this.aiStr = formatBytes(st.aiBytes || 0)
+      this.aiSessionStr = formatBytes(st.aiSessionBytes || 0)
+      this.aiSkillStr = formatBytes(st.aiSkillBytes || 0)
+      this.aiMemoryStr = formatBytes(st.aiMemoryBytes || 0)
+      this.aiConfigStr = formatBytes(st.aiConfigBytes || 0)
       this.coreStr = formatBytes(st.coreBytes)
       this.clearablePct = st.totalBytes > 0 ? Math.min(100, Math.round((st.clearableBytes / st.totalBytes) * 100)) : 0
       this.itemSummary = `${st.keyCount} 项数据 · ${st.fileCount} 文件`
@@ -165,6 +221,18 @@ export default {
     clearCacheOnly(() => {
       this.loadStorage()
       showToast("已清理临时与资讯缓存")
+    })
+  },
+  askClearAiHist() {
+    vibrateShort()
+    this.confirmAction = this.confirmAction === "ai_hist" ? "" : "ai_hist"
+  },
+  confirmClearAiHist() {
+    vibrateShort()
+    this.confirmAction = ""
+    clearAiHistoryOnly(() => {
+      this.loadStorage()
+      showToast("已清理 AI 对话记录")
     })
   },
   askClearDocs() {

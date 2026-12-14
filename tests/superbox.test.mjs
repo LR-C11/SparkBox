@@ -403,7 +403,7 @@ await test("Vela component & layout safety: plain data Object on components, no 
   const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   assert.equal(WATCH_PKG_NAME, manifest.package, "AstroBox WATCH_PKG_NAME must match src/manifest.json package")
   const manifestRoutes = Object.keys(manifest.router.pages)
-  assert.equal(manifestRoutes.length, 83, `Expected 83 independent routes, got ${manifestRoutes.length}`)
+  assert.equal(manifestRoutes.length, 86, `Expected 86 independent routes, got ${manifestRoutes.length}`)
   for (const [route, cfg] of Object.entries(manifest.router.pages)) {
     assert.ok(cfg.component, `Missing component for ${route}`)
     assert.notEqual(cfg.component, "index", `Semantic naming violated: ${route} uses index.ux`)
@@ -412,8 +412,8 @@ await test("Vela component & layout safety: plain data Object on components, no 
   }
 })
 
-// 11. Compiled 83-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
-await test("Compiled Vela runtime smoke test: 83 independent pages (<80KB each) + calculator & collab interaction", () => {
+// 11. Compiled 86-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
+await test("Compiled Vela runtime smoke test: 86 independent pages (<80KB each) + calculator & collab interaction", () => {
   if (!fs.existsSync(path.join("build", "manifest.json"))) return
   const manifest = JSON.parse(fs.readFileSync(path.join("build", "manifest.json"), "utf8"))
   const mockRequire = () => ({
@@ -523,7 +523,9 @@ await test("Compiled Vela runtime smoke test: 83 independent pages (<80KB each) 
     {label: "imaball-shop", route: "pages/imaball-shop", params: {}},
     {label: "imaball-equipment", route: "pages/imaball-equipment", params: {}},
     {label: "imaball-upgrade", route: "pages/imaball-upgrade", params: {}},
-    {label: "imaball-about", route: "pages/imaball-about", params: {}}
+    {label: "imaball-about", route: "pages/imaball-about", params: {}},
+    {label: "ai-input", route: "pages/ai-input", params: {}},
+    {label: "ai-settings", route: "pages/ai-settings", params: {}}
   ]
   let m
   const seenToolRoutes = new Set()
@@ -535,7 +537,7 @@ await test("Compiled Vela runtime smoke test: 83 independent pages (<80KB each) 
     seenToolRoutes.add(route)
     targets.push({label: m[1], route, params})
   }
-  assert.equal(targets.length, 83, `Expected 83 total targets (4 shell + 67 tools + 12 collab/imaball), got ${targets.length}`)
+  assert.equal(targets.length, 86, `Expected 86 total targets (4 shell + 68 tools + 12 collab/imaball + 2 ai subpages), got ${targets.length}`)
 
   const oversized = []
   let jscModeCount = 0
@@ -616,10 +618,10 @@ await test("Compiled Vela runtime smoke test: 83 independent pages (<80KB each) 
     if (typeof def.onDestroy === "function") def.onDestroy.call(vm)
   }
   if (jscModeCount > 0) {
-    assert.equal(jscModeCount, 83, `Expected all 83 pages compiled to .jsc, got ${jscModeCount}`)
+    assert.equal(jscModeCount, 86, `Expected all 86 pages compiled to .jsc, got ${jscModeCount}`)
     assert.ok(fs.existsSync(path.join("build", "app.jsc")), "Missing compiled build/app.jsc")
   } else {
-    assert.equal(jsModeCount, 83, `Expected all 83 pages compiled to .js, got ${jsModeCount}`)
+    assert.equal(jsModeCount, 86, `Expected all 86 pages compiled to .js, got ${jsModeCount}`)
   }
   assert.equal(oversized.length, 0, "Oversized page bundles (>80KB, OOM risk!):\n" + oversized.join("\n"))
 })
@@ -738,6 +740,62 @@ await test("Caffeine engine: half-life decay, sleep-safe solver, and multi-drink
   assert.equal(stSafe.hoursToSleep, 0)
   assert.equal(stSafe.level, "safe")
   assert.equal(stSafe.sleepText, "现在即可安心入睡")
+})
+
+// 20. Old+New Vela CSS Safety, 100x100 Circular Icon, Glass Vela_input_method & AI Assistant Gate
+await test("Old+New Vela CSS safety, 100x100 circular logo, CN/EN glass IME & AI Chat/Relay integrity", () => {
+  // Verify 100x100 PNG signature & dimensions on both watch logo and plugin icon
+  for (const iconPath of [path.join("src", "common", "logo.png"), path.join("astrobox-plugin", "icon.png")]) {
+    const buf = fs.readFileSync(iconPath)
+    assert.equal(buf.readUInt32BE(16), 100, `${iconPath} width must be 100px`)
+    assert.equal(buf.readUInt32BE(20), 100, `${iconPath} height must be 100px`)
+  }
+  assert.ok(fs.existsSync(path.join("src", "common", "logo_classic.png")), "Classic logo backup must be preserved")
+
+  // Verify ZERO old-Vela incompatible CSS (directional borders, background-image on div, linear-gradient, gap, negative margins)
+  function walkStyles(dir, out = []) {
+    for (const name of fs.readdirSync(dir)) {
+      const full = path.join(dir, name)
+      if (fs.statSync(full).isDirectory()) walkStyles(full, out)
+      else if (/\.(ux|css)$/.test(name)) out.push(full)
+    }
+    return out
+  }
+  const badCss = []
+  const badRe = /(border-(?:top|bottom|left|right)-(?:color|width)|border-(?:top|bottom|left|right)\s*:|background-image\s*:|linear-gradient|box-shadow|\bgap\s*:|margin-(?:top|bottom|left|right)\s*:\s*-)/
+  for (const file of walkStyles("src")) {
+    const raw = fs.readFileSync(file, "utf8")
+    const blocks = file.endsWith(".css") ? [raw] : [...raw.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((x) => x[1])
+    for (const css of blocks) {
+      for (const line of css.split(/\r?\n/)) {
+        const s = line.trim()
+        if (!s || s.startsWith("/*") || s.startsWith("*")) continue
+        if (badRe.test(s)) badCss.push(`${path.relative("src", file)} -> ${s}`)
+      }
+    }
+  }
+  assert.equal(badCss.length, 0, "Found legacy-Vela incompatible CSS:\n" + badCss.slice(0, 15).join("\n"))
+
+  // Verify Vela_input_method is integrated, glass-styled, CN/EN only (no jp*.txt)
+  const imeDir = path.join("src", "components", "InputMethod")
+  assert.ok(fs.existsSync(path.join(imeDir, "InputMethod.ux")))
+  assert.ok(fs.existsSync(path.join(imeDir, "LICENSE")))
+  const dictFiles = fs.readdirSync(path.join(imeDir, "assets", "dictionary"))
+  assert.ok(dictFiles.includes("cn.txt"), "Missing cn.txt dictionary")
+  assert.equal(dictFiles.some((f) => f.startsWith("jp")), false, "Japanese dictionaries must be removed")
+
+  // Verify ALL text-input pages wire to glass IME (/pages/ai-input)
+  for (const page of ["ai-chat", "notes", "codes", "morse", "totp", "todo", "habits", "marquee", "waste", "settings"]) {
+    const src = fs.readFileSync(path.join("src", "pages", page, `${page}.ux`), "utf8")
+    assert.ok(
+      src.includes("/pages/ai-input") || src.includes("openGlassIme"),
+      `${page}.ux must use glass Vela_input_method (/pages/ai-input)`
+    )
+  }
+
+  // Verify AI plugin handlers exist in app.py
+  const py = fs.readFileSync(path.join("astrobox-plugin", "src", "app.py"), "utf8")
+  assert.ok(py.includes("push_ai_config_to_watch") && py.includes("handle_watch_ai_request") && py.includes("call_ai_chat_api"))
 })
 
 console.log(`\nALL ${passed} TESTS PASSED!`)
