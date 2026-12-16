@@ -14,11 +14,19 @@
         </div>
 
         <div class="card col-center breathe-stage">
-          <div class="breathe-orb" style="background-color: {{breatheColor}};">
-            <text class="breathe-sec">{{ breatheSec }}</text>
+          <div class="breathe-slot">
+            <div
+              class="breathe-orb"
+              style="width: {{orbPx}}px; height: {{orbPx}}px; border-radius: {{orbRad}}px; background-color: {{breatheColor}};"
+            >
+              <text class="breathe-sec">{{ breatheSec }}</text>
+            </div>
           </div>
           <text class="text-lg mt-10">{{ breatheCue }}</text>
-          <text class="text-xs mt-4">已完成 {{ breatheCycles }} 轮 · 闭眼跟随震动节奏</text>
+          <div class="bar-track mt-8">
+            <div class="bar-fill" style="width: {{phasePct}}%; background-color: {{breatheColor}};"></div>
+          </div>
+          <text class="text-xs mt-6">已完成 {{ breatheCycles }} 轮 · 闭眼跟随震动节奏</text>
         </div>
 
         <div class="btn-primary mt-8" onclick="toggleBreathe">
@@ -33,6 +41,7 @@
 </template>
 
 <script>
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
 import {vibrateShort, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
 
 export default {
@@ -42,7 +51,24 @@ export default {
     breatheCue: "准备放松",
     breatheSec: 4,
     breatheColor: "#0d6eff",
-    breatheCycles: 0
+    breatheCycles: 0,
+    orbPx: 108,
+    orbRad: 54,
+    phasePct: 0
+  },
+  onInit() {
+    const setBounds = (p) => {
+      const pill = !!(p && p.isPill)
+      this._orbMin = pill ? 64 : 84
+      this._orbMax = pill ? 104 : 136
+      if (!this.breatheRunning) {
+        this.orbPx = Math.round((this._orbMin + this._orbMax) / 2)
+        this.orbRad = Math.round(this.orbPx / 2)
+      }
+    }
+    const prof = getDeviceProfile()
+    setBounds(prof)
+    if (!prof.ready) initDeviceProfile(setBounds)
   },
   onHide() {
     this.stopTimer()
@@ -65,6 +91,7 @@ export default {
     if (this.breatheRunning) this.stopTimer()
     this.breatheCue = "准备放松"
     this.breatheSec = 4
+    this.phasePct = 0
   },
   toggleBreathe() {
     vibrateShort()
@@ -76,38 +103,63 @@ export default {
     const phases =
       this.breatheMode === "box"
         ? [
-            {cue: "缓慢吸气", sec: 4, color: "#0d6eff"},
-            {cue: "屏住呼吸", sec: 4, color: "#7c5cff"},
-            {cue: "平稳呼气", sec: 4, color: "#19ce79"},
-            {cue: "保持放松", sec: 4, color: "#00c7be"}
+            {cue: "缓慢吸气", sec: 4, color: "#0d6eff", kind: "in"},
+            {cue: "屏住呼吸", sec: 4, color: "#7c5cff", kind: "hold_hi"},
+            {cue: "平稳呼气", sec: 4, color: "#19ce79", kind: "out"},
+            {cue: "保持放松", sec: 4, color: "#00c7be", kind: "hold_lo"}
           ]
         : [
-            {cue: "鼻腔吸气", sec: 4, color: "#0d6eff"},
-            {cue: "静心屏气", sec: 7, color: "#7c5cff"},
-            {cue: "口部缓呼", sec: 8, color: "#19ce79"}
+            {cue: "鼻腔吸气", sec: 4, color: "#0d6eff", kind: "in"},
+            {cue: "静心屏气", sec: 7, color: "#7c5cff", kind: "hold_hi"},
+            {cue: "口部缓呼", sec: 8, color: "#19ce79", kind: "out"}
           ]
     this._bPhaseIdx = 0
-    this._bRemain = phases[0].sec
+    this._bPhaseStart = Date.now()
     this.breatheCue = phases[0].cue
-    this.breatheSec = this._bRemain
+    this.breatheSec = phases[0].sec
     this.breatheColor = phases[0].color
+    this.phasePct = 0
     this.breatheRunning = true
     setKeepScreenOn(true)
     vibrateShort()
 
+    const minPx = this._orbMin || 84
+    const maxPx = this._orbMax || 136
+    const span = maxPx - minPx
+
     this._breatheTimer = setInterval(() => {
-      this._bRemain--
-      if (this._bRemain <= 0) {
+      const now = Date.now()
+      let ph = phases[this._bPhaseIdx]
+      let elapsed = now - this._bPhaseStart
+      const durMs = ph.sec * 1000
+      if (elapsed >= durMs) {
         this._bPhaseIdx = (this._bPhaseIdx + 1) % phases.length
         if (this._bPhaseIdx === 0) this.breatheCycles++
-        const ph = phases[this._bPhaseIdx]
-        this._bRemain = ph.sec
+        ph = phases[this._bPhaseIdx]
+        this._bPhaseStart = now
+        elapsed = 0
         this.breatheCue = ph.cue
         this.breatheColor = ph.color
         vibrateShort()
       }
-      this.breatheSec = this._bRemain
-    }, 1000)
+      const t = Math.max(0, Math.min(1, elapsed / (ph.sec * 1000)))
+      const ease = 0.5 - 0.5 * Math.cos(t * Math.PI)
+      let ratio = 0.5
+      if (ph.kind === "in") ratio = ease
+      else if (ph.kind === "out") ratio = 1 - ease
+      else if (ph.kind === "hold_hi") ratio = 0.94 + 0.06 * Math.sin(t * Math.PI * 2)
+      else ratio = 0.04 * Math.sin(t * Math.PI * 2)
+
+      const px = Math.round(minPx + span * ratio)
+      if (px !== this.orbPx) {
+        this.orbPx = px
+        this.orbRad = Math.round(px / 2)
+      }
+      const remSec = Math.max(1, Math.ceil((ph.sec * 1000 - elapsed) / 1000))
+      if (remSec !== this.breatheSec) this.breatheSec = remSec
+      const pct = Math.round(t * 100)
+      if (pct !== this.phasePct) this.phasePct = pct
+    }, 16)
   }
 }
 </script>
@@ -120,29 +172,32 @@ export default {
   padding-bottom: 22px;
 }
 
+.breathe-slot {
+  width: 144px;
+  height: 144px;
+  align-items: center;
+  justify-content: center;
+}
+
 .breathe-orb {
-  width: 120px;
-  height: 120px;
-  border-radius: 60px;
-  border: 3px solid rgba(255, 255, 255, 0.36);
+  border: 3px solid #6a6c70;
   align-items: center;
   justify-content: center;
 }
 
 .breathe-sec {
-  font-size: 46px;
+  font-size: 42px;
   font-weight: bold;
   color: #ffffff;
 }
 
 @media screen and (shape: pill-shaped) {
-  .breathe-orb {
-    width: 88px;
-    height: 88px;
-    border-radius: 44px;
+  .breathe-slot {
+    width: 110px;
+    height: 110px;
   }
   .breathe-sec {
-    font-size: 32px;
+    font-size: 28px;
   }
 }
 </style>

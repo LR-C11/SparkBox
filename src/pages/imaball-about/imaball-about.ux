@@ -1,8 +1,10 @@
 <template>
   <div class="about-page" @swipe="onSwipe">
     <image class="about-img" src="/common/imaball/about.png" @click="goBack"></image>
-    <div class="back-pill" @click="goBack">
-      <text class="back-pill-txt">返回</text>
+    <div class="back-bar">
+      <div class="back-pill" @click="goBack">
+        <text class="back-pill-txt">返回</text>
+      </div>
     </div>
   </div>
 </template>
@@ -26,28 +28,36 @@ export default {
 <style>
 .about-page {
   position: relative;
-  width: 336px;
-  height: 480px;
+  width: 100%;
+  height: 100%;
   background-color: #000000;
   flex-direction: column;
+  justify-content: center;
+  align-items: center;
 }
 
 .about-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.back-bar {
   position: absolute;
   left: 0px;
   top: 0px;
-  width: 336px;
-  height: 480px;
+  width: 100%;
+  padding: 14px 16px 0 16px;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
 }
 
 .back-pill {
-  position: absolute;
-  left: 16px;
-  top: 14px;
   width: 74px;
   height: 38px;
   border-radius: 16px;
-  background-color: rgba(0, 0, 0, 0.55);
+  background-color: rgba(0, 0, 0, 0.58);
   justify-content: center;
   align-items: center;
 }
@@ -55,5 +65,38 @@ export default {
 .back-pill-txt {
   font-size: 22px;
   color: #ffffff;
+}
+
+@media screen and (shape: pill-shaped) {
+  .back-bar {
+    padding: 28px 0 0 0;
+    justify-content: center;
+  }
+  .back-pill {
+    width: 80px;
+    height: 34px;
+  }
+  .back-pill-txt {
+    font-size: 18px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .about-img {
+    width: 256px;
+    height: 366px;
+    margin-top: 20px;
+  }
+  .back-bar {
+    padding: 14px 0 0 0;
+    justify-content: center;
+  }
+  .back-pill {
+    width: 88px;
+    height: 32px;
+  }
+  .back-pill-txt {
+    font-size: 19px;
+  }
 }
 </style>

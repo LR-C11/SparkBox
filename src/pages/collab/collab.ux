@@ -2,8 +2,9 @@
 
 <template>
   <stack class="page-stack">
-    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
     <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <stack class="scroll-glow-wrap">
+        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
       <div class="content-wrap">
         <stack class="collab-hero">
           <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
@@ -29,6 +30,7 @@
           </div>
         </div>
       </div>
+      </stack>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
@@ -55,13 +57,13 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; }
+.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
 
 .collab-hero {
   width: 100%;
-  background-color: rgba(24, 28, 33, 0.9);
+  background-color: #16191e;
   border-width: 2px;
-  border-color: rgba(255, 200, 110, 0.32);
+  border-color: #615238;
   border-radius: 34px;
   margin-bottom: 8px;
 }
@@ -69,8 +71,7 @@ export default {
 .glass-sheen {
   width: 100%;
   height: 76px;
-  border-radius: 33px;
-  object-fit: fill;
+  object-fit: cover;
 }
 
 .collab-inner {
@@ -86,8 +87,8 @@ export default {
 }
 
 .partner-card {
-  background-color: rgba(24, 28, 33, 0.9);
-  border-color: rgba(255, 255, 255, 0.16);
+  background-color: #16191e;
+  border-color: #3b3f43;
 }
 
 .partner-icon {
@@ -115,7 +116,7 @@ export default {
 
 .partner-count {
   font-size: 21px;
-  color: rgba(255, 255, 255, 0.48);
+  color: #86888b;
   margin-right: 6px;
 }
 
@@ -128,7 +129,6 @@ export default {
   }
   .glass-sheen {
     height: 52px;
-    border-radius: 23px;
   }
   .hero-kicker {
     font-size: 12px;

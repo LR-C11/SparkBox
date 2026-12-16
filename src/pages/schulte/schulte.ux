@@ -55,8 +55,8 @@ export default {
       this._schulteStart = Date.now()
       this._schulteTimer = setInterval(() => {
         const ms = this._elapsedMs + (Date.now() - this._schulteStart)
-        this.schulteTime = (ms / 1000).toFixed(1)
-      }, 100)
+        this.schulteTime = (ms / 1000).toFixed(2)
+      }, 16)
     }
   },
   onHide() {
@@ -106,8 +106,8 @@ export default {
       this._schulteStart = Date.now()
       this._schulteTimer = setInterval(() => {
         const ms = this._elapsedMs + (Date.now() - this._schulteStart)
-        this.schulteTime = (ms / 1000).toFixed(1)
-      }, 100)
+        this.schulteTime = (ms / 1000).toFixed(2)
+      }, 16)
     }
     const maxN = this.schulteSize * this.schulteSize
     if (n >= maxN) {
@@ -144,9 +144,9 @@ export default {
 .schulte-cell {
   height: 58px;
   border-radius: 16px;
-  background-color: rgba(34, 40, 54, 0.88);
+  background-color: #1e2330;
   border-width: 1px;
-  border-color: rgba(200, 224, 255, 0.18);
+  border-color: #363e47;
   margin-bottom: 6px;
   align-items: center;
   justify-content: center;

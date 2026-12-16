@@ -40,6 +40,7 @@
             <div
               class="elem-cell {{e.z === selElem.z ? 'elem-cell-on' : ''}}"
               for="{{e in elemSlice}}"
+              tid="z"
               onclick="selectElem(e)"
             >
               <text class="elem-z">{{ e.z }}</text>
@@ -50,7 +51,7 @@
         </div>
 
         <div if="{{refTab === 'aid'}}" class="col-full">
-          <div class="card" for="{{g in aidGuides}}">
+          <div class="card" for="{{g in aidGuides}}" tid="title">
             <text class="text-md text-amber">{{ g.title }}</text>
             <text class="text-sm mt-6 aid-body">{{ g.body }}</text>
           </div>
@@ -144,7 +145,7 @@ export default {
   height: 76px;
   border-radius: 16px;
   background-color: #222227;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid #3b3f43;
   margin-bottom: 6px;
   flex-direction: column;
   align-items: center;
@@ -153,12 +154,12 @@ export default {
 
 .elem-cell-on {
   background-color: #0d6eff;
-  border-color: rgba(255, 255, 255, 0.42);
+  border-color: #787a7d;
 }
 
 .elem-z {
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.6);
+  color: #a2a3a5;
 }
 
 .elem-s {
@@ -169,7 +170,7 @@ export default {
 
 .elem-cn {
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.85);
+  color: #dcdddd;
   lines: 1;
 }
 

@@ -150,7 +150,7 @@
 <script>
 import {getStorageInfo, formatBytes} from "../../common/utils/device"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
-import {clearAllStorage} from "../../common/utils/storage"
+import {clearAllStorageCached} from "../../common/utils/app-cache"
 import {
   scanStorageBreakdown,
   clearCacheOnly,
@@ -258,7 +258,7 @@ export default {
   confirmClearAll() {
     vibrateShort()
     this.confirmAction = ""
-    clearAllDataAndFiles(clearAllStorage, () => {
+    clearAllDataAndFiles((cb) => clearAllStorageCached(cb, this), () => {
       this.loadStorage()
       showToast("已清空 SparkBox 全部数据与文件")
     })

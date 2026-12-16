@@ -2,8 +2,9 @@
 
 <template>
   <stack class="page-stack">
-    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
     <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <stack class="scroll-glow-wrap">
+        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
       <div class="content-wrap">
         <stack class="hero-glass" onclick="openSync">
           <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
@@ -103,6 +104,7 @@
           <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
         </div>
       </div>
+      </stack>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
@@ -119,34 +121,97 @@
 import router from "@system.router"
 import {CATEGORIES, TOOLS, getToolById, getToolsByCategory} from "../../common/registry"
 import {solarToLunar, getWeekdayText} from "../../common/engines/lunar"
-import {loadSettings, getJson, recordRecentTool} from "../../common/utils/storage"
-import {subscribeSyncState, probeConnection} from "../../common/utils/interconnect"
-import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+import {getJson} from "../../common/utils/storage"
+import {
+  loadSettingsCached,
+  getSettingsImmediate,
+  getRecentImmediate,
+  recordRecentCached
+} from "../../common/utils/app-cache"
+import {vibrateShort} from "../../common/utils/hw-core"
 
 export default {
   private: {
     todayText: "",
     lunarText: "",
     syncConnected: false,
-    syncStatusText: "AstroBox 手机传文与资讯中转",
+    syncStatusText: "点此进入手机互联同步",
     recentList: [],
     pinnedList: [],
     categories: [],
     totalToolCount: TOOLS.length
   },
   onInit() {
-    this._unsubSync = subscribeSyncState((st) => {
-      this.syncConnected = !!st.connected
-      this.syncStatusText = st.connected ? "已连接手机 AstroBox" : "点此进入手机互联同步"
-    })
+    this._dateKey = null
+    this._pinSig = null
+    this._catSig = null
+    this._recSig = null
     this.refreshDate()
+    this.syncConnectionBadge()
+    // Synchronous Frame-0 population from shared app cache (ZERO loading delay!)
+    const s = getSettingsImmediate(this)
+    const r = getRecentImmediate(this)
+    this.applySettingsDiff(s.settings)
+    this.applyRecentDiff(s.settings, r.recentIds)
   },
   onShow() {
     this.refreshDate()
-    probeConnection()
-    loadSettings((cfg) => {
-      const hidden = cfg.hiddenTools || []
-      const pinnedIds = cfg.pinnedTools || []
+    this.syncConnectionBadge()
+
+    const s = getSettingsImmediate(this)
+    const r = getRecentImmediate(this)
+    if (s.ready) {
+      this.applySettingsDiff(s.settings)
+      if (r.ready) {
+        this.applyRecentDiff(s.settings, r.recentIds)
+      } else if (s.settings.showRecent !== false) {
+        this.loadRecentAsync(s.settings)
+      }
+    } else {
+      loadSettingsCached((cfg) => {
+        this.applySettingsDiff(cfg)
+        const rNow = getRecentImmediate(this)
+        if (rNow.ready) {
+          this.applyRecentDiff(cfg, rNow.recentIds)
+        } else {
+          this.loadRecentAsync(cfg)
+        }
+      }, this)
+    }
+  },
+  syncConnectionBadge() {
+    const appDef = this.$app && this.$app.$def ? this.$app.$def : null
+    const conn = !!(appDef && appDef._sbSyncConnected)
+    if (this.syncConnected !== conn) {
+      this.syncConnected = conn
+    }
+    const nextTxt = conn ? "已连接手机 AstroBox" : "点此进入手机互联同步"
+    if (this.syncStatusText !== nextTxt) {
+      this.syncStatusText = nextTxt
+    }
+  },
+  loadRecentAsync(cfg) {
+    if (cfg && cfg.showRecent === false) {
+      this.applyRecentDiff(cfg, [])
+      return
+    }
+    getJson("recent_tools", [], (recIds) => {
+      const arr = Array.isArray(recIds) ? recIds : []
+      const appDef = this.$app && this.$app.$def ? this.$app.$def : null
+      if (appDef && appDef._sbCache) {
+        appDef._sbCache.recentIds = arr.slice(0, 12)
+        appDef._sbCache.recentReady = true
+      }
+      this.applyRecentDiff(cfg, arr)
+    })
+  },
+  applySettingsDiff(cfg) {
+    const hidden = (cfg && cfg.hiddenTools) || []
+    const pinnedIds = (cfg && cfg.pinnedTools) || []
+    const hiddenStr = hidden.join(",")
+    const pinSig = hiddenStr + "|" + pinnedIds.join(",")
+    if (pinSig !== this._pinSig) {
+      this._pinSig = pinSig
       const pinned = []
       for (let i = 0; i < pinnedIds.length; i++) {
         const t = getToolById(pinnedIds[i])
@@ -155,7 +220,10 @@ export default {
         }
       }
       this.pinnedList = pinned
+    }
 
+    if (hiddenStr !== this._catSig) {
+      this._catSig = hiddenStr
       const cats = []
       let total = 0
       for (let i = 0; i < CATEGORIES.length; i++) {
@@ -166,36 +234,38 @@ export default {
       }
       this.categories = cats
       this.totalToolCount = total
-
-      if (cfg.showRecent === false) {
-        this.recentList = []
-      } else {
-        getJson("recent_tools", [], (recIds) => {
-          const rec = []
-          const arr = Array.isArray(recIds) ? recIds : []
-          for (let i = 0; i < arr.length && rec.length < 8; i++) {
-            const t = getToolById(arr[i])
-            if (t && hidden.indexOf(t.id) < 0) {
-              rec.push({id: t.id, name: t.name, page: t.page})
-            }
-          }
-          this.recentList = rec
-        })
-      }
-    })
-  },
-  onDestroy() {
-    if (this._unsubSync) {
-      this._unsubSync()
-      this._unsubSync = null
     }
-    triggerGC()
+  },
+  applyRecentDiff(cfg, recIds) {
+    if (cfg && cfg.showRecent === false) {
+      if (this._recSig !== "OFF") {
+        this._recSig = "OFF"
+        this.recentList = []
+      }
+      return
+    }
+    const hidden = (cfg && cfg.hiddenTools) || []
+    const arr = Array.isArray(recIds) ? recIds : []
+    const sig = hidden.join(",") + "|" + arr.slice(0, 8).join(",")
+    if (sig === this._recSig) return
+    this._recSig = sig
+    const rec = []
+    for (let i = 0; i < arr.length && rec.length < 8; i++) {
+      const t = getToolById(arr[i])
+      if (t && hidden.indexOf(t.id) < 0) {
+        rec.push({id: t.id, name: t.name, page: t.page})
+      }
+    }
+    this.recentList = rec
   },
   refreshDate() {
     const now = new Date()
     const y = now.getFullYear()
     const m = now.getMonth() + 1
     const d = now.getDate()
+    const key = `${y}-${m}-${d}`
+    if (key === this._dateKey) return
+    this._dateKey = key
     const lunar = solarToLunar(y, m, d)
     this.todayText = `${m}月${d}日 ${getWeekdayText(y, m, d)}`
     const extra = lunar.festival || lunar.solarTerm
@@ -212,7 +282,7 @@ export default {
   openTool(item) {
     vibrateShort()
     if (!item || !item.page) return
-    if (item.id) recordRecentTool(item.id)
+    if (item.id) recordRecentCached(item.id, null, this)
     router.push({uri: String(item.page), params: {}})
   },
   openSync() {
@@ -229,13 +299,13 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; }
+.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
 
 .hero-glass {
   width: 100%;
-  background-color: rgba(16, 26, 45, 0.88);
+  background-color: #101a2d;
   border-width: 2px;
-  border-color: rgba(155, 185, 230, 0.28);
+  border-color: #3b4757;
   border-radius: 34px;
   margin-bottom: 8px;
 }
@@ -243,8 +313,7 @@ export default {
 .glass-sheen {
   width: 100%;
   height: 76px;
-  border-radius: 33px;
-  object-fit: fill;
+  object-fit: cover;
 }
 
 .hero-inner {
@@ -261,8 +330,8 @@ export default {
 .sync-badge {
   height: 40px;
   border-radius: 20px;
-  background-color: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background-color: #1a2438;
+  border: 1px solid #45484c;
   padding: 0 12px;
   flex-direction: row;
   align-items: center;
@@ -270,8 +339,8 @@ export default {
 }
 
 .sync-badge-on {
-  background-color: rgba(25, 206, 121, 0.22);
-  border-color: rgba(25, 206, 121, 0.56);
+  background-color: #103b28;
+  border-color: #187f51;
 }
 
 .sync-dot {
@@ -294,9 +363,9 @@ export default {
 
 .pin-card {
   width: 100%;
-  background-color: rgba(24, 28, 33, 0.9);
+  background-color: #161a1f;
   border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: #3b3f43;
   border-radius: 30px;
   padding: 14px 16px;
   margin-bottom: 8px;
@@ -305,8 +374,8 @@ export default {
 }
 
 .pin-icon {
-  width: 44px;
-  height: 44px;
+  width: 50px;
+  height: 50px;
   margin-right: 12px;
 }
 
@@ -333,14 +402,14 @@ export default {
 
 .cat-count {
   font-size: 21px;
-  color: rgba(255, 255, 255, 0.48);
+  color: #86888b;
   margin-right: 6px;
 }
 
 .collab-card {
-  background-color: rgba(24, 28, 33, 0.9);
+  background-color: #161a1f;
   border-width: 2px;
-  border-color: rgba(255, 200, 110, 0.32);
+  border-color: #615238;
 }
 
 .collab-tag {
@@ -359,7 +428,6 @@ export default {
   }
   .glass-sheen {
     height: 52px;
-    border-radius: 23px;
   }
   .hero-date {
     font-size: 18px;

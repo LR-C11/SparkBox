@@ -201,14 +201,14 @@ export default {
   width: 36px;
   height: 36px;
   border-radius: 18px;
-  border: 2px solid rgba(255, 255, 255, 0.35);
+  border: 2px solid #686a6d;
   align-items: center;
   justify-content: center;
   margin-left: 10px;
 }
 
 .check-circle-on {
-  border: 2px solid rgba(255, 255, 255, 0.85);
-  background-color: rgba(255, 255, 255, 0.18);
+  border: 2px solid #dcdddd;
+  background-color: #2e2e2e;
 }
 </style>

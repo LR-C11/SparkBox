@@ -370,7 +370,7 @@ export default {
 
 .edit-box {
   min-height: 92px;
-  border-color: rgba(43, 134, 255, 0.72);
+  border-color: #2568c0;
 }
 
 .edit-text {

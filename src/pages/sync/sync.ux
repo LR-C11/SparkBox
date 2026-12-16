@@ -2,8 +2,9 @@
 
 <template>
   <stack class="page-stack">
-    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
     <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <stack class="scroll-glow-wrap">
+        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
       <div class="content-wrap col-center">
         <!-- Studio AI-Generated Liquid-Glass Status Emblems (Matches JSDesign Row 3) -->
         <image class="status-icon-lg mt-12" src="{{badgeSrc}}"></image>
@@ -40,10 +41,11 @@
           </div>
         </div>
       </div>
+      </stack>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
-    <sb-header title="同步内容" right-icon="refresh" onrightclick="checkConn"></sb-header>
+    <sb-header title="同步内容" right-icon="refresh" hide-right-on-circle="{{true}}" onrightclick="checkConn"></sb-header>
   </stack>
 </template>
 
@@ -62,7 +64,7 @@ import {
 } from "../../common/utils/interconnect"
 import {handleEbookMessage} from "../../common/utils/ebook-sync"
 import {getJson, removeKey} from "../../common/utils/storage"
-import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hw-core"
 
 export default {
   private: {
@@ -157,7 +159,7 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; }
+.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
 
 .sub-wrap {
   padding-left: 12px;

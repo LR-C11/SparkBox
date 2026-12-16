@@ -58,13 +58,40 @@ export default {
     activeCounterVal: 0
   },
   onInit() {
+    this._dirtySave = false
+    this._saveTimer = null
     getJson("counters", DEFAULT_COUNTERS, (arr) => {
       this.counters = Array.isArray(arr) && arr.length ? arr : DEFAULT_COUNTERS.slice()
       this.syncCounterView()
     })
   },
+  onHide() {
+    this.flushSave()
+  },
   onDestroy() {
+    this.flushSave()
     triggerGC()
+  },
+  scheduleSave() {
+    this._dirtySave = true
+    if (this._saveTimer) clearTimeout(this._saveTimer)
+    this._saveTimer = setTimeout(() => {
+      this._saveTimer = null
+      if (this._dirtySave) {
+        this._dirtySave = false
+        setJson("counters", this.counters)
+      }
+    }, 450)
+  },
+  flushSave() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer)
+      this._saveTimer = null
+    }
+    if (this._dirtySave) {
+      this._dirtySave = false
+      setJson("counters", this.counters)
+    }
   },
   syncCounterView() {
     const cur = this.counters[this.counterIdx] || this.counters[0]
@@ -83,19 +110,20 @@ export default {
   },
   bumpCounter(delta) {
     vibrateShort()
-    const list = this.counters.slice()
-    list[this.counterIdx].val = Math.max(0, list[this.counterIdx].val + delta)
-    this.counters = list
-    this.syncCounterView()
-    setJson("counters", list)
+    const cur = this.counters[this.counterIdx]
+    if (!cur) return
+    cur.val = Math.max(0, cur.val + delta)
+    this.activeCounterVal = cur.val
+    this.scheduleSave()
   },
   resetActiveCounter() {
     vibrateShort()
-    const list = this.counters.slice()
-    list[this.counterIdx].val = 0
-    this.counters = list
-    this.syncCounterView()
-    setJson("counters", list)
+    const cur = this.counters[this.counterIdx]
+    if (!cur) return
+    cur.val = 0
+    this.activeCounterVal = 0
+    this._dirtySave = false
+    setJson("counters", this.counters)
     showToast("当前计数已清零")
   }
 }

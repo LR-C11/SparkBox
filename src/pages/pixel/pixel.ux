@@ -118,7 +118,7 @@ export default {
   flex-wrap: wrap;
   justify-content: space-between;
   background-color: #141418;
-  border: 2px solid rgba(255, 255, 255, 0.14);
+  border: 2px solid #373a3e;
   border-radius: 22px;
   padding: 6px;
 }
@@ -135,7 +135,7 @@ export default {
   height: 38px;
   border-radius: 19px;
   margin: 0 6px 6px 0;
-  border: 2px solid rgba(255, 255, 255, 0.22);
+  border: 2px solid #494c50;
 }
 
 .swatch-on {

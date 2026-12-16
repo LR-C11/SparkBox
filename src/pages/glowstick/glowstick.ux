@@ -3,9 +3,10 @@
     <div class="full-screen" style="background-color: {{glowBg}};" onclick="nextGlowColor">
       <text class="glow-title">{{ glowModeLabel }}</text>
     </div>
-    <div class="exit-btn" onclick="exitPage">
-      <image class="ic-22" src="/common/icons/ic_back.png"></image>
-    </div>
+    <stack class="exit-btn" onclick="exitPage">
+      <image class="exit-btn-bg" src="/common/icons/btn_circle_dark.png"></image>
+      <div class="exit-btn-fg"><image class="ic-22" src="/common/icons/ic_back.png"></image></div>
+    </stack>
     <div class="flash-bar">
       <div class="pill-mini" onclick="setGlowEffect('solid')"><text class="pill-mini-txt">常亮</text></div>
       <div class="pill-mini" onclick="setGlowEffect('pulse')"><text class="pill-mini-txt">闪动</text></div>
@@ -19,6 +20,29 @@ import router from "@system.router"
 import {boostScreenBrightness, restoreScreenBrightness, vibrateShort, triggerGC} from "../../common/utils/hardware"
 
 const GLOW_COLORS = ["#ff375f", "#0d6eff", "#19ce79", "#ff9500", "#7c5cff", "#00e5ff", "#ffe600", "#ffffff"]
+
+function hslToHex(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = l - c / 2
+  let r = 0, g = 0, b = 0
+  if (h < 60) { r = c; g = x }
+  else if (h < 120) { r = x; g = c }
+  else if (h < 180) { g = c; b = x }
+  else if (h < 240) { g = x; b = c }
+  else if (h < 300) { r = x; b = c }
+  else { r = c; b = x }
+  const toH = (v) => Math.max(0, Math.min(255, Math.round((v + m) * 255))).toString(16).padStart(2, "0")
+  return `#${toH(r)}${toH(g)}${toH(b)}`
+}
+
+function scaleHexColor(hex, factor) {
+  const r = Math.round(parseInt(hex.slice(1, 3), 16) * factor)
+  const g = Math.round(parseInt(hex.slice(3, 5), 16) * factor)
+  const b = Math.round(parseInt(hex.slice(5, 7), 16) * factor)
+  const toH = (v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")
+  return `#${toH(r)}${toH(g)}${toH(b)}`
+}
 
 export default {
   private: {
@@ -77,18 +101,20 @@ export default {
       this.glowModeLabel = "常亮应援 · 点击换色"
       this.glowBg = GLOW_COLORS[this.glowIdx]
     } else if (eff === "pulse") {
-      this.glowModeLabel = "节奏闪动"
-      let on = true
+      this.glowModeLabel = "呼吸律动 · 60Hz"
+      const t0 = Date.now()
       this._fxTimer = setInterval(() => {
-        on = !on
-        this.glowBg = on ? GLOW_COLORS[this.glowIdx] : "#000000"
-      }, 380)
+        const phase = ((Date.now() - t0) % 900) / 900
+        const k = 0.12 + 0.88 * (0.5 - 0.5 * Math.cos(phase * Math.PI * 2))
+        this.glowBg = scaleHexColor(GLOW_COLORS[this.glowIdx], k)
+      }, 16)
     } else {
-      this.glowModeLabel = "彩虹循环"
+      this.glowModeLabel = "彩虹流光 · 60Hz"
+      const t0 = Date.now()
       this._fxTimer = setInterval(() => {
-        this.glowIdx = (this.glowIdx + 1) % GLOW_COLORS.length
-        this.glowBg = GLOW_COLORS[this.glowIdx]
-      }, 350)
+        const hue = ((Date.now() - t0) * 0.09) % 360
+        this.glowBg = hslToHex(hue, 0.95, 0.52)
+      }, 16)
     }
   }
 }
@@ -117,12 +143,19 @@ export default {
   position: absolute;
   top: 18px;
   left: 14px;
-  width: 52px;
-  height: 52px;
-  border-radius: 26px;
-  background-color: rgba(16, 16, 20, 0.45);
-  border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.22);
+  width: 56px;
+  height: 56px;
+}
+
+.exit-btn-bg {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+}
+
+.exit-btn-fg {
+  width: 56px;
+  height: 56px;
   align-items: center;
   justify-content: center;
 }
@@ -156,9 +189,19 @@ export default {
 }
 
 @media screen and (shape: circle) {
+  .exit-btn,
+  .exit-btn-bg,
+  .exit-btn-fg {
+    width: 50px;
+    height: 50px;
+  }
+  .exit-btn {
+    top: 56px;
+    left: 90px;
+  }
   .flash-bar {
-    bottom: 56px;
-    padding: 0 48px;
+    bottom: 58px;
+    padding: 0 72px;
   }
 }
 

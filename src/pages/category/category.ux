@@ -2,8 +2,9 @@
 
 <template>
   <stack class="page-stack">
-    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
     <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <stack class="scroll-glow-wrap">
+        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
       <div class="content-wrap">
         <div if="{{pinMode}}" class="pin-banner">
           <text class="text-xs text-center">点击卡片即可置顶或取消首页快捷入口</text>
@@ -23,14 +24,8 @@
             </div>
           </div>
           <image
-            if="{{!pinMode}}"
-            class="ic-22"
-            src="/common/icons/ic_chevron.png"
-          ></image>
-          <image
-            if="{{pinMode}}"
-            class="ic-26"
-            src="{{item.pinned ? '/common/icons/ic_check.png' : '/common/icons/ic_star.png'}}"
+            class="{{pinMode ? 'ic-26' : 'ic-22'}}"
+            src="{{pinMode ? (item.pinned ? '/common/icons/ic_check.png' : '/common/icons/ic_star.png') : '/common/icons/ic_chevron.png'}}"
           ></image>
         </div>
 
@@ -40,6 +35,7 @@
           <text class="text-xs mt-4">可在设置「功能配置」中重新开启</text>
         </div>
       </div>
+      </stack>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
@@ -55,8 +51,13 @@
 <script>
 import router from "@system.router"
 import {getCategoryById, getToolsByCategory} from "../../common/registry"
-import {loadSettings, saveSettings, recordRecentTool} from "../../common/utils/storage"
-import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+import {
+  loadSettingsCached,
+  saveSettingsCached,
+  getSettingsImmediate,
+  recordRecentCached
+} from "../../common/utils/app-cache"
+import {vibrateShort, showToast} from "../../common/utils/hw-core"
 
 export default {
   protected: {
@@ -68,28 +69,42 @@ export default {
     toolList: []
   },
   onInit() {
+    this._listSig = null
     this.categoryName = getCategoryById(this.categoryId).name
+    // Synchronous Frame-0 population from shared cache (ZERO empty flash, ZERO reload!)
+    const s = getSettingsImmediate(this)
+    this.applyListDiff(s.settings)
   },
   onShow() {
-    this.loadList()
+    const s = getSettingsImmediate(this)
+    if (s.ready) {
+      this.applyListDiff(s.settings)
+    } else {
+      loadSettingsCached((cfg) => {
+        this.applyListDiff(cfg)
+      }, this)
+    }
   },
-  onDestroy() {
-    triggerGC()
-  },
-  loadList() {
-    loadSettings((cfg) => {
-      const hidden = cfg.hiddenTools || []
-      const pinned = cfg.pinnedTools || []
-      const raw = getToolsByCategory(this.categoryId, hidden)
-      this.toolList = raw.map((t) => ({
+  applyListDiff(cfg) {
+    const hidden = (cfg && cfg.hiddenTools) || []
+    const pinned = (cfg && cfg.pinnedTools) || []
+    const sig = this.categoryId + "|" + hidden.join(",") + "|" + pinned.join(",")
+    if (sig === this._listSig) return
+    this._listSig = sig
+    const raw = getToolsByCategory(this.categoryId, hidden)
+    const next = []
+    for (let i = 0; i < raw.length; i++) {
+      const t = raw[i]
+      next.push({
         id: t.id,
         name: t.name,
         desc: t.desc,
         icon: t.icon,
         page: t.page,
         pinned: pinned.indexOf(t.id) >= 0
-      }))
-    })
+      })
+    }
+    this.toolList = next
   },
   togglePinMode() {
     this.pinMode = !this.pinMode
@@ -98,25 +113,28 @@ export default {
   handleItemClick(item) {
     vibrateShort()
     if (this.pinMode) {
-      loadSettings((cfg) => {
-        const pinned = (cfg.pinnedTools || []).slice()
-        const idx = pinned.indexOf(item.id)
-        if (idx >= 0) {
-          pinned.splice(idx, 1)
-          showToast(`已取消置顶「${item.name}」`)
-        } else {
-          if (pinned.length >= 10) {
-            showToast("最多置顶 10 个快捷工具")
-            return
-          }
-          pinned.push(item.id)
-          showToast(`已置顶「${item.name}」`)
+      const cfg = getSettingsImmediate(this).settings
+      const pinned = (cfg.pinnedTools || []).slice()
+      const idx = pinned.indexOf(item.id)
+      if (idx >= 0) {
+        pinned.splice(idx, 1)
+        item.pinned = false
+        showToast(`已取消置顶「${item.name}」`)
+      } else {
+        if (pinned.length >= 10) {
+          showToast("最多置顶 10 个快捷工具")
+          return
         }
-        saveSettings({pinnedTools: pinned}, () => this.loadList())
-      })
+        pinned.push(item.id)
+        item.pinned = true
+        showToast(`已置顶「${item.name}」`)
+      }
+      const hidden = (cfg.hiddenTools || []).join(",")
+      this._listSig = this.categoryId + "|" + hidden + "|" + pinned.join(",")
+      saveSettingsCached({pinnedTools: pinned}, null, this)
       return
     }
-    if (item.id) recordRecentTool(item.id)
+    if (item.id) recordRecentCached(item.id, null, this)
     router.push({uri: String(item.page), params: {}})
   }
 }
@@ -125,13 +143,13 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; }
+.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
 
 .pin-banner {
   width: 100%;
-  background-color: rgba(24, 28, 33, 0.9);
+  background-color: #161a1f;
   border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: #3b3f43;
   border-radius: 20px;
   padding: 10px;
   margin-bottom: 10px;

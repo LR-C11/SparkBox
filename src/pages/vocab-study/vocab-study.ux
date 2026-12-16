@@ -1,0 +1,766 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <!-- ==================== 1. 加载中 ==================== -->
+    <stack if="{{view === 'loading'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true">
+        <div class="content-wrap">
+          <div class="card col-center empty-box">
+            <text class="row-title wrap-txt text-center">正在抽取词组...</text>
+            <text class="row-sub wrap-txt text-center mt-6">单块按需流式读取，不占用常驻运存</text>
+          </div>
+        </div>
+      </scroll>
+      <sb-header title="{{pageTitle}}"></sb-header>
+    </stack>
+
+    <!-- ==================== 2. 空状态 ==================== -->
+    <stack if="{{view === 'empty'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div class="card col-center empty-box">
+            <text class="row-title wrap-txt text-center">{{ emptyTitle }}</text>
+            <text class="row-sub wrap-txt mt-8">{{ emptyDesc }}</text>
+
+            <div if="{{mode === 'custom'}}" class="btn-primary full-w mt-12" onclick="openSync">
+              <text class="btn-text wrap-txt">前往 AstroBox 导入词卡</text>
+            </div>
+            <div if="{{mode !== 'custom'}}" class="btn-primary full-w mt-12" onclick="switchToNewStudy">
+              <text class="btn-text wrap-txt">去背一组新词</text>
+            </div>
+            <div class="btn-secondary full-w mt-8" onclick="goBack">
+              <text class="btn-text wrap-txt">返回词典背词</text>
+            </div>
+          </div>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="{{pageTitle}}"></sb-header>
+    </stack>
+
+    <!-- ==================== 3. 背词 / 复习 / 错题 / 自定义词卡 ==================== -->
+    <stack if="{{view === 'study'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <!-- 顶部进度条 -->
+          <div class="row-between mb-6 no-shrink">
+            <div class="deck-pill no-shrink">
+              <text class="deck-pill-txt">{{ deckLabel }}</text>
+            </div>
+            <text class="prog-txt no-shrink">{{ curIdx + 1 }} / {{ totalCount }}</text>
+          </div>
+          <div class="bar-track mb-10 no-shrink">
+            <div class="bar-fill bar-blue" style="width: {{progressPct}}%;"></div>
+          </div>
+
+          <!-- 液态玻璃翻转单词卡 -->
+          <stack class="hero-card" onclick="toggleReveal">
+            <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
+            <div class="hero-card-inner">
+              <text class="card-badge wrap-txt text-center">{{ curMeta }}</text>
+              <text class="study-word wrap-txt text-center mt-10">{{ curWord }}</text>
+
+              <div if="{{revealed}}" class="def-box mt-12">
+                <text class="study-def wrap-txt">{{ curDef }}</text>
+              </div>
+              <div if="{{!revealed}}" class="tap-hint mt-12">
+                <text class="tap-hint-txt wrap-txt text-center">点击卡片查看释义</text>
+              </div>
+            </div>
+          </stack>
+
+          <!-- 收藏与词典联动快捷栏 -->
+          <div if="{{mode !== 'custom'}}" class="row-between mt-4 mb-8 no-shrink">
+            <div class="btn-sm flex-1 mr-8 {{curFav ? 'btn-fav-on' : ''}}" onclick="toggleCurrentFav">
+              <text class="btn-sm-text wrap-txt">{{ curFav ? '已收藏' : '收藏' }}</text>
+            </div>
+            <div class="btn-sm flex-1" onclick="openCurrentInDict">
+              <text class="btn-sm-text wrap-txt">词典与词形</text>
+            </div>
+          </div>
+
+          <!-- 认识 / 不认识 操作区 -->
+          <div class="row-between mt-4 no-shrink">
+            <div class="btn-miss flex-1 mr-8" onclick="answerCard(false)">
+              <text class="btn-text wrap-txt">{{ mode === 'custom' ? '再背一次' : '不认识' }}</text>
+            </div>
+            <div class="btn-success flex-1" onclick="answerCard(true)">
+              <text class="btn-text wrap-txt">{{ mode === 'custom' ? '已掌握' : '认识' }}</text>
+            </div>
+          </div>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="{{pageTitle}}"></sb-header>
+    </stack>
+
+    <!-- ==================== 4. 自测模式选择 ==================== -->
+    <stack if="{{view === 'quiz_select'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div class="hero-box">
+            <text class="row-title wrap-txt">词汇自测闯关</text>
+            <text class="row-sub wrap-txt mt-6">每轮 8 题，优先抽考已学词；未满则自动从核心词库补齐，答错自动记入错题本</text>
+          </div>
+
+          <div class="quiz-mode-card mt-4" onclick="startQuiz('en2cn')">
+            <div class="col flex-1 mr-8">
+              <text class="row-title wrap-txt">英译中</text>
+              <text class="row-sub wrap-txt mt-4">看英文单词，选出正确中文释义</text>
+            </div>
+            <image class="ic-22 no-shrink" src="/common/icons/ic_chevron.png"></image>
+          </div>
+
+          <div class="quiz-mode-card" onclick="startQuiz('cn2en')">
+            <div class="col flex-1 mr-8">
+              <text class="row-title wrap-txt">中译英</text>
+              <text class="row-sub wrap-txt mt-4">看中文释义，选出对应英文单词</text>
+            </div>
+            <image class="ic-22 no-shrink" src="/common/icons/ic_chevron.png"></image>
+          </div>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="自测闯关"></sb-header>
+    </stack>
+
+    <!-- ==================== 5. 自测答题视图 ==================== -->
+    <stack if="{{view === 'quiz'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div class="row-between mb-6 no-shrink">
+            <div class="deck-pill no-shrink">
+              <text class="deck-pill-txt">{{ quizMode === 'cn2en' ? '中译英' : '英译中' }}</text>
+            </div>
+            <text class="prog-txt no-shrink">第 {{ curIdx + 1 }} / {{ totalCount }} 题</text>
+          </div>
+          <div class="bar-track mb-10 no-shrink">
+            <div class="bar-fill bar-blue" style="width: {{progressPct}}%;"></div>
+          </div>
+
+          <!-- 题目卡片 -->
+          <div class="hero-box">
+            <text class="{{quizMode === 'cn2en' ? 'quiz-q-cn' : 'quiz-q-en text-center'}} wrap-txt">{{ quizQuestion }}</text>
+          </div>
+
+          <!-- 选项列表（全宽自动换行，绝不截断） -->
+          <div
+            for="{{opt in quizOptions}}"
+            class="opt-card {{opt.state === 'ok' ? 'opt-ok' : opt.state === 'bad' ? 'opt-bad' : ''}}"
+            onclick="selectQuizOption($idx)"
+          >
+            <div class="opt-key no-shrink mr-8">
+              <text class="opt-key-txt">{{ opt.key }}</text>
+            </div>
+            <text class="opt-txt wrap-txt flex-1">{{ opt.text }}</text>
+          </div>
+
+          <!-- 答题后操作 -->
+          <div if="{{quizAnswered}}" class="col-full no-shrink mt-6">
+            <div class="btn-primary full-w no-shrink" onclick="nextQuizQuestion">
+              <text class="btn-text wrap-txt">{{ curIdx + 1 >= totalCount ? '查看成绩单' : '下一题' }}</text>
+            </div>
+            <div class="btn-sm full-w no-shrink mt-8" onclick="openCurrentInDict">
+              <text class="btn-sm-text wrap-txt">查看「{{ curWord }}」词典详情与词形</text>
+            </div>
+          </div>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="词汇自测" custom-back="{{true}}" onbackclick="backToQuizSelect"></sb-header>
+    </stack>
+
+    <!-- ==================== 6. 完成结算页 ==================== -->
+    <stack if="{{view === 'result'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div class="hero-box">
+            <text class="card-badge wrap-txt text-center">{{ resultTitle }}</text>
+            <text class="res-big wrap-txt text-center mt-8">{{ resultAcc }}%</text>
+            <text class="row-sub wrap-txt mt-6">{{ resultNote }}</text>
+
+            <div class="row-between mt-12 no-shrink">
+              <div class="stat-cell flex-1 mr-6">
+                <text class="stat-val text-green">{{ knownCount }}</text>
+                <text class="stat-lbl">{{ mode === 'quiz' ? '答对' : '认识' }}</text>
+              </div>
+              <div class="stat-cell flex-1 mr-6">
+                <text class="stat-val text-amber">{{ missCount }}</text>
+                <text class="stat-lbl">{{ mode === 'quiz' ? '答错' : '需巩固' }}</text>
+              </div>
+              <div class="stat-cell flex-1">
+                <text class="stat-val">{{ resultStreak }}</text>
+                <text class="stat-lbl">连签天</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="btn-primary full-w no-shrink mt-6" onclick="restartSession">
+            <text class="btn-text wrap-txt">再来一组</text>
+          </div>
+          <div class="btn-secondary full-w no-shrink mt-8" onclick="goBack">
+            <text class="btn-text wrap-txt">返回词典背词</text>
+          </div>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="学习结算"></sb-header>
+    </stack>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, setJson} from "../../common/utils/storage"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {
+  DEFAULT_VOCAB_CFG,
+  pickStudySession,
+  pickQuizSession,
+  buildQuizOptions,
+  loadVocabCfg,
+  loadVocabProg,
+  saveVocabProg,
+  applyWordResult,
+  touchStudyStreak,
+  loadVocabFavs,
+  toggleVocabFav,
+  loadManualDict
+} from "../../common/engines/lexicon"
+
+const OPT_KEYS = ["A", "B", "C", "D"]
+
+export default {
+  protected: {
+    mode: "study"
+  },
+  private: {
+    view: "loading",
+    pageTitle: "背新词",
+    deckLabel: "核心词库 A",
+    curIdx: 0,
+    totalCount: 0,
+    progressPct: 0,
+    curWord: "",
+    curDef: "",
+    curMeta: "",
+    curFav: false,
+    revealed: false,
+    knownCount: 0,
+    missCount: 0,
+    // Empty view
+    emptyTitle: "暂无内容",
+    emptyDesc: "",
+    // Quiz view
+    quizMode: "en2cn",
+    quizQuestion: "",
+    quizOptions: [],
+    quizAnswered: false,
+    // Result view
+    resultTitle: "本组学习完成",
+    resultAcc: 100,
+    resultNote: "",
+    resultStreak: 0
+  },
+  onInit() {
+    this._cfg = Object.assign({}, DEFAULT_VOCAB_CFG)
+    this._prog = {}
+    this._manual = {}
+    this._favs = []
+    this._words = []
+    this._pool = []
+    this._customDeck = {deck: "我的词卡", items: []}
+    this._progDirty = false
+    this._saveTimer = null
+    this._correctIdx = -1
+    this.bootstrap()
+  },
+  onShow() {
+    if (this.view === "empty" && this.mode === "custom") {
+      this.bootstrap()
+    }
+  },
+  onHide() {
+    this.flushProgSync()
+  },
+  onDestroy() {
+    this.flushProgSync()
+    this._prog = null
+    this._manual = null
+    this._favs = null
+    this._words = null
+    this._pool = null
+    this._customDeck = null
+    triggerGC()
+  },
+  onBackPress() {
+    if (this.view === "quiz") {
+      this.backToQuizSelect()
+      return true
+    }
+    return false
+  },
+  getTitleForMode(m) {
+    if (m === "review") return "智能复习"
+    if (m === "wrong") return "错题专练"
+    if (m === "custom") return "自定义词卡"
+    if (m === "quiz") return "自测闯关"
+    return "背新词"
+  },
+  bootstrap() {
+    this.pageTitle = this.getTitleForMode(this.mode)
+    this.view = "loading"
+    loadVocabCfg((cfg) => {
+      this._cfg = cfg
+      loadVocabProg((prog) => {
+        this._prog = prog
+        loadManualDict((manual) => {
+          this._manual = manual
+          loadVocabFavs((favs) => {
+            this._favs = favs
+            this.launchMode()
+          })
+        })
+      })
+    })
+  },
+  launchMode() {
+    const m = String(this.mode || "study")
+    this.pageTitle = this.getTitleForMode(m)
+    this.curIdx = 0
+    this.knownCount = 0
+    this.missCount = 0
+
+    if (m === "quiz") {
+      this.view = "quiz_select"
+      return
+    }
+
+    if (m === "custom") {
+      getJson("custom_flashcards", {deck: "我的词卡", items: []}, (cf) => {
+        const items = cf && Array.isArray(cf.items) ? cf.items : []
+        this._customDeck = cf && typeof cf === "object" ? cf : {deck: "我的词卡", items: []}
+        if (items.length === 0) {
+          this.emptyTitle = "暂无自定义词卡"
+          this.emptyDesc = "请在手机 AstroBox 插件「词卡弹幕」上传 TXT/CSV 单词或考点问答表"
+          this.view = "empty"
+          return
+        }
+        this.deckLabel = String(this._customDeck.deck || "自定义词卡").slice(0, 10)
+        this._words = items.map((it, idx) => ({
+          w: String(it.q || ""),
+          d: String(it.a || ""),
+          lv: it.ok ? 3 : 0,
+          cIdx: idx
+        }))
+        this.totalCount = this._words.length
+        this.renderStudyCard()
+        this.view = "study"
+      })
+      return
+    }
+
+    pickStudySession(m, this._cfg.dailyGoal || 10, this._prog, this._manual, (res) => {
+      const list = res && Array.isArray(res.words) ? res.words : []
+      if (list.length === 0) {
+        if (m === "wrong") {
+          this.emptyTitle = "错题本已经清空"
+          this.emptyDesc = "目前没有标记为不认识的错题，去背一组新词吧"
+        } else if (m === "review") {
+          this.emptyTitle = "暂无待复习单词"
+          this.emptyDesc = "所有已学单词均已掌握，或尚未开始背新词"
+        } else {
+          this.emptyTitle = "5000 词库已全部学完"
+          this.emptyDesc = "太强了！可以在设置中重置进度或前往自测巩固"
+        }
+        this.view = "empty"
+        return
+      }
+      this.deckLabel = (res && res.label) || "核心词库 A"
+      this._words = list
+      this.totalCount = list.length
+      this.renderStudyCard()
+      this.view = "study"
+    })
+  },
+  // ==================== Study Flow ====================
+  renderStudyCard() {
+    const item = this._words[this.curIdx]
+    if (!item) return this.finishSession()
+    this.curWord = String(item.w || "")
+    this.curDef = String(item.d || "")
+    this.revealed = false
+    this.progressPct = Math.max(5, Math.min(100, Math.round(((this.curIdx + 1) / Math.max(1, this.totalCount)) * 100)))
+    if (this.mode === "custom") {
+      this.curMeta = item.lv >= 3 ? "上次已掌握 · 点击翻转" : "自定义闪卡 · 点击翻转"
+      this.curFav = false
+    } else {
+      const lv = Number(item.lv) || 0
+      this.curMeta = this.mode === "study" ? "新词学习 · 点击翻转" : lv === 0 ? "错题巩固 · 点击翻转" : "熟练度 Lv." + lv
+      this.syncCurrentFav()
+    }
+  },
+  syncCurrentFav() {
+    const wl = String(this.curWord || "").toLowerCase()
+    const favs = this._favs || []
+    let hit = false
+    for (let i = 0; i < favs.length; i++) {
+      if (favs[i] && String(favs[i].w || "").toLowerCase() === wl) {
+        hit = true
+        break
+      }
+    }
+    this.curFav = hit
+  },
+  toggleReveal() {
+    vibrateShort()
+    this.revealed = !this.revealed
+  },
+  toggleCurrentFav() {
+    if (!this.curWord || this.mode === "custom") return
+    vibrateShort()
+    toggleVocabFav(this.curWord, this.curDef, (isFav, next) => {
+      this._favs = next
+      this.curFav = isFav
+      showToast(isFav ? "已加入收藏" : "已取消收藏")
+    })
+  },
+  openCurrentInDict() {
+    if (!this.curWord) return
+    vibrateShort()
+    this.flushProgSync()
+    router.push({uri: "/pages/vocab", params: {word: this.curWord}})
+  },
+  answerCard(known) {
+    vibrateShort()
+    const item = this._words[this.curIdx]
+    if (!item) return
+    if (known) this.knownCount++
+    else this.missCount++
+
+    if (this.mode === "custom") {
+      const items = this._customDeck && Array.isArray(this._customDeck.items) ? this._customDeck.items : []
+      if (typeof item.cIdx === "number" && items[item.cIdx]) {
+        items[item.cIdx].ok = !!known
+        setJson("custom_flashcards", this._customDeck)
+      }
+    } else {
+      applyWordResult(this._prog, item.w, !!known)
+      this.scheduleSaveProg()
+    }
+
+    if (this.curIdx + 1 >= this.totalCount) {
+      this.finishSession()
+    } else {
+      this.curIdx++
+      this.renderStudyCard()
+    }
+  },
+  // ==================== Quiz Flow ====================
+  startQuiz(qm) {
+    vibrateShort()
+    this.quizMode = qm === "cn2en" ? "cn2en" : "en2cn"
+    this.view = "loading"
+    pickQuizSession(8, this._prog, this._manual, (res) => {
+      const qs = res && Array.isArray(res.questions) ? res.questions : []
+      const pool = res && Array.isArray(res.pool) ? res.pool : []
+      if (qs.length === 0) {
+        this.emptyTitle = "题库准备失败"
+        this.emptyDesc = "请返回重试"
+        this.view = "empty"
+        return
+      }
+      this._words = qs
+      this._pool = pool
+      this.totalCount = qs.length
+      this.curIdx = 0
+      this.knownCount = 0
+      this.missCount = 0
+      this.renderQuizQuestion()
+      this.view = "quiz"
+    })
+  },
+  renderQuizQuestion() {
+    const item = this._words[this.curIdx]
+    if (!item) return this.finishSession()
+    this.curWord = item.w
+    this.curDef = item.d
+    this.quizAnswered = false
+    this.progressPct = Math.max(5, Math.min(100, Math.round(((this.curIdx + 1) / Math.max(1, this.totalCount)) * 100)))
+    const q = buildQuizOptions(item, this._pool, this.quizMode)
+    this.quizQuestion = q.question
+    this._correctIdx = q.correctIndex
+    this.quizOptions = q.options.map((txt, idx) => ({
+      key: OPT_KEYS[idx] || String(idx + 1),
+      text: txt,
+      state: ""
+    }))
+  },
+  selectQuizOption(idx) {
+    if (this.quizAnswered) return
+    vibrateShort()
+    this.quizAnswered = true
+    const ok = idx === this._correctIdx
+    if (ok) this.knownCount++
+    else this.missCount++
+
+    this.quizOptions = this.quizOptions.map((o, i) => ({
+      key: o.key,
+      text: o.text,
+      state: i === this._correctIdx ? "ok" : i === idx ? "bad" : ""
+    }))
+
+    applyWordResult(this._prog, this.curWord, ok)
+    this.scheduleSaveProg()
+  },
+  nextQuizQuestion() {
+    vibrateShort()
+    if (this.curIdx + 1 >= this.totalCount) {
+      this.finishSession()
+    } else {
+      this.curIdx++
+      this.renderQuizQuestion()
+    }
+  },
+  backToQuizSelect() {
+    vibrateShort()
+    this.flushProgSync()
+    this.view = "quiz_select"
+  },
+  // ==================== Save & Finish ====================
+  scheduleSaveProg() {
+    this._progDirty = true
+    if (this._saveTimer) clearTimeout(this._saveTimer)
+    this._saveTimer = setTimeout(() => {
+      this._saveTimer = null
+      this.flushProgSync()
+    }, 600)
+  },
+  flushProgSync() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer)
+      this._saveTimer = null
+    }
+    if (this._progDirty && this._prog) {
+      this._progDirty = false
+      saveVocabProg(this._prog)
+    }
+  },
+  finishSession() {
+    this.flushProgSync()
+    const tot = Math.max(1, this.knownCount + this.missCount)
+    const acc = Math.round((this.knownCount / tot) * 100)
+    this.resultAcc = acc
+    this.resultTitle = this.mode === "quiz" ? "自测成绩单" : "本组学习完成"
+    this.resultNote =
+      acc >= 90 ? "记忆非常牢固，继续保持！" : acc >= 60 ? "稳步推进中，错题已自动归档" : "不认识的词已加入错题本，随时复习"
+    this.resultStreak = this._cfg ? Number(this._cfg.streak) || 0 : 0
+
+    if (this.mode !== "custom") {
+      touchStudyStreak(this._cfg, (nextCfg) => {
+        if (nextCfg) {
+          this._cfg = nextCfg
+          this.resultStreak = Number(nextCfg.streak) || 1
+        }
+      })
+    }
+    this.view = "result"
+  },
+  restartSession() {
+    vibrateShort()
+    this.launchMode()
+  },
+  switchToNewStudy() {
+    vibrateShort()
+    this.mode = "study"
+    this.launchMode()
+  },
+  openSync() {
+    vibrateShort()
+    router.push({uri: "/pages/sync", params: {}})
+  },
+  goBack() {
+    vibrateShort()
+    this.flushProgSync()
+    router.back()
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.wrap-txt { width: 100%; }
+.no-shrink { flex-shrink: 0; }
+.full-w { width: 100%; }
+.scroll-clear { width: 100%; height: 100%; flex-direction: column; background-color: transparent; }
+.content-wrap { flex-shrink: 0; }
+.hero-box {
+  width: 100%;
+  flex-shrink: 0;
+  flex-direction: column;
+  border-radius: 30px;
+  background-color: #0f1520;
+  border-width: 2px;
+  border-color: #334052;
+  padding: 18px 18px;
+  margin-bottom: 10px;
+}
+.quiz-mode-card,.opt-card { flex-shrink: 0; }
+.row-title { font-size: 24px; font-weight: bold; color: #ffffff; line-height: 34px; }
+.row-sub { font-size: 18px; color: #969ea8; line-height: 27px; }
+.empty-box { padding-top: 26px; padding-bottom: 26px; }
+
+.deck-pill {
+  height: 32px;
+  border-radius: 16px;
+  background-color: #132946;
+  border-width: 1px;
+  border-color: #346eb8;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+}
+.deck-pill-txt { font-size: 16px; font-weight: bold; color: #7ec2ff; }
+.prog-txt { font-size: 19px; font-weight: bold; color: #b7c0cb; }
+.bar-blue { background-color: #2b86ff; }
+
+.hero-card {
+  width: 100%;
+  flex-shrink: 0;
+  border-radius: 30px;
+  background-color: #0f1520;
+  border-width: 2px;
+  border-color: #334052;
+  margin-bottom: 10px;
+}
+.glass-sheen { width: 100%; height: 74px; object-fit: cover; }
+.hero-card-inner {
+  width: 100%;
+  flex-direction: column;
+  padding: 20px 18px;
+}
+
+.card-badge { font-size: 17px; color: #8c96a4; line-height: 25px; }
+.study-word { font-size: 36px; font-weight: bold; color: #ffffff; line-height: 52px; }
+.def-box {
+  width: 100%;
+  border-radius: 20px;
+  background-color: #161d29;
+  border-width: 1px;
+  border-color: #2e394a;
+  padding: 14px 14px;
+}
+.study-def { font-size: 22px; color: #e4e9f0; line-height: 33px; }
+.tap-hint {
+  width: 100%;
+  border-radius: 18px;
+  background-color: #151c27;
+  border-width: 1px;
+  border-color: #283241;
+  padding: 12px 12px;
+}
+.tap-hint-txt { font-size: 18px; color: #7f8a98; line-height: 24px; }
+
+.btn-fav-on { background-color: #3b290a; border-color: #d4962a; }
+.btn-miss {
+  height: 68px;
+  border-radius: 34px;
+  background-color: #38181b;
+  border-width: 1px;
+  border-color: #b5454b;
+  justify-content: center;
+  align-items: center;
+  padding: 0 16px;
+}
+
+.quiz-mode-card {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 28px;
+  background-color: #151920;
+  border-width: 2px;
+  border-color: #303742;
+  padding: 18px 18px;
+  margin-bottom: 10px;
+}
+
+.quiz-q-en { font-size: 34px; font-weight: bold; color: #ffffff; line-height: 50px; }
+.quiz-q-cn { font-size: 23px; font-weight: bold; color: #ffffff; line-height: 34px; }
+
+.opt-card {
+  width: 100%;
+  min-height: 62px;
+  flex-direction: row;
+  align-items: center;
+  border-radius: 24px;
+  background-color: #15191f;
+  border-width: 2px;
+  border-color: #323842;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+}
+.opt-ok { background-color: #092c1e; border-color: #2bb377; }
+.opt-bad { background-color: #381418; border-color: #d6474d; }
+.opt-key {
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  background-color: #232933;
+  border-width: 1px;
+  border-color: #3e4754;
+  align-items: center;
+  justify-content: center;
+}
+.opt-key-txt { font-size: 17px; font-weight: bold; color: #ffffff; }
+.opt-txt { font-size: 20px; color: #eef2f7; line-height: 27px; }
+
+.res-big { font-size: 52px; font-weight: bold; color: #ffffff; line-height: 68px; }
+.stat-cell {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #161d29;
+  border-width: 1px;
+  border-color: #2a3340;
+  border-radius: 18px;
+  padding: 8px 4px;
+}
+.stat-val { font-size: 22px; font-weight: bold; color: #ffffff; }
+.stat-lbl { font-size: 15px; color: #8d95a0; margin-top: 2px; }
+
+@media screen and (shape: pill-shaped) {
+  .row-title { font-size: 17px; line-height: 22px; }
+  .row-sub { font-size: 13px; line-height: 18px; }
+  .deck-pill { height: 24px; border-radius: 12px; padding: 0 8px; }
+  .deck-pill-txt { font-size: 12px; }
+  .prog-txt { font-size: 13px; }
+  .hero-card { border-radius: 20px; }
+  .hero-card-inner { padding: 14px 10px; }
+  .card-badge { font-size: 12px; line-height: 17px; }
+  .study-word { font-size: 23px; line-height: 33px; }
+  .study-def { font-size: 15px; line-height: 22px; }
+  .tap-hint-txt { font-size: 13px; line-height: 19px; }
+  .btn-miss { height: 50px; border-radius: 25px; padding: 0 10px; }
+  .quiz-mode-card { border-radius: 20px; padding: 12px 12px; }
+  .quiz-q-en { font-size: 23px; line-height: 33px; }
+  .quiz-q-cn { font-size: 16px; line-height: 24px; }
+  .opt-card { min-height: 46px; border-radius: 16px; padding: 8px 10px; }
+  .opt-key { width: 24px; height: 24px; border-radius: 12px; }
+  .opt-key-txt { font-size: 12px; }
+  .opt-txt { font-size: 14px; line-height: 21px; }
+  .res-big { font-size: 38px; line-height: 50px; }
+  .stat-cell { border-radius: 12px; padding: 5px 2px; }
+  .stat-val { font-size: 15px; }
+  .stat-lbl { font-size: 10px; }
+}
+</style>

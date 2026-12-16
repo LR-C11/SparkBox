@@ -32,6 +32,36 @@ import {
   calcEntryRemaining,
   evaluateCaffeineState
 } from "../src/common/engines/caffeine.js"
+import {
+  MOOD_TYPES,
+  MOOD_PRESET_TEXTS,
+  normalizeMoodRecord,
+  scoreSingleMood,
+  evaluateMoodState,
+  generateReliefMethods,
+  generateCauseAnalysis,
+  buildRecentMoodReport,
+  buildDetailedExportText,
+  buildCompactExportCode
+} from "../src/common/engines/mood.js"
+import {
+  DICT_TOTAL,
+  BANK_TOTAL,
+  FORMS_TOTAL,
+  WB_CHUNK_COUNT,
+  DICT_BOUNDS,
+  todayDayNum,
+  lookupWordWithReader,
+  searchLexiconWithReader,
+  lookupWordFormsWithReader,
+  getTodayWordWithReader,
+  getRandomWordWithReader,
+  pickStudySessionWithReader,
+  pickQuizSessionWithReader,
+  buildQuizOptions,
+  applyWordResult,
+  calcVocabStats
+} from "../src/common/engines/lexicon-core.js"
 import {getAllWasteItems, searchWasteItems, getPeriodicElements, WORLD_CITIES, formatCityTime} from "../src/common/data/lookup.js"
 import {getHistoryByDate, getDailyHoroscope} from "../src/common/data/daily.js"
 import {getMoonPhase, getSunZodiac} from "../src/common/data/horoscope.js"
@@ -403,7 +433,7 @@ await test("Vela component & layout safety: plain data Object on components, no 
   const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   assert.equal(WATCH_PKG_NAME, manifest.package, "AstroBox WATCH_PKG_NAME must match src/manifest.json package")
   const manifestRoutes = Object.keys(manifest.router.pages)
-  assert.equal(manifestRoutes.length, 86, `Expected 86 independent routes, got ${manifestRoutes.length}`)
+  assert.equal(manifestRoutes.length, 89, `Expected 89 independent routes, got ${manifestRoutes.length}`)
   for (const [route, cfg] of Object.entries(manifest.router.pages)) {
     assert.ok(cfg.component, `Missing component for ${route}`)
     assert.notEqual(cfg.component, "index", `Semantic naming violated: ${route} uses index.ux`)
@@ -412,8 +442,8 @@ await test("Vela component & layout safety: plain data Object on components, no 
   }
 })
 
-// 11. Compiled 86-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
-await test("Compiled Vela runtime smoke test: 86 independent pages (<80KB each) + calculator & collab interaction", () => {
+// 11. Compiled 89-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
+await test("Compiled Vela runtime smoke test: 89 independent pages (<80KB each) + calculator & collab interaction", () => {
   if (!fs.existsSync(path.join("build", "manifest.json"))) return
   const manifest = JSON.parse(fs.readFileSync(path.join("build", "manifest.json"), "utf8"))
   const mockRequire = () => ({
@@ -525,7 +555,9 @@ await test("Compiled Vela runtime smoke test: 86 independent pages (<80KB each) 
     {label: "imaball-upgrade", route: "pages/imaball-upgrade", params: {}},
     {label: "imaball-about", route: "pages/imaball-about", params: {}},
     {label: "ai-input", route: "pages/ai-input", params: {}},
-    {label: "ai-settings", route: "pages/ai-settings", params: {}}
+    {label: "ai-settings", route: "pages/ai-settings", params: {}},
+    {label: "ai-audit", route: "pages/ai-audit", params: {}},
+    {label: "vocab-study", route: "pages/vocab-study", params: {mode: "study"}}
   ]
   let m
   const seenToolRoutes = new Set()
@@ -537,7 +569,7 @@ await test("Compiled Vela runtime smoke test: 86 independent pages (<80KB each) 
     seenToolRoutes.add(route)
     targets.push({label: m[1], route, params})
   }
-  assert.equal(targets.length, 86, `Expected 86 total targets (4 shell + 68 tools + 12 collab/imaball + 2 ai subpages), got ${targets.length}`)
+  assert.equal(targets.length, 89, `Expected 89 total targets (4 shell + 69 tools + 12 collab/imaball + 3 ai subpages + 1 vocab-study), got ${targets.length}`)
 
   const oversized = []
   let jscModeCount = 0
@@ -618,10 +650,10 @@ await test("Compiled Vela runtime smoke test: 86 independent pages (<80KB each) 
     if (typeof def.onDestroy === "function") def.onDestroy.call(vm)
   }
   if (jscModeCount > 0) {
-    assert.equal(jscModeCount, 86, `Expected all 86 pages compiled to .jsc, got ${jscModeCount}`)
+    assert.equal(jscModeCount, 89, `Expected all 89 pages compiled to .jsc, got ${jscModeCount}`)
     assert.ok(fs.existsSync(path.join("build", "app.jsc")), "Missing compiled build/app.jsc")
   } else {
-    assert.equal(jsModeCount, 86, `Expected all 86 pages compiled to .js, got ${jsModeCount}`)
+    assert.equal(jsModeCount, 89, `Expected all 89 pages compiled to .js, got ${jsModeCount}`)
   }
   assert.equal(oversized.length, 0, "Oversized page bundles (>80KB, OOM risk!):\n" + oversized.join("\n"))
 })
@@ -785,7 +817,7 @@ await test("Old+New Vela CSS safety, 100x100 circular logo, CN/EN glass IME & AI
   assert.equal(dictFiles.some((f) => f.startsWith("jp")), false, "Japanese dictionaries must be removed")
 
   // Verify ALL text-input pages wire to glass IME (/pages/ai-input)
-  for (const page of ["ai-chat", "notes", "codes", "morse", "totp", "todo", "habits", "marquee", "waste", "settings"]) {
+  for (const page of ["ai-chat", "notes", "mood", "vocab", "codes", "morse", "totp", "todo", "habits", "marquee", "waste", "settings"]) {
     const src = fs.readFileSync(path.join("src", "pages", page, `${page}.ux`), "utf8")
     assert.ok(
       src.includes("/pages/ai-input") || src.includes("openGlassIme"),
@@ -796,6 +828,131 @@ await test("Old+New Vela CSS safety, 100x100 circular logo, CN/EN glass IME & AI
   // Verify AI plugin handlers exist in app.py
   const py = fs.readFileSync(path.join("astrobox-plugin", "src", "app.py"), "utf8")
   assert.ok(py.includes("push_ai_config_to_watch") && py.includes("handle_watch_ai_request") && py.includes("call_ai_chat_api"))
+})
+
+// 21. 静心轨迹 (MoodPress) Engine, Schedule Integration & AI Agent Read/Write Gate
+await test("静心轨迹 (MoodPress) engine, schedule category & AI Agent read/write/permission integrity", () => {
+  assert.equal(MOOD_TYPES.length, 16)
+  assert.equal(MOOD_PRESET_TEXTS.length, 12)
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "t_mood.png")), "Missing t_mood.png icon")
+
+  const now = new Date(2026, 11, 16, 22, 30, 0).getTime()
+  const r1 = normalizeMoodRecord({types: ["开心", "平静"], texts: ["今天心情不错"], time: "2026-12-16 22:10", ts: now}, now)
+  const r2 = normalizeMoodRecord({types: ["焦虑", "疲惫"], texts: ["很累想休息"], time: "2026-12-15 19:00", ts: now - 86400000}, now - 86400000)
+  const r3 = normalizeMoodRecord({types: ["开心", "难过"], texts: [], time: "2026-12-16 09:00", ts: now - 40000000}, now - 40000000)
+  assert.ok(r1 && r2 && r3)
+  assert.ok(scoreSingleMood(r1) >= 75, "Positive mood should score >= 75")
+  assert.ok(scoreSingleMood(r2) <= 35, "Negative mood should score <= 35")
+  // Mixed pos+neg gets penalty below raw avg (85+25)/2 = 55
+  assert.ok(scoreSingleMood(r3) < 55, "Mixed positive/negative mood should apply penalty")
+
+  const st = evaluateMoodState([r1, r3, r2])
+  assert.ok(st.score >= 40 && st.score <= 90)
+  assert.equal(st.count, 3)
+  assert.ok(generateReliefMethods([r1, r2]).length >= 4)
+  assert.ok(generateCauseAnalysis([r1, r2], st.score).length >= 2)
+
+  const rep = buildRecentMoodReport([r1, r3, r2], 3, now)
+  assert.equal(rep.days.length, 3)
+  assert.equal(rep.totalRecords, 3)
+  const detailTxt = buildDetailedExportText(rep)
+  assert.ok(detailTxt.includes("近3天情绪报告") && detailTxt.includes("开心、平静"))
+  const compact = buildCompactExportCode(rep)
+  assert.ok(compact.startsWith("M3;12*16:") && compact.includes(";12*15:7,4;12*14:0"), `Unexpected compact code: ${compact}`)
+
+  // Verify watch AI agent + audit + AstroBox plugin wiring
+  const agentSrc = fs.readFileSync(path.join("src", "common", "utils", "ai-agent.js"), "utf8")
+  const auditSrc = fs.readFileSync(path.join("src", "common", "utils", "ai-audit.js"), "utf8")
+  const pySrc = fs.readFileSync(path.join("astrobox-plugin", "src", "app.py"), "utf8")
+  assert.ok(agentSrc.includes("mood_records") && agentSrc.includes("read_mood") && agentSrc.includes("log_mood") && agentSrc.includes("write_mood"))
+  assert.ok(auditSrc.includes("read_mood") && auditSrc.includes("write_mood") && auditSrc.includes("log_mood"))
+  assert.ok(pySrc.includes("AI_TOOL_LOG_MOOD") && pySrc.includes('"read_mood"') && pySrc.includes('"write_mood"') && pySrc.includes('"/pages/mood"'))
+})
+
+// 22. Fused Low-RAM Lexicon & Vocab Study Engine Gate (Real 65k Chunks + 5k Word Banks + Word Forms)
+await test("Fused Lexicon & Vocab engine: chunk size budget, EN/CN search, word forms, study/review/quiz", async () => {
+  const dictDir = path.join("src", "common", "dict")
+  const files = fs.readdirSync(dictDir)
+  assert.equal(DICT_BOUNDS.length, 63, "Expected 63 binary-search dict chunks")
+  assert.equal(WB_CHUNK_COUNT, 5, "Expected 5 word-bank chunks")
+  assert.ok(DICT_TOTAL >= 65000 && BANK_TOTAL === 5000 && FORMS_TOTAL >= 500)
+  for (const f of files) {
+    const sz = fs.statSync(path.join(dictDir, f)).size
+    assert.ok(sz <= 42 * 1024, `Chunk ${f} exceeds 42KB RAM budget: ${sz} bytes`)
+  }
+
+  let readCalls = 0
+  const nodeReader = (fname, cb) => {
+    readCalls++
+    const full = path.join(dictDir, fname)
+    cb(fs.existsSync(full) ? fs.readFileSync(full, "utf8") : "")
+  }
+  const pCall = (fn) => new Promise((resolve) => fn(resolve))
+
+  // Exact lookup reads AT MOST 1 chunk (<= 38KB)
+  readCalls = 0
+  const apple = await pCall((cb) => lookupWordWithReader(nodeReader, "apple", {}, cb))
+  assert.ok(apple && apple.w.toLowerCase() === "apple" && apple.d.includes("苹果"))
+  assert.equal(readCalls, 1, `Exact lookup must read exactly 1 chunk, got ${readCalls}`)
+
+  // Manual dictionary overrides built-in cleanly with 0 disk reads
+  readCalls = 0
+  const customHit = await pCall((cb) => lookupWordWithReader(nodeReader, "sparkbox", {sparkbox: "方寸之间腕上工具箱"}, cb))
+  assert.ok(customHit && customHit.manual && customHit.d.includes("方寸之间"))
+  assert.equal(readCalls, 0)
+
+  // English prefix search
+  const enRes = await pCall((cb) => searchLexiconWithReader(nodeReader, "app", {maxResults: 15}, cb))
+  assert.ok(enRes.length >= 10 && enRes.some((x) => x.w.toLowerCase() === "apple"))
+
+  // Chinese streaming search
+  const cnRes = await pCall((cb) => searchLexiconWithReader(nodeReader, "苹果", {maxResults: 10}, cb))
+  assert.ok(cnRes.length >= 1 && cnRes.some((x) => x.w.toLowerCase() === "apple"))
+
+  // Bidirectional word forms lookup (base <-> derivative)
+  const formsAct = await pCall((cb) => lookupWordFormsWithReader(nodeReader, "act", cb))
+  assert.ok(formsAct.length >= 2 && formsAct.some((f) => f.word === "action" || f.word === "active"))
+  const formsActive = await pCall((cb) => lookupWordFormsWithReader(nodeReader, "active", cb))
+  assert.ok(formsActive.some((f) => f.type === "原形" && f.word === "act"))
+
+  // Deterministic today's word + random word (BandLingo Neo)
+  const tw1 = await pCall((cb) => getTodayWordWithReader(nodeReader, cb, Date.UTC(2026, 11, 17)))
+  const tw2 = await pCall((cb) => getTodayWordWithReader(nodeReader, cb, Date.UTC(2026, 11, 17)))
+  assert.ok(tw1 && tw1.w && tw1.d && tw1.w === tw2.w)
+  const rw = await pCall((cb) => getRandomWordWithReader(nodeReader, cb))
+  assert.ok(rw && rw.w && rw.d)
+
+  // Study session reads 1 word-bank chunk
+  readCalls = 0
+  const stSess = await pCall((cb) => pickStudySessionWithReader(nodeReader, "study", 10, {}, {}, cb))
+  assert.equal(stSess.words.length, 10)
+  assert.equal(readCalls, 1)
+
+  // Compact progress tracking + wrongbook/review prioritization
+  const now = Date.UTC(2026, 11, 17, 10, 0, 0)
+  const prog = {}
+  applyWordResult(prog, "apple", false, now) // lv 0 (wrong)
+  applyWordResult(prog, "book", true, now)   // lv 1 (learning)
+  applyWordResult(prog, "cat", true, now)
+  applyWordResult(prog, "cat", true, now)
+  applyWordResult(prog, "cat", true, now)    // lv 3 (mastered)
+  const stats = calcVocabStats(prog, {dailyGoal: 10, streak: 3, lastDay: todayDayNum(now)}, now)
+  assert.equal(stats.learned, 3)
+  assert.equal(stats.wrong, 1)
+  assert.equal(stats.mastered, 1)
+  assert.equal(stats.todayDone, 3)
+  assert.equal(stats.streak, 3)
+
+  const wrongSess = await pCall((cb) => pickStudySessionWithReader(nodeReader, "wrong", 10, prog, {}, cb))
+  assert.equal(wrongSess.words.length, 1)
+  assert.equal(wrongSess.words[0].w.toLowerCase(), "apple")
+
+  // Quiz works immediately even with 0 learned words (supplements from wb0.txt)
+  const qSess = await pCall((cb) => pickQuizSessionWithReader(nodeReader, 8, {}, {}, cb))
+  assert.equal(qSess.questions.length, 8)
+  const q1 = buildQuizOptions(qSess.questions[0], qSess.pool, "en2cn")
+  assert.equal(q1.options.length, 3)
+  assert.ok(q1.correctIndex >= 0 && q1.correctIndex < 3)
 })
 
 console.log(`\nALL ${passed} TESTS PASSED!`)

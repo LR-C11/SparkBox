@@ -20,9 +20,10 @@
         </div>
       </div>
     </div>
-    <div class="exit-btn" onclick="exitPage">
-      <image class="ic-22" src="/common/icons/ic_back.png"></image>
-    </div>
+    <stack class="exit-btn" onclick="exitPage">
+      <image class="exit-btn-bg" src="/common/icons/btn_circle_dark.png"></image>
+      <div class="exit-btn-fg"><image class="ic-22" src="/common/icons/ic_back.png"></image></div>
+    </stack>
   </stack>
 </template>
 
@@ -142,12 +143,19 @@ export default {
   position: absolute;
   top: 18px;
   left: 14px;
-  width: 52px;
-  height: 52px;
-  border-radius: 26px;
-  background-color: rgba(16, 16, 20, 0.45);
-  border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.22);
+  width: 56px;
+  height: 56px;
+}
+
+.exit-btn-bg {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+}
+
+.exit-btn-fg {
+  width: 56px;
+  height: 56px;
   align-items: center;
   justify-content: center;
 }
@@ -193,6 +201,16 @@ export default {
 }
 
 @media screen and (shape: circle) {
+  .exit-btn,
+  .exit-btn-bg,
+  .exit-btn-fg {
+    width: 50px;
+    height: 50px;
+  }
+  .exit-btn {
+    top: 56px;
+    left: 90px;
+  }
   .touch-wrap {
     padding: 46px 52px;
   }

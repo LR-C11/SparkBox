@@ -2,51 +2,6 @@ import storage from "@system.storage"
 
 const PREFIX = "sb_v1_"
 const memCache = {}
-export const KNOWN_STORAGE_KEYS = [
-  "settings",
-  "notes",
-  "reader_docs",
-  "ebook_index",
-  "ebook_prefs",
-  "habits",
-  "targets",
-  "timetable",
-  "counters",
-  "pomo_stats",
-  "water_log",
-  "saved_codes",
-  "totp_accounts",
-  "live_feed",
-  "live_weather",
-  "live_news",
-  "live_stocks",
-  "live_feed_meta",
-  "sync_link_meta",
-  "sync_live_meta",
-  "eb_active_sess",
-  "fav_quotes",
-  "vocab_mastered",
-  "cube_times",
-  "cps_best",
-  "muyu_merit",
-  "pixel_art",
-  "g2048_best",
-  "passbox",
-  "todos",
-  "fx_rates",
-  "custom_flashcards",
-  "marquee_custom",
-  "recent_tools",
-  "ebook_bookmarks",
-  "game_records",
-  "caffeine_log",
-  "caffeine_prefs",
-  "ai_config",
-  "ai_skills",
-  "ai_sessions",
-  "ai_stats",
-  "ai_memory"
-]
 
 export const DEFAULT_SETTINGS = {
   haptic: true,
@@ -72,8 +27,6 @@ let cachedSettings = Object.assign({}, DEFAULT_SETTINGS)
 
 export function getRaw(key, fallback, cb) {
   const fullKey = PREFIX + key
-  // Always read fresh from @system.storage because Xiaomi Vela runs each page in its own JS VM
-  // (in-memory cache would otherwise return stale data written by another page or app.ux).
   try {
     storage.get({
       key: fullKey,
@@ -259,55 +212,6 @@ export function recordRecentTool(toolId, cb) {
       setJson("recent_tools", list.slice(0, 12), cb)
     })
   })
-}
-
-export function getCacheStats() {
-  const keys = Object.keys(memCache)
-  let totalBytes = 0
-  for (let i = 0; i < keys.length; i++) {
-    const v = memCache[keys[i]]
-    totalBytes += keys[i].length + (v ? String(v).length * 2 : 0)
-  }
-  return {
-    keyCount: keys.length,
-    approxBytes: totalBytes
-  }
-}
-
-export function scanStorageStats(cb) {
-  let pending = KNOWN_STORAGE_KEYS.length
-  let keyCount = 0
-  let approxBytes = 0
-  function doneOne() {
-    pending--
-    if (pending <= 0 && typeof cb === "function") {
-      cb({keyCount, approxBytes})
-    }
-  }
-  for (let i = 0; i < KNOWN_STORAGE_KEYS.length; i++) {
-    const k = KNOWN_STORAGE_KEYS[i]
-    const fullKey = PREFIX + k
-    try {
-      storage.get({
-        key: fullKey,
-        default: "",
-        success(data) {
-          if (data !== "" && data !== undefined && data !== null) {
-            const str = String(data)
-            memCache[fullKey] = str
-            keyCount++
-            approxBytes += fullKey.length + str.length * 2
-          }
-          doneOne()
-        },
-        fail() {
-          doneOne()
-        }
-      })
-    } catch (e) {
-      doneOne()
-    }
-  }
 }
 
 function cloneFallback(val) {

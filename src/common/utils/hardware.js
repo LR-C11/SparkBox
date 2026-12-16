@@ -1,61 +1,15 @@
 import vibrator from "@system.vibrator"
 import brightness from "@system.brightness"
 import sensor from "@system.sensor"
-import battery from "@system.battery"
-import prompt from "@system.prompt"
-import {getSettingsSync, loadSettings} from "./storage"
+import {showToast, vibrateShort, vibrateLong, setKeepScreenOn, getBatteryInfo, triggerGC} from "./hw-core"
+
+export {showToast, vibrateShort, vibrateLong, setKeepScreenOn, getBatteryInfo, triggerGC}
 
 let activeVibId = null
 let vibCancelled = false
 let savedBrightness = null
 let boostActive = false
 let boostTimer = null
-
-// Eagerly hydrate settings in every page VM so haptic:false works across all 70 pages
-loadSettings()
-
-export function showToast(message) {
-  try {
-    prompt.showToast({
-      message: String(message || ""),
-      duration: 0
-    })
-  } catch (e) {
-    // ignore on unsupported hosts
-  }
-}
-
-export function vibrateShort(force) {
-  const cfg = getSettingsSync()
-  if (!force && cfg && cfg.haptic === false) return
-  try {
-    if (typeof vibrator.vibrate === "function") {
-      vibrator.vibrate({mode: "short"})
-      return
-    }
-    if (typeof vibrator.start === "function") {
-      vibrator.start({duration: 28, interval: 10, count: 1})
-    }
-  } catch (e) {
-    // ignore
-  }
-}
-
-export function vibrateLong(force) {
-  const cfg = getSettingsSync()
-  if (!force && cfg && cfg.haptic === false) return
-  try {
-    if (typeof vibrator.vibrate === "function") {
-      vibrator.vibrate({mode: "long"})
-      return
-    }
-    if (typeof vibrator.start === "function") {
-      vibrator.start({duration: 180, interval: 10, count: 1})
-    }
-  } catch (e) {
-    // ignore
-  }
-}
 
 export function startVibrationPattern(duration, interval, count, cb) {
   stopVibration()
@@ -143,14 +97,6 @@ export function boostScreenBrightness(keepOn, targetValue) {
       applyTarget()
     } catch (e) {}
   }, 150)
-}
-
-export function setKeepScreenOn(flag) {
-  try {
-    if (typeof brightness.setKeepScreenOn === "function") {
-      brightness.setKeepScreenOn({keepScreenOn: !!flag, success: noop, fail: noop})
-    }
-  } catch (e) {}
 }
 
 export function restoreScreenBrightness() {
@@ -258,33 +204,5 @@ export function unsubscribePressure() {
     }
   } catch (e) {
     // ignore
-  }
-}
-
-export function getBatteryInfo(cb) {
-  try {
-    battery.getStatus({
-      success(data) {
-        const level = data && typeof data.level === "number" ? Math.round(data.level * 100) : 0
-        if (typeof cb === "function") {
-          cb({level, charging: !!(data && data.charging), supported: true})
-        }
-      },
-      fail() {
-        if (typeof cb === "function") cb({level: 0, charging: false, supported: false})
-      }
-    })
-  } catch (e) {
-    if (typeof cb === "function") cb({level: 0, charging: false, supported: false})
-  }
-}
-
-export function triggerGC() {
-  if (typeof global !== "undefined" && typeof global.runGC === "function") {
-    try {
-      global.runGC()
-    } catch (e) {
-      // ignore
-    }
   }
 }

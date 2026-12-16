@@ -1,8 +1,61 @@
 import storage from "@system.storage"
 import file from "@system.file"
-import {KNOWN_STORAGE_KEYS, removeKey} from "./storage"
+import {removeKey} from "./storage"
 
 const PREFIX = "sb_v1_"
+
+export const KNOWN_STORAGE_KEYS = [
+  "settings",
+  "notes",
+  "mood_records",
+  "reader_docs",
+  "ebook_index",
+  "ebook_prefs",
+  "habits",
+  "targets",
+  "timetable",
+  "counters",
+  "pomo_stats",
+  "water_log",
+  "saved_codes",
+  "totp_accounts",
+  "live_feed",
+  "live_weather",
+  "live_news",
+  "live_stocks",
+  "live_feed_meta",
+  "sync_link_meta",
+  "sync_live_meta",
+  "eb_active_sess",
+  "fav_quotes",
+  "vocab_mastered",
+  "vocab_prog",
+  "vocab_cfg",
+  "vocab_favs",
+  "vocab_hist",
+  "vocab_manual",
+  "cube_times",
+  "cps_best",
+  "muyu_merit",
+  "pixel_art",
+  "g2048_best",
+  "passbox",
+  "todos",
+  "fx_rates",
+  "custom_flashcards",
+  "marquee_custom",
+  "recent_tools",
+  "ebook_bookmarks",
+  "game_records",
+  "caffeine_log",
+  "caffeine_prefs",
+  "ai_config",
+  "ai_skills",
+  "ai_sessions",
+  "ai_stats",
+  "ai_memory",
+  "ai_audit_log"
+]
 
 export const CACHE_STORAGE_KEYS = [
   "live_feed",
@@ -18,8 +71,8 @@ export const CACHE_STORAGE_KEYS = [
 
 export const DOC_STORAGE_KEYS = ["ebook_index", "reader_docs", "ebook_bookmarks", "eb_active_sess"]
 
-export const AI_STORAGE_KEYS = ["ai_config", "ai_skills", "ai_sessions", "ai_memory", "ai_stats"]
-export const AI_HISTORY_KEYS = ["ai_sessions", "ai_stats"]
+export const AI_STORAGE_KEYS = ["ai_config", "ai_skills", "ai_sessions", "ai_memory", "ai_stats", "ai_audit_log"]
+export const AI_HISTORY_KEYS = ["ai_sessions", "ai_stats", "ai_audit_log"]
 
 function utf8ByteLen(str) {
   const s = String(str || "")
@@ -92,7 +145,8 @@ export function scanStorageBreakdown(cb) {
     ebookFallbackKeys: []
   }
 
-  let kvPending = KNOWN_STORAGE_KEYS.length
+  const scanKeys = KNOWN_STORAGE_KEYS.indexOf("ai_audit_log") >= 0 ? KNOWN_STORAGE_KEYS : KNOWN_STORAGE_KEYS.concat(["ai_audit_log"])
+  let kvPending = scanKeys.length
   const extraKeys = []
 
   const scanFilesAndFinish = () => {
@@ -167,8 +221,8 @@ export function scanStorageBreakdown(cb) {
     if (kvPending <= 0) scanFallbackKeys()
   }
 
-  for (let i = 0; i < KNOWN_STORAGE_KEYS.length; i++) {
-    const k = KNOWN_STORAGE_KEYS[i]
+  for (let i = 0; i < scanKeys.length; i++) {
+    const k = scanKeys[i]
     const fullKey = PREFIX + k
     try {
       storage.get({
@@ -185,7 +239,7 @@ export function scanStorageBreakdown(cb) {
               stats.docBytes += sz
             } else if (AI_STORAGE_KEYS.indexOf(k) >= 0) {
               stats.aiBytes += sz
-              if (k === "ai_sessions") stats.aiSessionBytes += sz
+              if (k === "ai_sessions" || k === "ai_audit_log") stats.aiSessionBytes += sz
               else if (k === "ai_skills") stats.aiSkillBytes += sz
               else if (k === "ai_memory") stats.aiMemoryBytes += sz
               else stats.aiConfigBytes += sz

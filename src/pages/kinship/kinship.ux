@@ -113,9 +113,9 @@ export default {
   width: 19%;
   height: 58px;
   border-radius: 18px;
-  background-color: rgba(32, 36, 42, 0.92);
+  background-color: #1d2127;
   border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: #404347;
   margin-bottom: 8px;
   align-items: center;
   justify-content: center;

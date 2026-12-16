@@ -1,73 +1,131 @@
 <template>
   <div class="detail-page" @swipe="onSwipe">
     <div
-      class="play-area"
-      @swipe="onSwipe"
+      class="battle-stage"
+      style="height:{{ bottomY }}px;"
       @touchstart="onTouchStart"
       @touchmove="onTouchMove"
       @touchend="onTouchEnd"
       @touchcancel="onTouchEnd"
     >
-      <div class="hp-bar-vertical player-hp-bar">
-        <div class="hp-fill" style="height:{{playerHp / upgradePlayerMaxHp * 100}}%;"></div>
-      </div>
-
-      <text class="ammo-text player-ammo">{{ playerAmmo }}</text>
-
-      <div class="hp-bar-vertical ai-hp-bar">
-        <div class="hp-fill" style="height:{{aiHp / aiMaxHp * 100}}%;"></div>
-      </div>
-
-      <div class="ball player-ball" style="top:{{playerY}}px;"></div>
-
       <div
-        class="ball ai-ball"
-        style="top:{{aiY}}px;width:{{aiSize}}px;height:{{aiSize}}px;background-color:{{aiColor}};"
+        class="arena-frame"
+        if="{{ showArenaFrame }}"
+        style="left:{{ playX - 2 }}px;top:{{ playY - 2 }}px;width:{{ playW + 4 }}px;height:{{ playH + 4 }}px;"
       ></div>
 
       <div
-        class="shield-container player-shield-container"
-        if="{{playerShieldHp > 0}}"
-        style="top:{{playerShieldY}}px;"
+        class="play-area"
+        style="left:{{ playX }}px;top:{{ playY }}px;width:{{ playW }}px;height:{{ playH }}px;"
       >
-        <div class="shield player-shield"></div>
-        <div class="shield-hp-fill" style="height:{{playerShieldHp / upgradeBarrierMaxHp * 100}}%;"></div>
+        <div
+          class="hp-bar-vertical player-hp-bar"
+          style="width:{{ hpBarW }}px;height:{{ playH }}px;"
+        >
+          <div class="hp-fill" style="width:{{ hpBarW }}px;height:{{ playerHpPx }}px;"></div>
+        </div>
+
+        <text class="ammo-text" style="left:{{ ammoLeft }}px;font-size:{{ ammoFontSize }}px;">{{ playerAmmo }}</text>
+
+        <div
+          class="hp-bar-vertical ai-hp-bar"
+          style="width:{{ hpBarW }}px;height:{{ playH }}px;"
+        >
+          <div class="hp-fill" style="width:{{ hpBarW }}px;height:{{ aiHpPx }}px;"></div>
+        </div>
+
+        <div
+          class="ball player-ball"
+          style="left:{{ playerLeft }}px;top:{{ playerY }}px;width:{{ ballSize }}px;height:{{ ballSize }}px;border-radius:{{ ballRadius }}px;"
+        ></div>
+
+        <div
+          class="ball ai-ball"
+          style="left:{{ aiLeft }}px;top:{{ aiY }}px;width:{{ aiSize }}px;height:{{ aiSize }}px;border-radius:{{ aiRadius }}px;background-color:{{ aiColor }};"
+        ></div>
+
+        <div
+          class="shield-container"
+          show="{{ shieldVisible }}"
+          style="left:{{ shieldLeft }}px;top:{{ playerShieldY }}px;width:{{ shieldW }}px;height:{{ shieldH }}px;"
+        >
+          <div class="shield" style="width:{{ shieldW }}px;height:{{ shieldH }}px;"></div>
+          <div
+            class="shield-hp-fill"
+            style="width:{{ shieldW }}px;height:{{ shieldHpPx }}px;"
+          ></div>
+        </div>
+
+        <div
+          class="bullet player-bullet"
+          for="{{ playerBullets }}"
+          tid="id"
+          show="{{ $item.a }}"
+          style="left:{{ $item.x }}px;top:{{ $item.y }}px;width:{{ bulletSize }}px;height:{{ bulletSize }}px;border-radius:{{ bulletRadius }}px;"
+        ></div>
+
+        <div
+          class="bullet ai-bullet"
+          for="{{ aiBullets }}"
+          tid="id"
+          show="{{ $item.a }}"
+          style="left:{{ $item.x }}px;top:{{ $item.y }}px;width:{{ bulletSize }}px;height:{{ bulletSize }}px;border-radius:{{ bulletRadius }}px;"
+        ></div>
       </div>
-
-      <div
-        class="bullet player-bullet"
-        for="{{playerBullets}}"
-        tid="id"
-        style="left:{{$item.x}}px;top:{{$item.y}}px;"
-      ></div>
-
-      <div
-        class="bullet ai-bullet"
-        for="{{aiBullets}}"
-        tid="id"
-        style="left:{{$item.x}}px;top:{{$item.y}}px;"
-      ></div>
     </div>
 
-    <div class="bottom-zone">
-      <input type="button" class="bottom-btn" value="背包" @click="openInventory"></input>
-      <input type="button" class="bottom-btn escape-btn" value="逃跑" @click="showEscapeConfirm"></input>
+    <div
+      class="bottom-zone"
+      style="left:{{ bottomX }}px;top:{{ bottomY }}px;width:{{ bottomW }}px;height:{{ bottomH }}px;"
+    >
+      <input
+        type="button"
+        class="bottom-btn"
+        style="width:{{ btnW }}px;height:{{ btnH }}px;font-size:{{ btnFontSize }}px;"
+        value="背包"
+        @click="openInventory"
+      ></input>
+      <input
+        type="button"
+        class="bottom-btn escape-btn"
+        style="width:{{ btnW }}px;height:{{ btnH }}px;font-size:{{ btnFontSize }}px;"
+        value="逃跑"
+        @click="showEscapeConfirm"
+      ></input>
     </div>
 
-    <div class="modal-overlay" if="{{showEscapeModal}}">
+    <div class="modal-overlay" if="{{ showEscapeModal }}">
       <div class="modal-box">
-        <text class="modal-title">逃跑后背包将被洗劫一空</text>
-        <div class="modal-btns">
-          <input type="button" class="modal-btn-half" value="取消" @click="cancelEscape" />
-          <input type="button" class="modal-btn-half confirm-btn" value="确认" @click="confirmEscape" />
+        <text class="modal-title" style="width:{{ modalTitleW }}px;font-size:{{ modalTitleFont }}px;">逃跑后背包将被洗劫一空</text>
+        <div class="modal-btns" style="width:{{ modalBtnsW }}px;">
+          <input
+            type="button"
+            class="modal-btn-half"
+            style="width:{{ modalBtnW }}px;height:{{ modalBtnH }}px;font-size:{{ modalBtnFont }}px;"
+            value="取消"
+            @click="cancelEscape"
+          />
+          <input
+            type="button"
+            class="modal-btn-half confirm-btn"
+            style="width:{{ modalBtnW }}px;height:{{ modalBtnH }}px;font-size:{{ modalBtnFont }}px;"
+            value="确认"
+            @click="confirmEscape"
+          />
         </div>
       </div>
     </div>
 
-    <div class="modal-overlay" if="{{showModal}}">
+    <div class="modal-overlay" if="{{ showModal }}">
       <div class="modal-box">
-        <text class="modal-title">{{ modalTitle }}</text>
-        <input type="button" class="modal-btn" value="确认" @click="onModalConfirm" />
+        <text class="modal-title" style="width:{{ modalTitleW }}px;font-size:{{ modalTitleFont }}px;">{{ modalTitle }}</text>
+        <input
+          type="button"
+          class="modal-btn"
+          style="width:{{ modalSingleBtnW }}px;height:{{ modalBtnH }}px;font-size:{{ modalBtnFont }}px;"
+          value="确认"
+          @click="onModalConfirm"
+        />
       </div>
     </div>
   </div>
@@ -78,49 +136,37 @@ import router from "@system.router"
 import { getImaballData, clearGame } from "../../common/imaball/game-save.js"
 import { generateTreasureItems } from "../../common/imaball/items-config.js"
 import gameConfig from "../../common/imaball/game-config.json"
+import { getDeviceProfile, initDeviceProfile } from "../../common/utils/device.js"
+import { computeBattleLayout } from "../../common/imaball/layout.js"
+import { setKeepScreenOn } from "../../common/utils/hw-core.js"
 
-const PLAY_WIDTH = 336
-const PLAY_HEIGHT = 400
-const BALL_SIZE = 24
-const BALL_MARGIN = 16
-const PLAYER_LEFT = BALL_MARGIN
-const AI_LEFT = PLAY_WIDTH - BALL_MARGIN - BALL_SIZE
-const DEADZONE = 20
-const BULLET_SIZE = 10
-const BULLET_SPEED = 10
-const SHIELD_WIDTH = 8
-const SHIELD_HEIGHT = 80
-const PLAYER_SHIELD_LEFT = 70
-const SCREEN_HALF = PLAY_WIDTH / 2
-const FRAME_MS = 32
+const DEADZONE = 18
+const FRAME_MS = 16
+const BASE_STEP_MS = 32
 const DRAG_DIVISOR = 5
 const RAPID_FIRE_INTERVAL_MS = 150
+const MAX_P_BULLETS = 10
+const MAX_A_BULLETS = 14
 const BULLET_AMMO_INITIAL = gameConfig.playerBase.initialAmmo
 const HP_MAX = gameConfig.playerBase.maxHp
 const SHIELD_HP_MAX = gameConfig.playerBase.barrierMaxHp
 const DIFFICULTY_LEVELS = gameConfig.difficultyLevels
+const DEF_LAYOUT = computeBattleLayout(null)
 
-let nextBulletId = 0
-let playerReloadTimer = 0
-let playerShieldRespawnTimer = 0
-let startTouchY = 0
-let touchingSide = ""
-let playerVelocityY = 0
-let touching = false
-let aiBurstRemaining = 0
-let activeTimers = []
-
-function clearAllActiveTimers() {
-  for (let i = 0; i < activeTimers.length; i++) {
-    clearTimeout(activeTimers[i])
+function createBulletPool(count, prefix) {
+  const arr = []
+  for (let i = 0; i < count; i++) {
+    arr.push({ id: prefix + i, a: false, x: -30, y: -30 })
   }
-  activeTimers = []
+  return arr
 }
 
-function scheduleTimer(fn, ms) {
-  const id = setTimeout(fn, ms)
-  activeTimers.push(id)
-  return id
+function createPhysPool(count) {
+  const arr = []
+  for (let i = 0; i < count; i++) {
+    arr.push({ a: false, x: -30, y: -30 })
+  }
+  return arr
 }
 
 export default {
@@ -132,125 +178,289 @@ export default {
   },
 
   private: {
-    playerY: (PLAY_HEIGHT - BALL_SIZE) / 2,
-    aiY: (PLAY_HEIGHT - BALL_SIZE) / 2,
-    aiDir: 1,
-    aiFireTimer: 0,
+    playX: DEF_LAYOUT.playX,
+    playY: DEF_LAYOUT.playY,
+    playW: DEF_LAYOUT.playW,
+    playH: DEF_LAYOUT.playH,
+    showArenaFrame: DEF_LAYOUT.showArenaFrame,
+    hpBarW: DEF_LAYOUT.hpBarW,
+    ballSize: DEF_LAYOUT.ballSize,
+    ballRadius: Math.floor(DEF_LAYOUT.ballSize / 2),
+    ballMargin: DEF_LAYOUT.ballMargin,
+    playerLeft: DEF_LAYOUT.playerLeft,
+    aiLeft: DEF_LAYOUT.playW - DEF_LAYOUT.ballMargin - DEF_LAYOUT.ballSize,
+    shieldLeft: DEF_LAYOUT.shieldLeft,
+    shieldW: DEF_LAYOUT.shieldW,
+    shieldH: DEF_LAYOUT.shieldH,
+    bulletSize: DEF_LAYOUT.bulletSize,
+    bulletRadius: Math.floor(DEF_LAYOUT.bulletSize / 2),
+    bulletSpeed: DEF_LAYOUT.bulletSpeed,
+    aiScale: DEF_LAYOUT.aiScale,
+    ammoLeft: DEF_LAYOUT.ammoLeft,
+    ammoFontSize: DEF_LAYOUT.ammoFontSize,
+    screenHalfX: DEF_LAYOUT.screenHalfX,
+    bottomX: DEF_LAYOUT.bottomX,
+    bottomY: DEF_LAYOUT.bottomY,
+    bottomW: DEF_LAYOUT.bottomW,
+    bottomH: DEF_LAYOUT.bottomH,
+    btnW: DEF_LAYOUT.btnW,
+    btnH: DEF_LAYOUT.btnH,
+    btnFontSize: DEF_LAYOUT.btnFontSize,
+    modalTitleW: DEF_LAYOUT.modalTitleW,
+    modalTitleFont: DEF_LAYOUT.modalTitleFont,
+    modalBtnsW: DEF_LAYOUT.modalBtnsW,
+    modalBtnW: DEF_LAYOUT.modalBtnW,
+    modalSingleBtnW: DEF_LAYOUT.modalSingleBtnW,
+    modalBtnH: DEF_LAYOUT.modalBtnH,
+    modalBtnFont: DEF_LAYOUT.modalBtnFont,
+
+    rawAiSize: 24,
+    rawAiRange: 100,
+    playerY: Math.round((DEF_LAYOUT.playH - DEF_LAYOUT.ballSize) / 2),
+    aiY: Math.round((DEF_LAYOUT.playH - DEF_LAYOUT.ballSize) / 2),
+    playerShieldY: 0,
+    playerHpPx: DEF_LAYOUT.playH,
+    aiHpPx: DEF_LAYOUT.playH,
+    shieldHpPx: DEF_LAYOUT.shieldH,
+    shieldVisible: true,
     playerBullets: [],
     aiBullets: [],
-    playerHp: HP_MAX,
-    aiHp: HP_MAX,
-    playerShieldHp: SHIELD_HP_MAX,
-    playerShieldY: 0,
     playerAmmo: BULLET_AMMO_INITIAL,
     gameOver: false,
     showModal: false,
     modalTitle: "",
     battleWon: false,
     showEscapeModal: false,
-    speedBoostMultiplier: 1.0,
-    damageBoostMultiplier: 1.0,
-    damageReductionMultiplier: 1.0,
-    isInvincible: false,
-    enemyFrozen: false,
-    enemySlowMultiplier: 1.0,
-    moveLoop: null,
-    rapidFireLoop: null,
     aiSize: 24,
-    aiColor: "#CC0000",
-    aiMaxHp: 300,
-    aiRange: 100,
-    aiSpeed: 2,
-    aiFireMs: 1000,
-    aiBurstCount: 1,
-    aiBurstDelay: 0,
-    aiDamage: 10,
-    aiCenterY: (PLAY_HEIGHT - BALL_SIZE) / 2,
-    aiAmmo: 0,
-    upgradePlayerSpeed: gameConfig.playerBase.speed,
-    upgradePlayerMaxHp: gameConfig.playerBase.maxHp,
-    upgradeBarrierRegen: gameConfig.playerBase.barrierRegen,
-    upgradeBarrierRebuildTime: gameConfig.playerBase.barrierRebuildMs,
-    upgradeBarrierMaxHp: gameConfig.playerBase.barrierMaxHp,
-    upgradeBulletDamage: gameConfig.playerBase.bulletDamage,
-    upgradeBulletReloadTime: gameConfig.playerBase.bulletReloadMs,
-    upgradeInitialAmmo: gameConfig.playerBase.initialAmmo
+    aiRadius: 12,
+    aiColor: "#CC0000"
+  },
+
+  clearAllTimers() {
+    const arr = this._activeTimers || []
+    for (let i = 0; i < arr.length; i++) clearTimeout(arr[i])
+    this._activeTimers = []
+  },
+
+  scheduleTimer(fn, ms) {
+    const id = setTimeout(() => {
+      this._activeTimers = (this._activeTimers || []).filter((x) => x !== id)
+      if (!this.gameOver) fn()
+    }, ms)
+    if (!this._activeTimers) this._activeTimers = []
+    this._activeTimers.push(id)
+    return id
+  },
+
+  syncBars() {
+    const maxP = this._upgradePlayerMaxHp > 0 ? this._upgradePlayerMaxHp : HP_MAX
+    const nextPPx = Math.max(0, Math.min(this.playH, Math.round((this._playerHp / maxP) * this.playH)))
+    if (nextPPx !== this.playerHpPx) this.playerHpPx = nextPPx
+
+    const maxA = this._aiMaxHp > 0 ? this._aiMaxHp : HP_MAX
+    const nextAPx = Math.max(0, Math.min(this.playH, Math.round((this._aiHp / maxA) * this.playH)))
+    if (nextAPx !== this.aiHpPx) this.aiHpPx = nextAPx
+
+    const shVis = this._playerShieldHp > 0
+    if (shVis !== this.shieldVisible) this.shieldVisible = shVis
+    if (shVis) {
+      const maxS = this._upgradeBarrierMaxHp > 0 ? this._upgradeBarrierMaxHp : SHIELD_HP_MAX
+      const nextSPx = Math.max(0, Math.min(this.shieldH, Math.round((this._playerShieldHp / maxS) * this.shieldH)))
+      if (nextSPx !== this.shieldHpPx) this.shieldHpPx = nextSPx
+    }
+  },
+
+  setPlayerFY(fy) {
+    const maxY = Math.max(0, this.playH - this.ballSize)
+    const ny = Math.max(0, Math.min(maxY, Number(fy) || 0))
+    this._playerFY = ny
+    const ry = Math.round(ny)
+    if (ry !== this.playerY) this.playerY = ry
+  },
+
+  setAiFY(fy) {
+    const maxY = Math.max(0, this.playH - this.aiSize)
+    const ny = Math.max(0, Math.min(maxY, Number(fy) || 0))
+    this._aiFY = ny
+    const ry = Math.round(ny)
+    if (ry !== this.aiY) this.aiY = ry
+  },
+
+  setShieldFY(fy) {
+    const maxY = Math.max(0, this.playH - this.shieldH)
+    const ny = Math.max(0, Math.min(maxY, Number(fy) || 0))
+    this._shieldFY = ny
+    const ry = Math.round(ny)
+    if (ry !== this.playerShieldY) this.playerShieldY = ry
+  },
+
+  applyLayout(prof, rescaleExisting) {
+    const L = computeBattleLayout(prof)
+    const key = `${L.screenW}x${L.screenH}:${L.shape}`
+    if (this._layoutKey === key) return
+    const oldH = this.playH || DEF_LAYOUT.playH
+    this._layoutKey = key
+
+    this.playX = L.playX
+    this.playY = L.playY
+    this.playW = L.playW
+    this.playH = L.playH
+    this.showArenaFrame = L.showArenaFrame
+    this.hpBarW = L.hpBarW
+    this.ballSize = L.ballSize
+    this.ballRadius = Math.floor(L.ballSize / 2)
+    this.ballMargin = L.ballMargin
+    this.playerLeft = L.playerLeft
+    this.shieldLeft = L.shieldLeft
+    this.shieldW = L.shieldW
+    this.shieldH = L.shieldH
+    this.bulletSize = L.bulletSize
+    this.bulletRadius = Math.floor(L.bulletSize / 2)
+    this.bulletSpeed = L.bulletSpeed
+    this.aiScale = L.aiScale
+    this.ammoLeft = L.ammoLeft
+    this.ammoFontSize = L.ammoFontSize
+    this.screenHalfX = L.screenHalfX
+    this.bottomX = L.bottomX
+    this.bottomY = L.bottomY
+    this.bottomW = L.bottomW
+    this.bottomH = L.bottomH
+    this.btnW = L.btnW
+    this.btnH = L.btnH
+    this.btnFontSize = L.btnFontSize
+    this.modalTitleW = L.modalTitleW
+    this.modalTitleFont = L.modalTitleFont
+    this.modalBtnsW = L.modalBtnsW
+    this.modalBtnW = L.modalBtnW
+    this.modalSingleBtnW = L.modalSingleBtnW
+    this.modalBtnH = L.modalBtnH
+    this.modalBtnFont = L.modalBtnFont
+
+    this.aiSize = Math.max(14, Math.floor((this.rawAiSize || 24) * L.aiScale))
+    this.aiRadius = Math.floor(this.aiSize / 2)
+    this.aiLeft = Math.max(this.shieldLeft + this.shieldW + 24, this.playW - this.ballMargin - this.aiSize)
+    this._aiRange = Math.max(20, Math.round((this.rawAiRange || 100) * (this.playH / 400)))
+
+    if (rescaleExisting && oldH !== L.playH) {
+      const sy = L.playH / oldH
+      this.setPlayerFY((this._playerFY !== undefined ? this._playerFY : this.playerY) * sy)
+      this.setAiFY((this._aiFY !== undefined ? this._aiFY : this.aiY) * sy)
+      this._aiCenterY = Math.max(0, Math.min(this.playH - this.aiSize, (this._aiCenterY || this.aiY) * sy))
+      this.setShieldFY((this._shieldFY !== undefined ? this._shieldFY : this.playerShieldY) * sy)
+    } else if (!rescaleExisting) {
+      this.setPlayerFY((this.playH - this.ballSize) / 2)
+      this.setAiFY((this.playH - this.aiSize) / 2)
+      this._aiCenterY = this._aiFY
+    }
+    this.syncBars()
   },
 
   onInit() {
-    const dataApp = getImaballData(this)
-    nextBulletId = 0
-    playerReloadTimer = 0
-    playerShieldRespawnTimer = 0
-    startTouchY = 0
-    touchingSide = ""
-    playerVelocityY = 0
-    touching = false
-    aiBurstRemaining = 0
-    clearAllActiveTimers()
+    this._layoutKey = ""
+    this._activeTimers = []
+    this._loopTimer = null
+    this._loopRunning = false
+    this._lastFrameTs = 0
+    this._rapidFireAcc = 0
+    this._rightHolding = false
+    this._leftHolding = false
+    this._startTouchY = 0
+    this._playerVelY = 0
+    this._reloadAcc = 0
+    this._shieldRespawnAcc = 0
+    this._aiFireAcc = 0
+    this._aiBurstRem = 0
+    this._aiDir = 1
+    this._speedBoost = 1.0
+    this._dmgBoost = 1.0
+    this._dmgReduction = 1.0
+    this._invincible = false
+    this._enemyFrozen = false
+    this._enemySlow = 1.0
+    this._playerHp = HP_MAX
+    this._aiHp = HP_MAX
+    this._aiMaxHp = 300
+    this._playerShieldHp = SHIELD_HP_MAX
+    this._aiAmmo = 0
+    this._aiSpeed = 2
+    this._aiFireMs = 1000
+    this._aiBurstCount = 1
+    this._aiBurstDelay = 0
+    this._aiDamage = 10
+    this._aiRange = 100
+    this._aiCenterY = (DEF_LAYOUT.playH - DEF_LAYOUT.ballSize) / 2
 
+    this._pPhys = createPhysPool(MAX_P_BULLETS)
+    this._aPhys = createPhysPool(MAX_A_BULLETS)
+    this.playerBullets = createBulletPool(MAX_P_BULLETS, "p_")
+    this.aiBullets = createBulletPool(MAX_A_BULLETS, "a_")
+
+    this.applyLayout(getDeviceProfile(), false)
+
+    const dataApp = getImaballData(this)
     const upgrades = dataApp.upgrades
     const R = gameConfig.upgradeRules
-    this.upgradePlayerSpeed = R.speed.base + upgrades.player.speed * R.speed.perLevel
-    this.upgradePlayerMaxHp = R.playerMaxHp.base + upgrades.player.maxHealth * R.playerMaxHp.perLevel
-    this.upgradeBarrierRegen = R.barrierRegen.base + upgrades.barrier.regenSpeed * R.barrierRegen.perLevel
-    this.upgradeBarrierRebuildTime = Math.max(
+    this._upgradePlayerSpeed = R.speed.base + upgrades.player.speed * R.speed.perLevel
+    this._upgradePlayerMaxHp = R.playerMaxHp.base + upgrades.player.maxHealth * R.playerMaxHp.perLevel
+    this._upgradeBarrierRegen = R.barrierRegen.base + upgrades.barrier.regenSpeed * R.barrierRegen.perLevel
+    this._upgradeBarrierRebuildTime = Math.max(
       R.barrierRebuild.min,
       R.barrierRebuild.base + upgrades.barrier.rebuildTime * R.barrierRebuild.perLevel
     )
-    this.upgradeBarrierMaxHp = R.barrierMaxHp.base + upgrades.barrier.maxHealth * R.barrierMaxHp.perLevel
-    this.upgradeBulletDamage = R.bulletDamage.base + upgrades.bullet.damage * R.bulletDamage.perLevel
-    this.upgradeBulletReloadTime = Math.max(
+    this._upgradeBarrierMaxHp = R.barrierMaxHp.base + upgrades.barrier.maxHealth * R.barrierMaxHp.perLevel
+    this._upgradeBulletDamage = R.bulletDamage.base + upgrades.bullet.damage * R.bulletDamage.perLevel
+    this._upgradeBulletReloadTime = Math.max(
       R.bulletReload.min,
       R.bulletReload.base + upgrades.bullet.regenSpeed * R.bulletReload.perLevel
     )
-    this.upgradeInitialAmmo = R.initialAmmo.base + upgrades.bullet.initialAmmo * R.initialAmmo.perLevel
+    this._upgradeInitialAmmo = R.initialAmmo.base + upgrades.bullet.initialAmmo * R.initialAmmo.perLevel
 
     this.applyDifficulty()
 
     const snap = this.resumeBattle === "1" ? dataApp.battleSnapshot : null
     if (snap && String(snap.monsterId) === String(this.monsterId)) {
-      this.playerY = snap.playerY
-      this.aiY = snap.aiY
-      this.aiDir = snap.aiDir
-      this.aiCenterY = snap.aiCenterY
-      this.aiFireTimer = snap.aiFireTimer
-      this.playerHp = Math.min(snap.playerHp, this.upgradePlayerMaxHp)
-      this.aiHp = snap.aiHp
-      this.aiAmmo = snap.aiAmmo
-      this.playerShieldHp = snap.playerShieldHp
-      this.playerShieldY = snap.playerShieldY
+      this.setPlayerFY(snap.playerY)
+      this.setAiFY(snap.aiY)
+      this._aiDir = snap.aiDir || 1
+      this._aiCenterY = Math.max(0, Math.min(this.playH - this.aiSize, snap.aiCenterY))
+      this._aiFireAcc = snap.aiFireTimer || 0
+      this._playerHp = Math.min(snap.playerHp, this._upgradePlayerMaxHp)
+      this._aiHp = snap.aiHp
+      this._aiAmmo = snap.aiAmmo
+      this._playerShieldHp = snap.playerShieldHp
+      this.setShieldFY(snap.playerShieldY)
       this.playerAmmo = snap.playerAmmo
-      this.damageReductionMultiplier = snap.damageReductionMultiplier
+      this._dmgReduction = snap.damageReductionMultiplier || 1.0
       dataApp.battleSnapshot = null
     } else {
-      const hp = parseInt(this.initialPlayerHp, 10) || this.upgradePlayerMaxHp
-      this.playerHp = Math.min(hp, this.upgradePlayerMaxHp)
-      this.playerAmmo = this.upgradeInitialAmmo
-      this.playerShieldHp = this.upgradeBarrierMaxHp
-      this.aiY = this.aiCenterY
-      this.aiDir = 1
-      this.playerShieldY = Math.random() * (PLAY_HEIGHT - SHIELD_HEIGHT)
+      const hp = parseInt(this.initialPlayerHp, 10) || this._upgradePlayerMaxHp
+      this._playerHp = Math.min(hp, this._upgradePlayerMaxHp)
+      this.playerAmmo = this._upgradeInitialAmmo
+      this._playerShieldHp = this._upgradeBarrierMaxHp
+      this.setAiFY(this._aiCenterY)
+      this._aiDir = 1
+      this.setShieldFY(Math.random() * Math.max(10, this.playH - this.shieldH))
     }
 
+    this.syncBars()
+    initDeviceProfile((prof) => {
+      this.applyLayout(prof, true)
+    })
     this.startMoveLoop()
   },
 
   onShow() {
-    if (!this.gameOver && this.moveLoop === null) {
-      this.startMoveLoop()
-    }
-
+    setKeepScreenOn(true)
     const dataApp = getImaballData(this)
     if (dataApp.pendingItemEffects && dataApp.pendingItemEffects.length > 0) {
       for (let i = 0; i < dataApp.pendingItemEffects.length; i++) {
         const effect = dataApp.pendingItemEffects[i]
         if (effect.type === "heal") {
-          this.playerHp = Math.min(this.playerHp + effect.value, this.upgradePlayerMaxHp)
+          this._playerHp = Math.min(this._playerHp + effect.value, this._upgradePlayerMaxHp)
         } else if (effect.type === "heal_percent") {
-          this.playerHp = Math.min(
-            this.playerHp + Math.round(this.upgradePlayerMaxHp * effect.value),
-            this.upgradePlayerMaxHp
+          this._playerHp = Math.min(
+            this._playerHp + Math.round(this._upgradePlayerMaxHp * effect.value),
+            this._upgradePlayerMaxHp
           )
         } else if (effect.type === "add_ammo") {
           this.playerAmmo += effect.value
@@ -259,100 +469,111 @@ export default {
         }
       }
       dataApp.pendingItemEffects = []
+      this.syncBars()
     }
+    if (!this.gameOver && !this.showEscapeModal && !this.showModal) {
+      this.startMoveLoop()
+    }
+  },
+
+  onHide() {
+    this.stopMoveLoop()
+    this._leftHolding = false
+    this._rightHolding = false
+    this._playerVelY = 0
+    setKeepScreenOn(false)
+  },
+
+  onDestroy() {
+    this.stopMoveLoop()
+    this.clearAllTimers()
+    setKeepScreenOn(false)
+  },
+
+  onBackPress() {
+    if (this.showModal) {
+      this.onModalConfirm()
+      return true
+    }
+    if (this.showEscapeModal) {
+      this.cancelEscape()
+      return true
+    }
+    this.showEscapeConfirm()
+    return true
   },
 
   applySkillEffect(effectName) {
     switch (effectName) {
       case "speed_boost_20_5s":
-        this.speedBoostMultiplier = 1.2
-        scheduleTimer(() => {
-          this.speedBoostMultiplier = 1.0
-        }, 5000)
+        this._speedBoost = 1.2
+        this.scheduleTimer(() => { this._speedBoost = 1.0 }, 5000)
         break
       case "add_ammo_20":
         this.playerAmmo = Math.min(this.playerAmmo + 20, 999)
         break
       case "damage_boost_20_10s":
-        this.damageBoostMultiplier = 1.2
-        scheduleTimer(() => {
-          this.damageBoostMultiplier = 1.0
-        }, 10000)
+        this._dmgBoost = 1.2
+        this.scheduleTimer(() => { this._dmgBoost = 1.0 }, 10000)
         break
-      case "enemy_damage_10p": {
-        const damage = Math.floor(this.aiMaxHp * 0.1)
-        this.damageAi(damage)
+      case "enemy_damage_10p":
+        this.damageAi(Math.floor(this._aiMaxHp * 0.1))
         break
-      }
       case "invincible_10s":
-        this.isInvincible = true
-        scheduleTimer(() => {
-          this.isInvincible = false
-        }, 10000)
+        this._invincible = true
+        this.scheduleTimer(() => { this._invincible = false }, 10000)
         break
       case "rebuild_shield":
-        this.playerShieldHp = this.upgradeBarrierMaxHp
-        playerShieldRespawnTimer = 0
+        this._playerShieldHp = this._upgradeBarrierMaxHp
+        this._shieldRespawnAcc = 0
+        this.syncBars()
         break
       case "enemy_slow_20_10s":
-        this.enemySlowMultiplier = 0.8
-        scheduleTimer(() => {
-          this.enemySlowMultiplier = 1.0
-        }, 10000)
+        this._enemySlow = 0.8
+        this.scheduleTimer(() => { this._enemySlow = 1.0 }, 10000)
         break
       case "enemy_ammo_zero": {
-        const robbed = Math.floor(this.aiAmmo / 2)
-        this.aiAmmo -= robbed
+        const robbed = Math.floor(this._aiAmmo / 2)
+        this._aiAmmo -= robbed
         this.playerAmmo += robbed
         break
       }
       case "enemy_freeze_10s":
-        this.enemyFrozen = true
-        scheduleTimer(() => {
-          this.enemyFrozen = false
-        }, 10000)
+        this._enemyFrozen = true
+        this.scheduleTimer(() => { this._enemyFrozen = false }, 10000)
         break
       case "damage_reduction_90":
-        this.damageReductionMultiplier = 0.1
+        this._dmgReduction = 0.1
         break
       default:
         break
     }
   },
 
-  onDestroy() {
-    this.stopMoveLoop()
-    this.stopRapidFire()
-    clearAllActiveTimers()
-  },
-
   onSwipe(e) {
-    if (e && e.direction === "right") {
-      return
-    }
+    if (e && e.direction === "right") return
   },
 
   openInventory() {
     if (this.gameOver) return
     this.stopMoveLoop()
-    this.stopRapidFire()
-    clearAllActiveTimers()
+    this.clearAllTimers()
 
     const dataApp = getImaballData(this)
     dataApp.battleSnapshot = {
       monsterId: String(this.monsterId),
-      playerY: this.playerY,
-      aiY: this.aiY,
-      aiDir: this.aiDir,
-      aiCenterY: this.aiCenterY,
-      aiFireTimer: this.aiFireTimer,
-      playerHp: this.playerHp,
-      aiHp: this.aiHp,
-      aiAmmo: this.aiAmmo,
-      playerShieldHp: this.playerShieldHp,
-      playerShieldY: this.playerShieldY,
+      playerY: this._playerFY,
+      aiY: this._aiFY,
+      aiDir: this._aiDir,
+      aiCenterY: this._aiCenterY,
+      aiFireTimer: this._aiFireAcc,
+      playerHp: this._playerHp,
+      aiHp: this._aiHp,
+      aiAmmo: this._aiAmmo,
+      playerShieldHp: this._playerShieldHp,
+      playerShieldY: this._shieldFY,
       playerAmmo: this.playerAmmo,
-      damageReductionMultiplier: this.damageReductionMultiplier
+      damageReductionMultiplier: this._dmgReduction
     }
 
     router.replace({
@@ -361,7 +582,7 @@ export default {
         fromPage: "detail",
         monsterLevel: String(this.monsterLevel),
         monsterId: String(this.monsterId),
-        currentHp: String(this.playerHp)
+        currentHp: String(Math.round(this._playerHp))
       }
     })
   },
@@ -369,36 +590,32 @@ export default {
   showEscapeConfirm() {
     if (this.gameOver) return
     this.stopMoveLoop()
-    this.stopRapidFire()
+    this._leftHolding = false
+    this._rightHolding = false
+    this._playerVelY = 0
     this.showEscapeModal = true
   },
 
   cancelEscape() {
     this.showEscapeModal = false
-    if (!this.gameOver) {
-      this.startMoveLoop()
-    }
+    if (!this.gameOver) this.startMoveLoop()
   },
 
   confirmEscape() {
     this.showEscapeModal = false
-    clearAllActiveTimers()
+    this.clearAllTimers()
     const dataApp = getImaballData(this)
-    dataApp.inventory = {
-      items: [],
-      skills: [],
-      sellables: []
-    }
+    dataApp.inventory = { items: [], skills: [], sellables: [] }
     dataApp.battleSnapshot = null
     dataApp.bulletAmmo = this.playerAmmo
-    dataApp.playerHp = this.playerHp
+    dataApp.playerHp = Math.round(this._playerHp)
 
     router.replace({
       uri: "/pages/imaball-game",
       params: {
         battleResult: "escape",
         defeatedMonsterId: String(this.monsterId),
-        remainingHp: String(this.playerHp)
+        remainingHp: String(Math.round(this._playerHp))
       }
     })
   },
@@ -426,277 +643,341 @@ export default {
       config = DIFFICULTY_LEVELS[8]
     }
 
-    this.aiSize = Math.floor(config.size)
+    this.rawAiSize = Math.floor(config.size)
+    this.rawAiRange = config.range
+    this.aiSize = Math.max(14, Math.floor(this.rawAiSize * (this.aiScale || 1)))
+    this.aiRadius = Math.floor(this.aiSize / 2)
+    this.aiLeft = Math.max(this.shieldLeft + this.shieldW + 24, this.playW - this.ballMargin - this.aiSize)
     this.aiColor = config.color
-    this.aiMaxHp = config.hp
-    this.aiHp = config.hp
-    this.aiDamage = config.damage
-    this.aiRange = config.range
-    this.aiSpeed = config.speed
-    this.aiFireMs = config.fireMs
-    this.aiBurstCount = config.burstCount
-    this.aiBurstDelay = config.burstDelay
-    aiBurstRemaining = 0
-    this.aiAmmo = config.ammo
+    this._aiMaxHp = config.hp
+    this._aiHp = config.hp
+    this._aiDamage = config.damage
+    this._aiRange = Math.max(20, Math.round(this.rawAiRange * (this.playH / 400)))
+    this._aiSpeed = config.speed
+    this._aiFireMs = config.fireMs
+    this._aiBurstCount = config.burstCount
+    this._aiBurstDelay = config.burstDelay
+    this._aiBurstRem = 0
+    this._aiAmmo = config.ammo
 
-    const maxY = PLAY_HEIGHT - this.aiSize
-    const r = this.aiRange
+    const maxY = Math.max(10, this.playH - this.aiSize)
+    const r = this._aiRange
     const centerMin = Math.min(r, maxY / 2)
     const centerMax = Math.max(maxY - r, maxY / 2)
-    this.aiCenterY = centerMin + Math.random() * (centerMax - centerMin)
+    this._aiCenterY = centerMin + Math.random() * (centerMax - centerMin)
   },
 
   onTouchStart(e) {
-    if (this.gameOver || !e || !e.touches || !e.touches[0]) return
-    const touchX = e.touches[0].pageX
-    if (touchX < SCREEN_HALF) {
-      if (!touching) {
-        touchingSide = "left"
-        startTouchY = e.touches[0].pageY
-        touching = true
+    if (this.gameOver || !e || !e.touches || !e.touches.length) return
+    const list = e.changedTouches && e.changedTouches.length ? e.changedTouches : e.touches
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i]
+      if (!t) continue
+      if (t.pageX < this.screenHalfX) {
+        this._leftHolding = true
+        this._startTouchY = t.pageY
+      } else {
+        this._rightHolding = true
+        this._rapidFireAcc = 0
+        this.fireBullet()
       }
-    } else {
-      touchingSide = "right"
-      this.fireBullet()
-      this.startRapidFire()
     }
   },
 
   onTouchMove(e) {
-    if (this.gameOver || !touching || touchingSide !== "left") return
-    if (!e || !e.touches || !e.touches[0]) return
-    const currentY = e.touches[0].pageY
-    const dy = currentY - startTouchY
+    if (this.gameOver || !this._leftHolding || !e || !e.touches || !e.touches.length) return
+    let leftTouch = null
+    for (let i = 0; i < e.touches.length; i++) {
+      if (e.touches[i] && e.touches[i].pageX < this.screenHalfX) {
+        leftTouch = e.touches[i]
+        break
+      }
+    }
+    if (!leftTouch) return
+    const dy = leftTouch.pageY - this._startTouchY
     const distance = Math.abs(dy)
     if (distance < DEADZONE) {
-      playerVelocityY = 0
+      this._playerVelY = 0
       return
     }
-    const baseSpeed = Math.min((distance - DEADZONE) / DRAG_DIVISOR, this.upgradePlayerSpeed)
-    const speed = baseSpeed * this.speedBoostMultiplier
-    playerVelocityY = dy > 0 ? speed : -speed
+    const baseSpeed = Math.min((distance - DEADZONE) / DRAG_DIVISOR, this._upgradePlayerSpeed)
+    const speed = baseSpeed * this._speedBoost
+    this._playerVelY = dy > 0 ? speed : -speed
   },
 
-  onTouchEnd() {
-    if (touchingSide === "left") {
-      touching = false
-      playerVelocityY = 0
-    } else if (touchingSide === "right") {
-      this.stopRapidFire()
+  onTouchEnd(e) {
+    const active = e && Array.isArray(e.touches) ? e.touches : []
+    let hasLeft = false
+    let hasRight = false
+    for (let i = 0; i < active.length; i++) {
+      const t = active[i]
+      if (!t) continue
+      if (t.pageX < this.screenHalfX) hasLeft = true
+      else hasRight = true
     }
-    touchingSide = ""
+    if (!hasLeft) {
+      this._leftHolding = false
+      this._playerVelY = 0
+    }
+    if (!hasRight) {
+      this._rightHolding = false
+      this._rapidFireAcc = 0
+    }
   },
 
   fireBullet() {
     if (this.gameOver || this.playerAmmo <= 0) return
-    this.playerBullets.push({
-      id: nextBulletId++,
-      x: PLAYER_LEFT + BALL_SIZE,
-      y: this.playerY + BALL_SIZE / 2 - BULLET_SIZE / 2
-    })
-    this.playerAmmo--
-  },
-
-  startRapidFire() {
-    if (this.gameOver || this.rapidFireLoop) return
-    this.rapidFireLoop = setInterval(() => {
-      this.fireBullet()
-    }, RAPID_FIRE_INTERVAL_MS)
-  },
-
-  stopRapidFire() {
-    if (this.rapidFireLoop) {
-      clearInterval(this.rapidFireLoop)
-      this.rapidFireLoop = null
+    for (let i = 0; i < MAX_P_BULLETS; i++) {
+      if (!this._pPhys[i].a) {
+        const bx = this.playerLeft + this.ballSize
+        const by = this._playerFY + this.ballSize / 2 - this.bulletSize / 2
+        this._pPhys[i].a = true
+        this._pPhys[i].x = bx
+        this._pPhys[i].y = by
+        const slot = this.playerBullets[i]
+        slot.x = Math.round(bx)
+        slot.y = Math.round(by)
+        slot.a = true
+        this.playerAmmo--
+        return
+      }
     }
   },
 
   fireAiBullet() {
-    if (this.gameOver || !this.moveLoop || this.enemyFrozen) {
-      aiBurstRemaining = 0
+    if (this.gameOver || !this._loopRunning || this._enemyFrozen) {
+      this._aiBurstRem = 0
       return
     }
-    if (this.aiBurstCount > 1 && aiBurstRemaining === 0) {
-      aiBurstRemaining = this.aiBurstCount
+    if (this._aiBurstCount > 1 && this._aiBurstRem === 0) {
+      this._aiBurstRem = this._aiBurstCount
     }
 
-    this.aiBullets.push({
-      id: nextBulletId++,
-      x: AI_LEFT,
-      y: this.aiY + this.aiSize / 2 - BULLET_SIZE / 2
-    })
+    for (let i = 0; i < MAX_A_BULLETS; i++) {
+      if (!this._aPhys[i].a) {
+        const bx = this.aiLeft
+        const by = this._aiFY + this.aiSize / 2 - this.bulletSize / 2
+        this._aPhys[i].a = true
+        this._aPhys[i].x = bx
+        this._aPhys[i].y = by
+        const slot = this.aiBullets[i]
+        slot.x = Math.round(bx)
+        slot.y = Math.round(by)
+        slot.a = true
+        break
+      }
+    }
 
-    if (this.aiBurstCount > 1) {
-      aiBurstRemaining--
-      if (aiBurstRemaining > 0) {
-        scheduleTimer(() => {
+    if (this._aiBurstCount > 1) {
+      this._aiBurstRem--
+      if (this._aiBurstRem > 0) {
+        this.scheduleTimer(() => {
           this.fireAiBullet()
-        }, this.aiBurstDelay)
+        }, this._aiBurstDelay)
       }
     }
   },
 
   startMoveLoop() {
-    if (this.moveLoop) return
-    this.moveLoop = setInterval(() => {
-      this.updatePlayer()
-      this.updateAi()
-      this.updatePlayerBullets()
-      this.updateAiBullets()
-      this.updateShieldRespawn()
-      this.updateHealthRegen()
-      this.updateAmmoReload()
-    }, FRAME_MS)
+    if (this._loopRunning || this.gameOver) return
+    this._loopRunning = true
+    this._lastFrameTs = Date.now()
+    const step = () => {
+      if (!this._loopRunning || this.gameOver) return
+      const now = Date.now()
+      const dt = Math.min(48, Math.max(8, now - this._lastFrameTs))
+      this._lastFrameTs = now
+      const scale = dt / BASE_STEP_MS
+
+      if (this._rightHolding) {
+        this._rapidFireAcc += dt
+        if (this._rapidFireAcc >= RAPID_FIRE_INTERVAL_MS) {
+          this._rapidFireAcc -= RAPID_FIRE_INTERVAL_MS
+          this.fireBullet()
+        }
+      }
+
+      this.updatePlayer(scale)
+      this.updateAi(scale, dt)
+      this.updatePlayerBullets(scale)
+      this.updateAiBullets(scale)
+      this.updateShieldRespawn(dt)
+      this.updateHealthRegen(scale)
+      this.updateAmmoReload(dt)
+      this.syncBars()
+
+      if (!this._loopRunning || this.gameOver) return
+      const elapsed = Date.now() - now
+      this._loopTimer = setTimeout(step, Math.max(4, FRAME_MS - elapsed))
+    }
+    this._loopTimer = setTimeout(step, FRAME_MS)
   },
 
   stopMoveLoop() {
-    if (this.moveLoop) {
-      clearInterval(this.moveLoop)
-      this.moveLoop = null
+    this._loopRunning = false
+    if (this._loopTimer) {
+      clearTimeout(this._loopTimer)
+      this._loopTimer = null
     }
   },
 
-  updatePlayer() {
-    if (playerVelocityY === 0) return
-    this.playerY += playerVelocityY
-    const maxY = PLAY_HEIGHT - BALL_SIZE
-    if (this.playerY < 0) {
-      this.playerY = 0
-      playerVelocityY = 0
-    } else if (this.playerY > maxY) {
-      this.playerY = maxY
-      playerVelocityY = 0
+  updatePlayer(scale) {
+    if (this._playerVelY === 0) return
+    const nextY = this._playerFY + this._playerVelY * scale
+    const maxY = Math.max(0, this.playH - this.ballSize)
+    if (nextY <= 0) {
+      this.setPlayerFY(0)
+      this._playerVelY = 0
+    } else if (nextY >= maxY) {
+      this.setPlayerFY(maxY)
+      this._playerVelY = 0
+    } else {
+      this.setPlayerFY(nextY)
     }
   },
 
-  updateAi() {
-    if (this.enemyFrozen) return
-    const maxY = PLAY_HEIGHT - this.aiSize
-    let top = this.aiCenterY - this.aiRange
-    let bottom = this.aiCenterY + this.aiRange
+  updateAi(scale, dt) {
+    if (this._enemyFrozen) return
+    const maxY = Math.max(0, this.playH - this.aiSize)
+    let top = this._aiCenterY - this._aiRange
+    let bottom = this._aiCenterY + this._aiRange
     if (top < 0) top = 0
     if (bottom > maxY) bottom = maxY
 
-    const speed = this.aiSpeed * this.enemySlowMultiplier
-    this.aiY += this.aiDir * speed
-    if (this.aiY <= top) {
-      this.aiY = top
-      this.aiDir = 1
-    } else if (this.aiY >= bottom) {
-      this.aiY = bottom
-      this.aiDir = -1
+    const speed = this._aiSpeed * this._enemySlow * scale
+    let nextY = this._aiFY + this._aiDir * speed
+    if (nextY <= top) {
+      nextY = top
+      this._aiDir = 1
+    } else if (nextY >= bottom) {
+      nextY = bottom
+      this._aiDir = -1
     }
+    this.setAiFY(nextY)
 
-    this.aiFireTimer += FRAME_MS
-    if (this.aiFireTimer >= this.aiFireMs) {
-      this.aiFireTimer = 0
+    this._aiFireAcc += dt
+    if (this._aiFireAcc >= this._aiFireMs) {
+      this._aiFireAcc = 0
       this.fireAiBullet()
     }
   },
 
-  updateShieldRespawn() {
-    if (this.playerShieldHp === 0) {
-      playerShieldRespawnTimer += FRAME_MS
-      if (playerShieldRespawnTimer >= this.upgradeBarrierRebuildTime) {
-        playerShieldRespawnTimer = 0
-        this.playerShieldHp = this.upgradeBarrierMaxHp
-        this.playerShieldY = Math.random() * (PLAY_HEIGHT - SHIELD_HEIGHT)
+  updateShieldRespawn(dt) {
+    if (this._playerShieldHp <= 0) {
+      this._shieldRespawnAcc += dt
+      if (this._shieldRespawnAcc >= this._upgradeBarrierRebuildTime) {
+        this._shieldRespawnAcc = 0
+        this._playerShieldHp = this._upgradeBarrierMaxHp
+        this.setShieldFY(Math.random() * Math.max(10, this.playH - this.shieldH))
       }
     }
   },
 
-  updateHealthRegen() {
-    if (this.playerShieldHp > 0 && this.isInShield(this.playerY, PLAYER_SHIELD_LEFT, this.playerShieldY)) {
-      this.playerHp = Math.min(this.upgradePlayerMaxHp, this.playerHp + this.upgradeBarrierRegen)
+  updateHealthRegen(scale) {
+    if (this._playerShieldHp > 0 && this._playerHp < this._upgradePlayerMaxHp && this.isInShield(this._playerFY, this._shieldFY)) {
+      this._playerHp = Math.min(this._upgradePlayerMaxHp, this._playerHp + this._upgradeBarrierRegen * scale)
     }
   },
 
-  isInShield(ballY, shieldLeft, shieldY) {
-    const ballBottom = ballY + BALL_SIZE
-    const shieldBottom = shieldY + SHIELD_HEIGHT
-    return ballBottom > shieldY && ballY < shieldBottom
+  isInShield(ballY, shieldY) {
+    return ballY + this.ballSize > shieldY && ballY < shieldY + this.shieldH
   },
 
-  updatePlayerBullets() {
-    for (let i = this.playerBullets.length - 1; i >= 0; i--) {
-      const bullet = this.playerBullets[i]
-      bullet.x += BULLET_SPEED
-      if (bullet.x + BULLET_SIZE >= AI_LEFT && bullet.x <= AI_LEFT + this.aiSize) {
-        if (this.isOverlapY(bullet.y, this.aiY, this.aiSize)) {
-          this.playerBullets.splice(i, 1)
-          this.damageAi()
-          continue
-        }
+  updatePlayerBullets(scale) {
+    const bSize = this.bulletSize
+    const spd = this.bulletSpeed * scale
+    const aiL = this.aiLeft
+    const aiR = aiL + this.aiSize
+    const aiTop = this._aiFY
+    const aiSz = this.aiSize
+    for (let i = 0; i < MAX_P_BULLETS; i++) {
+      const p = this._pPhys[i]
+      if (!p.a) continue
+      p.x += spd
+      if (p.x + bSize >= aiL && p.x <= aiR && this.isOverlapY(p.y, aiTop, aiSz)) {
+        p.a = false
+        this.playerBullets[i].a = false
+        this.damageAi()
+        continue
       }
-      if (bullet.x >= PLAY_WIDTH) {
-        this.playerBullets.splice(i, 1)
+      if (p.x >= this.playW) {
+        p.a = false
+        this.playerBullets[i].a = false
+        continue
       }
+      const rx = Math.round(p.x)
+      if (rx !== this.playerBullets[i].x) this.playerBullets[i].x = rx
     }
   },
 
-  updateAiBullets() {
-    for (let i = this.aiBullets.length - 1; i >= 0; i--) {
-      const bullet = this.aiBullets[i]
-      const oldX = bullet.x
-      bullet.x -= BULLET_SPEED
+  updateAiBullets(scale) {
+    const bSize = this.bulletSize
+    const spd = this.bulletSpeed * scale
+    const shL = this.shieldLeft
+    const shR = shL + this.shieldW
+    const shTop = this._shieldFY
+    const shBot = shTop + this.shieldH
+    const pL = this.playerLeft
+    const pR = pL + this.ballSize
+    const pTop = this._playerFY
+    const pSz = this.ballSize
 
-      const bulletPassedShield =
-        this.playerShieldHp > 0 && oldX > PLAYER_SHIELD_LEFT && bullet.x < PLAYER_SHIELD_LEFT + SHIELD_WIDTH
-      if (bulletPassedShield) {
-        const bulletBottom = bullet.y + BULLET_SIZE
-        const bulletTop = bullet.y
-        const shieldBottom = this.playerShieldY + SHIELD_HEIGHT
-        const shieldTop = this.playerShieldY
-        if (bulletBottom >= shieldTop && bulletTop <= shieldBottom) {
-          this.aiBullets.splice(i, 1)
-          this.damagePlayerShield()
-          continue
-        }
-      }
+    for (let i = 0; i < MAX_A_BULLETS; i++) {
+      const p = this._aPhys[i]
+      if (!p.a) continue
+      const oldX = p.x
+      p.x -= spd
 
-      if (bullet.x <= PLAYER_LEFT + BALL_SIZE && bullet.x + BULLET_SIZE >= PLAYER_LEFT) {
-        if (this.isOverlapY(bullet.y, this.playerY)) {
-          this.aiBullets.splice(i, 1)
-          this.damagePlayer()
-          continue
-        }
+      if (this._playerShieldHp > 0 && oldX >= shL && p.x <= shR && p.y + bSize >= shTop && p.y <= shBot) {
+        p.a = false
+        this.aiBullets[i].a = false
+        this.damagePlayerShield()
+        continue
       }
-
-      if (bullet.x + BULLET_SIZE <= 0) {
-        this.aiBullets.splice(i, 1)
+      if (p.x <= pR && p.x + bSize >= pL && this.isOverlapY(p.y, pTop, pSz)) {
+        p.a = false
+        this.aiBullets[i].a = false
+        this.damagePlayer()
+        continue
       }
+      if (p.x + bSize <= 0) {
+        p.a = false
+        this.aiBullets[i].a = false
+        continue
+      }
+      const rx = Math.round(p.x)
+      if (rx !== this.aiBullets[i].x) this.aiBullets[i].x = rx
     }
   },
 
-  isOverlapY(bulletY, ballY, ballSize = BALL_SIZE) {
-    return bulletY + BULLET_SIZE >= ballY && bulletY <= ballY + ballSize
+  isOverlapY(bulletY, ballY, ballSize) {
+    const sz = ballSize || this.ballSize
+    return bulletY + this.bulletSize >= ballY && bulletY <= ballY + sz
   },
 
   damageAi(customDamage) {
     const damage =
-      customDamage !== undefined ? customDamage : Math.floor(this.upgradeBulletDamage * this.damageBoostMultiplier)
-    this.aiHp = Math.max(0, this.aiHp - damage)
-    if (this.aiHp === 0) this.endGame("玩家获胜")
+      customDamage !== undefined ? customDamage : Math.floor(this._upgradeBulletDamage * this._dmgBoost)
+    this._aiHp = Math.max(0, this._aiHp - damage)
+    if (this._aiHp === 0) this.endGame("玩家获胜")
   },
 
   damagePlayer() {
-    if (this.isInvincible) return
-    const damage = Math.floor(this.aiDamage * this.damageReductionMultiplier)
-    this.playerHp = Math.max(0, this.playerHp - damage)
-    if (this.playerHp === 0) this.endGame("AI获胜")
+    if (this._invincible) return
+    const damage = Math.floor(this._aiDamage * this._dmgReduction)
+    this._playerHp = Math.max(0, this._playerHp - damage)
+    if (this._playerHp === 0) this.endGame("AI获胜")
   },
 
   damagePlayerShield() {
-    this.playerShieldHp = Math.max(0, this.playerShieldHp - this.aiDamage)
-    if (this.playerShieldHp === 0) {
-      playerShieldRespawnTimer = 0
-    }
+    this._playerShieldHp = Math.max(0, this._playerShieldHp - this._aiDamage)
+    if (this._playerShieldHp === 0) this._shieldRespawnAcc = 0
   },
 
-  updateAmmoReload() {
-    playerReloadTimer += FRAME_MS
-    if (playerReloadTimer >= this.upgradeBulletReloadTime) {
-      playerReloadTimer = 0
+  updateAmmoReload(dt) {
+    this._reloadAcc += dt
+    if (this._reloadAcc >= this._upgradeBulletReloadTime) {
+      this._reloadAcc = 0
       this.playerAmmo++
     }
   },
@@ -705,13 +986,13 @@ export default {
     if (this.gameOver) return
     this.gameOver = true
     this.stopMoveLoop()
-    this.stopRapidFire()
-    clearAllActiveTimers()
+    this.clearAllTimers()
+    this.syncBars()
 
     const dataApp = getImaballData(this)
     dataApp.battleSnapshot = null
     dataApp.bulletAmmo = this.playerAmmo
-    dataApp.playerHp = this.playerHp
+    dataApp.playerHp = Math.round(this._playerHp)
 
     this.battleWon = resultText === "玩家获胜"
     this.modalTitle = this.battleWon ? "胜利" : "你死了"
@@ -731,24 +1012,22 @@ export default {
       let treasureX = dataApp.defeatedMonsterX
       let treasureY = dataApp.defeatedMonsterY
       if (treasureX === undefined || treasureX === null) {
-        treasureX = 150
-        treasureY = 180
+        treasureX = Math.round(this.playW / 2)
+        treasureY = Math.round(this.playH / 2)
       }
 
       const itemCount = 1 + Math.floor(Math.random() * 2)
       const items = generateTreasureItems(rarity, itemCount)
       const newTreasure = {
         id: Date.now(),
-        x: treasureX,
-        y: treasureY,
+        x: Math.round(treasureX),
+        y: Math.round(treasureY),
         rarity: rarity,
         opened: false,
         items: items
       }
 
-      if (!dataApp.treasures) {
-        dataApp.treasures = []
-      }
+      if (!dataApp.treasures) dataApp.treasures = []
       dataApp.treasures.push(newTreasure)
     } else {
       dataApp.inventory = { items: [], skills: [], sellables: [] }
@@ -764,7 +1043,7 @@ export default {
         params: {
           battleResult: "win",
           defeatedMonsterId: String(this.monsterId),
-          remainingHp: String(this.playerHp)
+          remainingHp: String(Math.round(this._playerHp))
         }
       })
     } else {
@@ -779,37 +1058,46 @@ export default {
 
 <style>
 .detail-page {
+  position: relative;
   flex-direction: column;
-  width: 336px;
-  height: 480px;
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+}
+
+.battle-stage {
+  position: absolute;
+  top: 0px;
+  left: 0px;
+  width: 100%;
+  background-color: #000000;
+}
+
+.arena-frame {
+  position: absolute;
+  border-width: 2px;
+  border-style: solid;
+  border-color: #3d3d3d;
   background-color: #000000;
 }
 
 .play-area {
-  position: relative;
-  width: 336px;
-  height: 400px;
+  position: absolute;
   background-color: #000000;
 }
 
 .bottom-zone {
   position: absolute;
-  bottom: 0px;
-  left: 0px;
-  width: 336px;
-  height: 80px;
   background-color: #000000;
   flex-direction: row;
   justify-content: space-around;
   align-items: center;
+  padding: 0 10px;
 }
 
 .bottom-btn {
-  width: 150px;
-  height: 56px;
   background-color: #333333;
   color: #ffffff;
-  font-size: 30px;
   border: 0px;
   border-radius: 0px;
 }
@@ -821,9 +1109,7 @@ export default {
 .hp-bar-vertical {
   position: absolute;
   top: 0px;
-  width: 24px;
-  height: 400px;
-  background-color: #333333;
+  background-color: #2c2c2c;
   flex-direction: column;
   justify-content: flex-end;
 }
@@ -832,67 +1118,48 @@ export default {
 .ai-hp-bar { right: 0px; }
 
 .hp-fill {
-  width: 24px;
-  background-color: rgba(255, 0, 0, 0.3);
+  background-color: #7c1c1c;
 }
 
 .ammo-text {
   position: absolute;
   bottom: 8px;
-  font-size: 32px;
   color: #ffffff;
   text-align: center;
   font-weight: bold;
 }
 
-.player-ammo { left: 30px; }
-
 .ball {
   position: absolute;
-  width: 24px;
-  height: 24px;
-  border-radius: 12px;
 }
 
 .player-ball {
-  left: 16px;
   background-color: #ffffff;
 }
 
 .ai-ball {
-  left: 296px;
   background-color: #999999;
 }
 
 .shield-container {
   position: absolute;
-  width: 8px;
-  height: 80px;
   flex-direction: column;
   justify-content: flex-end;
 }
-
-.player-shield-container { left: 70px; }
 
 .shield {
   position: absolute;
   left: 0px;
   top: 0px;
-  width: 8px;
-  height: 80px;
-  background-color: rgba(255, 255, 255, 0.3);
+  background-color: #4a4a4a;
 }
 
 .shield-hp-fill {
-  width: 8px;
-  background-color: rgba(255, 0, 0, 0.3);
+  background-color: #8f2626;
 }
 
 .bullet {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  border-radius: 5px;
 }
 
 .player-bullet { background-color: #ffffff; }
@@ -902,40 +1169,36 @@ export default {
   position: absolute;
   left: 0px;
   top: 0px;
-  width: 336px;
-  height: 480px;
-  background-color: rgba(0, 0, 0, 0.7);
+  width: 100%;
+  height: 100%;
+  background-color: #0d0d0d;
   flex-direction: column;
   justify-content: center;
   align-items: center;
+  padding: 16px;
 }
 
 .modal-box {
+  width: 100%;
   flex-direction: column;
   align-items: center;
 }
 
 .modal-title {
-  font-size: 48px;
   color: #ffffff;
   font-weight: bold;
-  margin-bottom: 48px;
+  margin-bottom: 32px;
   text-align: center;
-  width: 280px;
 }
 
 .modal-btns {
   flex-direction: row;
-  justify-content: space-around;
-  width: 280px;
+  justify-content: space-between;
 }
 
 .modal-btn-half {
-  width: 120px;
-  height: 64px;
   background-color: #333333;
   color: #ffffff;
-  font-size: 28px;
   font-weight: bold;
   border: 0px;
   border-radius: 0px;
@@ -944,13 +1207,31 @@ export default {
 .confirm-btn { background-color: #8b0000; }
 
 .modal-btn {
-  width: 180px;
-  height: 64px;
   background-color: #333333;
   color: #ffffff;
-  font-size: 28px;
   font-weight: bold;
   border: 0px;
   border-radius: 0px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .bottom-zone {
+    padding: 0px;
+  }
+  .modal-overlay {
+    padding: 10px;
+  }
+  .modal-title {
+    margin-bottom: 18px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .bottom-zone {
+    padding: 0px;
+  }
+  .modal-title {
+    margin-bottom: 24px;
+  }
 }
 </style>

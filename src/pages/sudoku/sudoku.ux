@@ -342,7 +342,7 @@ export default {
 }
 
 .cell-sel {
-  background-color: rgba(255, 255, 255, 0.16);
+  background-color: #292929;
   border: 2px solid #3b82f6;
 }
 

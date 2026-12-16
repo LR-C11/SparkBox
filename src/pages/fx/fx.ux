@@ -215,8 +215,8 @@ export default {
 @import "../../common/styles/base.css";
 
 .fx-hero {
-  background-color: rgba(16, 26, 45, 0.88);
-  border-color: rgba(155, 185, 230, 0.28);
+  background-color: #0e1728;
+  border-color: #3b4757;
 }
 
 .cur-pill {
@@ -224,7 +224,7 @@ export default {
   align-items: center;
   padding: 8px 12px;
   border-radius: 16px;
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: #1a1a1a;
 }
 
 .cur-code {
@@ -235,7 +235,7 @@ export default {
 
 .cur-name {
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.65);
+  color: #adafb1;
 }
 
 .swap-btn {

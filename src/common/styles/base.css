@@ -1,4 +1,4 @@
-/* SuperBox HyperOS Liquid-Glass OLED Design System (Memory-Optimized for Vela) */
+/* SuperBox HyperOS Liquid-Glass OLED Design System (60Hz Opaque-Fill & Memory-Optimized for Vela) */
 
 .page {
   width: 100%;
@@ -17,6 +17,21 @@
   width: 100%;
   height: 100%;
   flex-direction: column;
+  background-color: #000000;
+}
+
+.scroll-glow-wrap {
+  width: 100%;
+  background-color: #000000;
+}
+
+.bg-glow-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 210px;
+  object-fit: cover;
 }
 
 .content-wrap {
@@ -39,15 +54,15 @@
   left: 0;
   width: 100%;
   height: 36px;
-  object-fit: fill;
+  object-fit: cover;
 }
 
 .card,
 .card-row {
   width: 100%;
-  background-color: rgba(24, 28, 33, 0.9);
+  background-color: #161a1f;
   border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: #2f333a;
   border-radius: 34px;
   margin-bottom: 8px;
 }
@@ -66,18 +81,18 @@
 }
 
 .card-active {
-  background-color: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.48);
+  background-color: #262a30;
+  border-color: #84888e;
 }
 
 .card-success {
-  background-color: rgba(10, 32, 22, 0.82);
-  border-color: rgba(95, 230, 165, 0.36);
+  background-color: #091d14;
+  border-color: #27684b;
 }
 
 .card-danger {
-  background-color: rgba(42, 12, 16, 0.84);
-  border-color: rgba(255, 115, 115, 0.36);
+  background-color: #250b0e;
+  border-color: #6f3034;
 }
 
 .text-xl {
@@ -99,12 +114,12 @@
 
 .text-sm {
   font-size: 23px;
-  color: rgba(255, 255, 255, 0.66);
+  color: #a8acb2;
 }
 
 .text-xs {
   font-size: 19px;
-  color: rgba(255, 255, 255, 0.56);
+  color: #8f9399;
 }
 
 .text-blue { color: #2b86ff; }
@@ -115,7 +130,7 @@
 
 .section-label {
   font-size: 21px;
-  color: rgba(255, 255, 255, 0.54);
+  color: #8a8e94;
   margin: 12px 0 8px 14px;
 }
 
@@ -126,16 +141,16 @@
   height: 68px;
   border-radius: 34px;
   border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: #464c54;
   justify-content: center;
   align-items: center;
   padding: 0 20px;
 }
 
-.btn-primary { background-color: rgba(13, 110, 255, 0.88); }
-.btn-secondary { background-color: rgba(34, 38, 44, 0.92); }
-.btn-success { background-color: rgba(22, 186, 110, 0.88); }
-.btn-danger { background-color: rgba(236, 44, 48, 0.88); }
+.btn-primary { background-color: #0c62e6; border-color: #4a8ff2; }
+.btn-secondary { background-color: #20242a; }
+.btn-success { background-color: #14a662; border-color: #4ec48b; }
+.btn-danger { background-color: #d4282b; border-color: #e6686a; }
 
 .btn-text {
   font-size: 24px;
@@ -146,9 +161,9 @@
 
 .btn-sm,
 .chip {
-  background-color: rgba(32, 36, 42, 0.9);
+  background-color: #1d2127;
   border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: #353940;
   justify-content: center;
   align-items: center;
   padding: 0 14px;
@@ -161,8 +176,8 @@
 
 .btn-sm-active,
 .chip-active {
-  background-color: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.52);
+  background-color: #2c3138;
+  border-color: #8a8e94;
 }
 
 .btn-sm-text {
@@ -176,9 +191,9 @@
   width: 56px;
   height: 56px;
   border-radius: 28px;
-  background-color: rgba(32, 36, 42, 0.92);
+  background-color: #1e2228;
   border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: #353940;
   align-items: center;
   justify-content: center;
 }
@@ -265,9 +280,9 @@
   width: 68px;
   height: 68px;
   border-radius: 34px;
-  background-color: rgba(13, 110, 255, 0.92);
+  background-color: #0d68f0;
   border-width: 1px;
-  border-color: rgba(180, 222, 255, 0.44);
+  border-color: #639cf0;
   align-items: center;
   justify-content: center;
 }
@@ -333,8 +348,8 @@
 }
 
 @media screen and (shape: circle) {
-  .content-wrap { padding: 120px 44px 86px 44px; }
-  .content-wrap-fab { padding: 120px 44px 118px 44px; }
+  .content-wrap { padding: 108px 44px 86px 44px; }
+  .content-wrap-fab { padding: 108px 44px 118px 44px; }
   .fab-wrap { right: 196px; bottom: 22px; }
   .fab-btn { width: 70px; height: 70px; border-radius: 35px; }
 }

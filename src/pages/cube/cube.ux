@@ -108,7 +108,7 @@ export default {
       setKeepScreenOn(true)
       this._cubeTimer = setInterval(() => {
         this.cubeDisplay = formatMsTime(Date.now() - this._cubeStart)
-      }, 33)
+      }, 16)
     }
   },
   updateCubeStats() {
@@ -141,7 +141,7 @@ export default {
   height: 170px;
   border-radius: 36px;
   background-color: #1b1e28;
-  border: 2px solid rgba(43, 134, 255, 0.56);
+  border: 2px solid #22569c;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -149,7 +149,7 @@ export default {
 
 .cube-run {
   background-color: #103524;
-  border-color: rgba(25, 206, 121, 0.72);
+  border-color: #189c60;
 }
 
 .cube-time {

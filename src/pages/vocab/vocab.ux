@@ -2,197 +2,1029 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true" bounces="true">
-      <div class="content-wrap">
-        <div class="row-between mb-6 full-w">
-          <div class="btn-sm flex-1 mr-6 {{deckMode === 'builtin' ? 'btn-sm-active' : ''}}" onclick="setDeck('builtin')">
-            <text class="btn-sm-text">内置英语</text>
-          </div>
-          <div class="btn-sm flex-1 {{deckMode === 'custom' ? 'btn-sm-active' : ''}}" onclick="setDeck('custom')">
-            <text class="btn-sm-text">{{ customDeckLabel }}</text>
-          </div>
-        </div>
-
-        <div if="{{hasCards}}" class="col-full">
-          <div class="card vocab-card" onclick="flipVocab">
-            <text class="text-xs">已掌握 {{ masteredCount }} / {{ vocabTotal }} · 点击翻转</text>
-            <text class="vocab-word mt-12">{{ vocabWord }}</text>
-            <text if="{{vocabPhonetic}}" class="text-sm text-blue mt-4">{{ vocabPhonetic }}</text>
-            <div if="{{vocabRevealed}}" class="vocab-meaning mt-12">
-              <text class="text-md text-center">{{ vocabMeaning }}</text>
+    <!-- ==================== 1. 主页：词典与背词 ==================== -->
+    <stack if="{{view === 'home'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+            <!-- 玻璃查词入口 -->
+            <div class="search-bar" onclick="openSearchIme">
+              <div class="search-pill no-shrink">
+                <text class="search-pill-txt">查词</text>
+              </div>
+              <text class="search-ph wrap-txt flex-1">输入英文或中文（6.5万词）</text>
             </div>
-            <text if="{{!vocabRevealed}}" class="text-xs mt-12">点击卡片查看背面释义/答案</text>
-          </div>
 
-          <div class="row-between mt-8 full-w">
-            <div class="btn-secondary flex-1 mr-8" onclick="markVocab(false)">
-              <text class="btn-text">再背一次</text>
+            <!-- 液态玻璃进度主卡 -->
+            <stack class="hero-vocab">
+              <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
+              <div class="hero-vocab-inner">
+                <div class="row-between">
+                  <text class="text-xs flex-1 mr-6">今日背词目标</text>
+                  <div class="streak-pill {{streak > 0 ? 'streak-on' : ''}} no-shrink">
+                    <text class="streak-txt {{streak > 0 ? 'streak-txt-on' : ''}}">连签 {{ streak }} 天</text>
+                  </div>
+                </div>
+
+                <div class="row-between mt-6">
+                  <div class="row">
+                    <text class="hero-num">{{ todayDone }}</text>
+                    <text class="hero-goal">/ {{ dailyGoal }} 词</text>
+                  </div>
+                  <text class="hero-pct no-shrink">本周 {{ weekPct }}%</text>
+                </div>
+
+                <div class="bar-track mt-10">
+                  <div class="bar-fill bar-blue" style="width: {{todayPct}}%;"></div>
+                </div>
+
+                <div class="row-between mt-10">
+                  <div class="stat-cell flex-1 mr-6">
+                    <text class="stat-val">{{ learnedCount }}</text>
+                    <text class="stat-lbl">已学/{{ bankTotal }}</text>
+                  </div>
+                  <div class="stat-cell flex-1 mr-6">
+                    <text class="stat-val text-green">{{ masteredCount }}</text>
+                    <text class="stat-lbl">已掌握</text>
+                  </div>
+                  <div class="stat-cell flex-1">
+                    <text class="stat-val text-amber">{{ wrongCount }}</text>
+                    <text class="stat-lbl">错题待修</text>
+                  </div>
+                </div>
+              </div>
+            </stack>
+
+            <!-- 核心功能四宫格（背词 / 复习 / 自测 / 生词本） -->
+            <div class="row-between mt-4 mb-8">
+              <div class="act-tile act-primary flex-1 mr-8" onclick="openStudy('study')">
+                <text class="act-title wrap-txt text-center">背新词</text>
+                <text class="act-sub wrap-txt text-center mt-4">核心+进阶词库</text>
+              </div>
+              <div class="act-tile act-dark flex-1" onclick="openStudy('review')">
+                <text class="act-title wrap-txt text-center">智能复习</text>
+                <text class="act-sub wrap-txt text-center mt-4">{{ reviewHint }}</text>
+              </div>
             </div>
-            <div class="btn-success flex-1" onclick="markVocab(true)">
-              <text class="btn-text">已掌握</text>
+
+            <div class="row-between mb-8">
+              <div class="act-tile act-dark flex-1 mr-8" onclick="openStudy('quiz')">
+                <text class="act-title wrap-txt text-center">自测闯关</text>
+                <text class="act-sub wrap-txt text-center mt-4">英译中 / 中译英</text>
+              </div>
+              <div class="act-tile act-dark flex-1" onclick="openBookView('wrong')">
+                <text class="act-title wrap-txt text-center">生词与记录</text>
+                <text class="act-sub wrap-txt text-center mt-4">错题{{ wrongCount }} · 收藏{{ favCount }}</text>
+              </div>
             </div>
-          </div>
-        </div>
 
-        <div if="{{!hasCards}}" class="card col-center empty-box">
-          <text class="text-md">暂无自定义词卡</text>
-          <text class="text-xs text-center mt-6">请在手机 AstroBox 插件「词卡弹幕」上传 TXT/CSV 单词或考点问答表</text>
-          <div class="btn-primary mt-10 full-w" onclick="openSync">
-            <text class="btn-text">前往 AstroBox 导入词卡</text>
-          </div>
-        </div>
-      </div>
-    </scroll>
+            <!-- 今日一词（BandLingo Neo 融合） -->
+            <div class="daily-card">
+              <div class="row-between">
+                <text class="daily-tag flex-1 mr-6">今日一词 · BandLingo</text>
+                <div class="mini-act no-shrink" onclick="shuffleTodayWord">
+                  <text class="mini-act-txt">换一词</text>
+                </div>
+              </div>
+              <div class="col-full mt-6" onclick="openTodayDetail">
+                <text class="daily-word wrap-txt">{{ todayWord }}</text>
+                <text class="daily-def wrap-txt mt-4">{{ todayDef }}</text>
+                <text class="daily-more mt-6">点击查看释义与词形变化 ></text>
+              </div>
+            </div>
 
-    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
-    <sb-header title="词卡与闪卡" right-icon="refresh" onrightclick="resetProgress"></sb-header>
+            <!-- 更多工具与设置 -->
+            <text class="sec-lbl">扩展与管理</text>
+
+            <div class="card-row" onclick="openStudy('custom')">
+              <div class="col flex-1 mr-8">
+                <text class="row-title wrap-txt">自定义词卡</text>
+                <text class="row-sub wrap-txt mt-4">{{ customSub }}</text>
+              </div>
+              <image class="ic-22 no-shrink" src="/common/icons/ic_chevron.png"></image>
+            </div>
+
+            <div class="card-row" onclick="openAddView">
+              <div class="col flex-1 mr-8">
+                <text class="row-title wrap-txt">添加自建词条</text>
+                <text class="row-sub wrap-txt mt-4">已建 {{ manualCount }} 条 · 查词优先匹配</text>
+              </div>
+              <image class="ic-22 no-shrink" src="/common/icons/ic_chevron.png"></image>
+            </div>
+
+            <div class="card-row" onclick="openSettingsView">
+              <div class="col flex-1 mr-8">
+                <text class="row-title wrap-txt">词库与背词设置</text>
+                <text class="row-sub wrap-txt mt-4">每日 {{ dailyGoal }} 词 · 离线零缓存流读</text>
+              </div>
+              <image class="ic-22 no-shrink" src="/common/icons/ic_chevron.png"></image>
+            </div>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="词典与背词" right-icon="settings" onrightclick="openSettingsView"></sb-header>
+    </stack>
+
+    <!-- ==================== 2. 查词结果视图 ==================== -->
+    <stack if="{{view === 'search'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+            <div class="card">
+              <div class="row-between">
+                <div class="mode-pill no-shrink">
+                  <text class="mode-pill-txt">{{ searchModeLabel }}</text>
+                </div>
+                <div class="mini-act no-shrink" onclick="openSearchIme">
+                  <text class="mini-act-txt">换词检索</text>
+                </div>
+              </div>
+              <text class="query-txt wrap-txt mt-8">{{ searchQuery }}</text>
+            </div>
+
+            <div if="{{searching}}" class="card">
+              <div class="row-between">
+                <text class="row-sub flex-1 mr-6">流式检索离线词典... {{ searchPct }}%</text>
+                <div class="mini-act mini-danger no-shrink" onclick="cancelSearch">
+                  <text class="mini-act-txt">停止</text>
+                </div>
+              </div>
+              <div class="bar-track mt-8">
+                <div class="bar-fill bar-blue" style="width: {{searchPct}}%;"></div>
+              </div>
+            </div>
+
+            <text if="{{!searching}}" class="sec-lbl">
+              {{ searchResults.length > 0 ? '找到 ' + searchResults.length + ' 条词典释义' : '未匹配到词条' }}
+            </text>
+
+            <div if="{{!searching && searchResults.length === 0}}" class="card col-center">
+              <text class="row-title wrap-txt text-center">词典中暂无该词条</text>
+              <text class="row-sub wrap-txt text-center mt-6">可检查拼写，或将其添加为你的自建词条</text>
+              <div class="btn-primary full-w mt-10" onclick="openAddWithQuery">
+                <text class="btn-text wrap-txt">添加到自建词条</text>
+              </div>
+            </div>
+
+            <div
+              for="{{item in searchResults}}"
+              class="res-card"
+              onclick="openDetailFromSearch(item)"
+            >
+              <div class="row-between">
+                <text class="res-word wrap-txt flex-1 mr-6">{{ item.w }}</text>
+                <div if="{{item.m}}" class="src-pill src-manual no-shrink">
+                  <text class="src-txt">自建</text>
+                </div>
+              </div>
+              <text class="res-def wrap-txt mt-6">{{ item.d }}</text>
+            </div>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header
+        title="查词结果"
+        custom-back="{{true}}"
+        onbackclick="backFromSub"
+        right-text="查词"
+        right-type="primary"
+        hide-right-on-circle="{{true}}"
+        onrightclick="openSearchIme"
+      ></sb-header>
+    </stack>
+
+    <!-- ==================== 3. 词条详情与词形联动 ==================== -->
+    <stack if="{{view === 'detail'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+            <stack class="hero-vocab">
+              <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
+              <div class="hero-vocab-inner">
+                <div class="row-between">
+                  <div class="src-pill {{detailManual ? 'src-manual' : ''}} no-shrink">
+                    <text class="src-txt">{{ detailManual ? '自建词条' : '离线词典' }}</text>
+                  </div>
+                  <div class="lv-pill lv-{{ detailStatusType }} no-shrink">
+                    <text class="lv-txt">{{ detailStatusLabel }}</text>
+                  </div>
+                </div>
+                <text class="detail-word wrap-txt mt-10">{{ detailWord }}</text>
+                <div class="thin-line mt-10 mb-10"></div>
+                <text class="detail-def wrap-txt">{{ detailDef || '正在查找词典释义...' }}</text>
+              </div>
+            </stack>
+
+            <!-- 收藏与背词联动按钮 -->
+            <div class="row-between mt-4 mb-8">
+              <div class="btn-sm flex-1 mr-8 {{detailFav ? 'btn-fav-on' : ''}}" onclick="toggleDetailFav">
+                <text class="btn-sm-text wrap-txt">{{ detailFav ? '已收藏' : '收藏词条' }}</text>
+              </div>
+              <div class="btn-sm flex-1 {{detailLevel === 0 ? 'btn-warn-on' : ''}}" onclick="toggleDetailWrong">
+                <text class="btn-sm-text wrap-txt">{{ detailLevel === 0 ? '移出错题' : '加入错题' }}</text>
+              </div>
+            </div>
+
+            <div if="{{detailLevel < 3}}" class="btn-secondary full-w mb-8" onclick="markDetailMastered">
+              <text class="btn-text wrap-txt">标记为已掌握</text>
+            </div>
+
+            <!-- 词形变化区域 -->
+            <text if="{{detailForms.length > 0}}" class="sec-lbl">词形变化（点击可联动查词）</text>
+            <div
+              for="{{fm in detailForms}}"
+              class="card-row"
+              onclick="openFormWord(fm.word)"
+            >
+              <div class="row flex-1 mr-8">
+                <div class="form-badge no-shrink mr-8">
+                  <text class="form-badge-txt">{{ fm.type }}</text>
+                </div>
+                <text class="row-title wrap-txt flex-1">{{ fm.word }}</text>
+              </div>
+              <image class="ic-22 no-shrink" src="/common/icons/ic_chevron.png"></image>
+            </div>
+
+            <div if="{{detailManual}}" class="btn-danger full-w mt-8" onclick="deleteCurrentManual">
+              <text class="btn-text wrap-txt">删除此自建词条</text>
+            </div>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header
+        title="词条详情"
+        custom-back="{{true}}"
+        onbackclick="backFromDetail"
+        right-icon="{{detailFav ? 'star_fill' : 'star_white'}}"
+        right-type="{{detailFav ? 'primary' : 'default'}}"
+        hide-right-on-circle="{{true}}"
+        onrightclick="toggleDetailFav"
+      ></sb-header>
+    </stack>
+
+    <!-- ==================== 4. 生词本与记录视图 ==================== -->
+    <stack if="{{view === 'book'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+            <!-- 四标签栏 -->
+            <div class="row-between mb-8">
+              <div class="tab-btn flex-1 mr-4 {{bookTab === 'wrong' ? 'tab-on' : ''}}" onclick="switchBookTab('wrong')">
+                <text class="tab-txt">错题</text>
+              </div>
+              <div class="tab-btn flex-1 mr-4 {{bookTab === 'fav' ? 'tab-on' : ''}}" onclick="switchBookTab('fav')">
+                <text class="tab-txt">收藏</text>
+              </div>
+              <div class="tab-btn flex-1 mr-4 {{bookTab === 'hist' ? 'tab-on' : ''}}" onclick="switchBookTab('hist')">
+                <text class="tab-txt">历史</text>
+              </div>
+              <div class="tab-btn flex-1 {{bookTab === 'manual' ? 'tab-on' : ''}}" onclick="switchBookTab('manual')">
+                <text class="tab-txt">自建</text>
+              </div>
+            </div>
+
+            <div if="{{bookTab === 'wrong' && bookItems.length > 0}}" class="btn-primary full-w mb-8" onclick="openStudy('wrong')">
+              <text class="btn-text wrap-txt">开始错题专练（{{ wrongCount }} 词）</text>
+            </div>
+
+            <div if="{{bookTab === 'manual'}}" class="btn-primary full-w mb-8" onclick="openAddView">
+              <text class="btn-text wrap-txt">+ 添加自建词条</text>
+            </div>
+
+            <div if="{{bookTab === 'hist' && bookItems.length > 0}}" class="btn-sm full-w mb-8" onclick="clearHistory">
+              <text class="btn-sm-text wrap-txt">清空查词历史</text>
+            </div>
+
+            <div if="{{bookLoading}}" class="card col-center">
+              <text class="row-sub wrap-txt text-center">按需读取词条释义中...</text>
+            </div>
+
+            <div if="{{!bookLoading && bookItems.length === 0}}" class="card col-center">
+              <text class="row-title wrap-txt text-center">{{ bookEmptyTitle }}</text>
+              <text class="row-sub wrap-txt text-center mt-6">{{ bookEmptySub }}</text>
+            </div>
+
+            <div
+              for="{{item in bookItems}}"
+              class="res-card"
+              onclick="openDetailFromBook(item)"
+            >
+              <div class="row-between">
+                <text class="res-word wrap-txt flex-1 mr-6">{{ item.w }}</text>
+                <div if="{{item.tag}}" class="src-pill {{item.tagType === 'warn' ? 'src-warn' : item.tagType === 'manual' ? 'src-manual' : ''}} no-shrink">
+                  <text class="src-txt">{{ item.tag }}</text>
+                </div>
+              </div>
+              <text class="res-def wrap-txt mt-6">{{ item.d }}</text>
+            </div>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="生词与记录" custom-back="{{true}}" onbackclick="backFromSub"></sb-header>
+    </stack>
+
+    <!-- ==================== 5. 添加自建词条视图 ==================== -->
+    <stack if="{{view === 'add'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+            <text class="sec-lbl">英文单词</text>
+            <div class="card input-card" onclick="openAddEnIme">
+              <text class="input-val wrap-txt">{{ draftEn || '点击调用输入法填写英文单词...' }}</text>
+            </div>
+
+            <text class="sec-lbl">中文释义</text>
+            <div class="card input-card" onclick="openAddCnIme">
+              <text class="input-val wrap-txt">{{ draftCn || '点击调用输入法填写中文释义...' }}</text>
+            </div>
+
+            <div class="btn-primary full-w mt-8" onclick="saveNewManual">
+              <text class="btn-text wrap-txt">保存自建词条</text>
+            </div>
+
+            <text class="row-sub wrap-txt text-center mt-10">最多可保存 100 条自建词条，查词与背词均优先匹配</text>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="自建词条" custom-back="{{true}}" onbackclick="backFromSub"></sb-header>
+    </stack>
+
+    <!-- ==================== 6. 词库与背词设置视图 ==================== -->
+    <stack if="{{view === 'settings'}}" class="page-stack">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+            <text class="sec-lbl">每日背词目标（每次新词数）</text>
+            <div class="card">
+              <div class="row-wrap">
+                <div
+                  for="{{g in goalOptions}}"
+                  class="chip {{dailyGoal === g ? 'chip-active' : ''}}"
+                  onclick="setDailyGoal(g)"
+                >
+                  <text class="chip-text">{{ g }} 词</text>
+                </div>
+              </div>
+            </div>
+
+            <text class="sec-lbl">查词最大返回条数</text>
+            <div class="card">
+              <div class="row-wrap">
+                <div
+                  for="{{m in maxSearchOptions}}"
+                  class="chip {{maxSearch === m ? 'chip-active' : ''}}"
+                  onclick="setMaxSearch(m)"
+                >
+                  <text class="chip-text">{{ m }} 条</text>
+                </div>
+              </div>
+            </div>
+
+            <text class="sec-lbl">BandLingo Neo 词库统计（免费无激活）</text>
+            <div class="card">
+              <text class="row-sub wrap-txt">离线词典：{{ dictTotal }} 词条（63 分片单块 <= 38KB）</text>
+              <text class="row-sub wrap-txt mt-6">分级背词：{{ bankTotal }} 词（核心 A + 进阶 B）</text>
+              <text class="row-sub wrap-txt mt-6">词形联动：{{ formsTotal }} 组 · 自建词条：{{ manualCount }} 条</text>
+              <text class="row-sub wrap-txt mt-6">运存优化：零词典对象缓存 + 按需流式扫描 + 自动 GC</text>
+            </div>
+
+            <text class="sec-lbl">存储与数据管理</text>
+            <div class="btn-secondary full-w" onclick="clearHistory">
+              <text class="btn-text wrap-txt">清空查词历史</text>
+            </div>
+
+            <div class="btn-secondary full-w mt-8" onclick="clearAllFavs">
+              <text class="btn-text wrap-txt">清空收藏夹（{{ favCount }}）</text>
+            </div>
+
+            <div class="btn-secondary full-w mt-8" onclick="clearAllManual">
+              <text class="btn-text wrap-txt">清空自建词条（{{ manualCount }}）</text>
+            </div>
+
+            <div class="btn-danger full-w mt-8" onclick="resetVocabProgress">
+              <text class="btn-text wrap-txt">重置背词进度</text>
+            </div>
+        </div>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="词库设置" custom-back="{{true}}" onbackclick="backFromSub"></sb-header>
+    </stack>
   </stack>
 </template>
 
 <script>
 import router from "@system.router"
-import {VOCAB_DECK} from "../../common/data/vocab"
 import {getJson, setJson} from "../../common/utils/storage"
-import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
-import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {
+  DICT_TOTAL,
+  BANK_TOTAL,
+  FORMS_TOTAL,
+  DEFAULT_VOCAB_CFG,
+  todayDayNum,
+  lookupWord,
+  hydrateWords,
+  searchLexicon,
+  lookupWordForms,
+  getTodayWord,
+  getRandomWord,
+  loadVocabCfg,
+  saveVocabCfg,
+  loadVocabProg,
+  saveVocabProg,
+  applyWordResult,
+  calcVocabStats,
+  loadVocabFavs,
+  toggleVocabFav,
+  loadVocabHist,
+  pushVocabHist,
+  loadManualDict,
+  saveManualWord,
+  removeManualWord
+} from "../../common/engines/lexicon"
 
 export default {
+  protected: {
+    word: ""
+  },
   private: {
-    deckMode: "builtin", // builtin | custom
-    customDeckLabel: "我的词卡",
-    hasCards: true,
-    vocabIdx: 0,
-    vocabTotal: VOCAB_DECK.length,
-    vocabWord: "",
-    vocabPhonetic: "",
-    vocabMeaning: "",
-    vocabRevealed: false,
-    masteredCount: 0
+    view: "home",
+    dictTotal: DICT_TOTAL,
+    bankTotal: BANK_TOTAL,
+    formsTotal: FORMS_TOTAL,
+    dailyGoal: 10,
+    maxSearch: 20,
+    streak: 0,
+    todayDone: 0,
+    todayPct: 0,
+    weekPct: 0,
+    learnedCount: 0,
+    masteredCount: 0,
+    wrongCount: 0,
+    favCount: 0,
+    manualCount: 0,
+    reviewHint: "巩固未掌握词",
+    customSub: "支持 AstroBox 导入TXT/CSV",
+    todayWord: "spark",
+    todayDef: "正在加载今日一词...",
+    // Search view
+    searchQuery: "",
+    searchModeLabel: "英译中",
+    searching: false,
+    searchPct: 0,
+    searchResults: [],
+    // Detail view
+    detailWord: "",
+    detailDef: "",
+    detailManual: false,
+    detailFav: false,
+    detailLevel: -1,
+    detailStatusLabel: "未学习",
+    detailStatusType: "none",
+    detailForms: [],
+    // Book view
+    bookTab: "wrong",
+    bookLoading: false,
+    bookItems: [],
+    bookEmptyTitle: "暂无记录",
+    bookEmptySub: "",
+    // Add view
+    draftEn: "",
+    draftCn: "",
+    // Settings options
+    goalOptions: [5, 10, 15, 20, 30],
+    maxSearchOptions: [10, 20, 30, 50]
   },
   onInit() {
-    this._mastered = []
-    this._customDeck = {deck: "我的词卡", items: []}
-    initInterconnect(true)
-    this._unsub = subscribeSyncState((st) => {
-      if (st && st.phase === "success") this.loadAll()
+    this._cfg = Object.assign({}, DEFAULT_VOCAB_CFG)
+    this._prog = {}
+    this._manual = {}
+    this._favs = []
+    this._searchToken = 0
+    this._bookToken = 0
+    this._detailFrom = "home"
+    this._detailStack = []
+    this._directWord = String(this.word || "").trim()
+    this._resetAt = 0
+
+    this.refreshCore(() => {
+      if (this._directWord) {
+        this.openWordLookup(this._directWord, "home", false)
+      }
     })
-    this.loadAll()
+    if (!this._directWord) {
+      getTodayWord((tw) => {
+        if (tw && tw.w) {
+          this.todayWord = tw.w
+          this.todayDef = tw.d || ""
+        }
+      })
+    }
   },
   onShow() {
-    initInterconnect(true)
-    this.loadAll()
-  },
-  onDestroy() {
-    if (this._unsub) {
-      this._unsub()
-      this._unsub = null
-    }
-    triggerGC()
-  },
-  loadAll() {
-    getJson("vocab_mastered", [], (arr) => {
-      this._mastered = Array.isArray(arr) ? arr : []
-      getJson("custom_flashcards", {deck: "我的词卡", items: []}, (cf) => {
-        if (cf && Array.isArray(cf.items)) {
-          this._customDeck = cf
-          this.customDeckLabel = cf.items.length > 0 ? `${String(cf.deck || "我的词卡").slice(0, 6)}(${cf.items.length})` : "我的词卡"
-        }
-        this.renderVocab()
-      })
+    this.refreshCore()
+    consumeGlassIme("vocab_search", (txt) => {
+      this.runSearch(txt)
+    })
+    consumeGlassIme("vocab_add_en", (txt) => {
+      this.draftEn = String(txt || "").trim().slice(0, 32)
+    })
+    consumeGlassIme("vocab_add_cn", (txt) => {
+      this.draftCn = String(txt || "").trim().slice(0, 140)
     })
   },
-  setDeck(m) {
-    vibrateShort()
-    this.deckMode = m
-    this.vocabIdx = 0
-    this.renderVocab()
+  onHide() {
+    this.cancelSearchInternal()
   },
-  renderVocab() {
-    if (this.deckMode === "custom") {
-      const items = this._customDeck && Array.isArray(this._customDeck.items) ? this._customDeck.items : []
-      if (items.length === 0) {
-        this.hasCards = false
-        this.vocabTotal = 0
-        this.masteredCount = 0
+  onDestroy() {
+    this.cancelSearchInternal()
+    this._prog = null
+    this._manual = null
+    this._favs = null
+    this._detailStack = null
+    triggerGC()
+  },
+  onBackPress() {
+    if (this._directWord && this._detailStack.length === 0) return false
+    if (this.view === "home") return false
+    if (this.view === "detail") {
+      this.backFromDetail()
+      return true
+    }
+    this.backFromSub()
+    return true
+  },
+  refreshCore(doneCb) {
+    loadVocabCfg((cfg) => {
+      this._cfg = cfg
+      this.dailyGoal = cfg.dailyGoal
+      this.maxSearch = cfg.maxSearch
+      loadVocabProg((prog) => {
+        this._prog = prog
+        loadManualDict((manual) => {
+          this._manual = manual
+          this.manualCount = Object.keys(manual).length
+          loadVocabFavs((favs) => {
+            this._favs = favs
+            this.favCount = favs.length
+            this.syncHomeStats()
+            if (this.view === "detail" && this.detailWord) this.syncDetailMeta()
+            if (this.view === "book") this.loadBookTab(this.bookTab)
+            if (typeof doneCb === "function") doneCb()
+          })
+        })
+      })
+    })
+    getJson("custom_flashcards", {deck: "我的词卡", items: []}, (cf) => {
+      const n = cf && Array.isArray(cf.items) ? cf.items.length : 0
+      const name = cf && cf.deck ? String(cf.deck).slice(0, 8) : "我的词卡"
+      this.customSub = n > 0 ? name + " · 已同步 " + n + " 张" : "支持 AstroBox 导入TXT/CSV"
+    })
+  },
+  syncHomeStats() {
+    const st = calcVocabStats(this._prog, this._cfg)
+    this.streak = st.streak
+    this.todayDone = st.todayDone
+    this.todayPct = st.todayDone > 0 ? Math.max(5, Math.min(100, Math.round((st.todayDone / st.dailyGoal) * 100))) : 0
+    this.weekPct = st.weekPct
+    this.learnedCount = st.learned
+    this.masteredCount = st.mastered
+    this.wrongCount = st.wrong
+    const needRev = Math.max(0, st.learned - st.mastered)
+    this.reviewHint = needRev > 0 ? "待巩固 " + needRev + " 词" : "暂无待复习词"
+  },
+  // ==================== Navigation ====================
+  openStudy(mode) {
+    vibrateShort()
+    router.push({uri: "/pages/vocab-study", params: {mode: String(mode || "study")}})
+  },
+  backFromSub() {
+    vibrateShort()
+    this.cancelSearchInternal()
+    this._bookToken++
+    this.view = "home"
+  },
+  backFromDetail() {
+    vibrateShort()
+    if (this._detailStack && this._detailStack.length > 0) {
+      const prev = this._detailStack.pop()
+      this.showDetailObject(prev.w, prev.d, prev.m, false)
+      return
+    }
+    if (this._directWord) {
+      router.back()
+      return
+    }
+    this.view = this._detailFrom || "home"
+  },
+  openSettingsView() {
+    vibrateShort()
+    this.view = "settings"
+  },
+  openAddView() {
+    vibrateShort()
+    this.draftEn = ""
+    this.draftCn = ""
+    this.view = "add"
+  },
+  openAddWithQuery() {
+    vibrateShort()
+    const q = String(this.searchQuery || "").trim()
+    const isCn = /[\u4e00-\u9fff]/.test(q)
+    this.draftEn = isCn ? "" : q.slice(0, 32)
+    this.draftCn = isCn ? q.slice(0, 140) : ""
+    this.view = "add"
+  },
+  openBookView(tab) {
+    vibrateShort()
+    this.view = "book"
+    this.loadBookTab(tab || "wrong")
+  },
+  // ==================== Dictionary Search ====================
+  openSearchIme() {
+    vibrateShort()
+    openGlassIme({
+      target: "vocab_search",
+      initial: "",
+      placeholder: "输入英文或中文查词",
+      sendLabel: "查词"
+    })
+  },
+  cancelSearchInternal() {
+    this._searchToken++
+    this.searching = false
+  },
+  cancelSearch() {
+    vibrateShort()
+    this.cancelSearchInternal()
+    showToast("已停止检索")
+  },
+  runSearch(raw) {
+    const q = String(raw || "").trim()
+    if (!q) return
+    const token = ++this._searchToken
+    const isCn = /[\u4e00-\u9fff]/.test(q)
+    this.searchQuery = q
+    this.searchModeLabel = isCn ? "中译英" : "英译中"
+    this.searching = true
+    this.searchPct = 8
+    this.searchResults = []
+    this.view = "search"
+
+    searchLexicon(
+      q,
+      {
+        maxResults: this.maxSearch,
+        manualMap: this._manual,
+        isCancelled: () => token !== this._searchToken,
+        onProgress: (pct) => {
+          if (token === this._searchToken) this.searchPct = pct
+        }
+      },
+      (list) => {
+        if (token !== this._searchToken) return
+        this.searching = false
+        this.searchPct = 100
+        this.searchResults = Array.isArray(list) ? list : []
+      }
+    )
+  },
+  // ==================== Word Detail & Forms ====================
+  shuffleTodayWord() {
+    vibrateShort()
+    getRandomWord((tw) => {
+      if (tw && tw.w) {
+        this.todayWord = tw.w
+        this.todayDef = tw.d || ""
+      }
+    })
+  },
+  openTodayDetail() {
+    vibrateShort()
+    if (!this.todayWord) return
+    this._detailFrom = "home"
+    this._detailStack = []
+    this.showDetailObject(this.todayWord, this.todayDef, false, true)
+  },
+  openDetailFromSearch(item) {
+    if (!item || !item.w) return
+    vibrateShort()
+    this._detailFrom = "search"
+    this._detailStack = []
+    this.showDetailObject(item.w, item.d, !!item.m, true)
+  },
+  openDetailFromBook(item) {
+    if (!item || !item.w) return
+    vibrateShort()
+    this._detailFrom = "book"
+    this._detailStack = []
+    this.showDetailObject(item.w, item.d, !!item.m, true)
+  },
+  openWordLookup(word, fromView, pushHistory) {
+    const w = String(word || "").trim()
+    if (!w) return
+    this._detailFrom = fromView || "home"
+    this.detailWord = w
+    this.detailDef = ""
+    this.detailManual = false
+    this.detailForms = []
+    this.view = "detail"
+    this.syncDetailMeta()
+    lookupWord(w, this._manual, (hit) => {
+      if (this.view !== "detail" || this.detailWord.toLowerCase() !== w.toLowerCase()) return
+      if (hit && hit.d) {
+        this.showDetailObject(hit.w, hit.d, !!hit.manual, pushHistory !== false)
+      } else {
+        this.detailDef = "离线词典未收录该词形，可返回添加自建词条。"
+      }
+    })
+  },
+  openFormWord(formWord) {
+    if (!formWord) return
+    vibrateShort()
+    if (this.detailWord && this._detailStack.length < 6) {
+      this._detailStack.push({w: this.detailWord, d: this.detailDef, m: this.detailManual})
+    }
+    this.openWordLookup(formWord, this._detailFrom, true)
+  },
+  showDetailObject(word, def, isManual, recordHist) {
+    this.detailWord = String(word || "")
+    this.detailDef = String(def || "")
+    this.detailManual = !!isManual
+    this.detailForms = []
+    this.view = "detail"
+    this.syncDetailMeta()
+    if (recordHist && this.detailWord && this.detailDef) {
+      pushVocabHist(this.detailWord, this.detailDef)
+    }
+    const target = this.detailWord.toLowerCase()
+    lookupWordForms(this.detailWord, (forms) => {
+      if (this.view === "detail" && this.detailWord.toLowerCase() === target) {
+        this.detailForms = Array.isArray(forms) ? forms : []
+      }
+    })
+  },
+  syncDetailMeta() {
+    const wl = String(this.detailWord || "").toLowerCase()
+    const favs = this._favs || []
+    let isFav = false
+    for (let i = 0; i < favs.length; i++) {
+      if (favs[i] && String(favs[i].w || "").toLowerCase() === wl) {
+        isFav = true
+        break
+      }
+    }
+    this.detailFav = isFav
+    const rec = this._prog && this._prog[wl]
+    if (!Array.isArray(rec)) {
+      this.detailLevel = -1
+      this.detailStatusLabel = "未学习"
+      this.detailStatusType = "none"
+    } else {
+      const lv = Number(rec[0]) || 0
+      this.detailLevel = lv
+      if (lv === 0) {
+        this.detailStatusLabel = "错题待巩固"
+        this.detailStatusType = "warn"
+      } else if (lv >= 3) {
+        this.detailStatusLabel = "已掌握"
+        this.detailStatusType = "ok"
+      } else {
+        this.detailStatusLabel = "学习中 Lv." + lv
+        this.detailStatusType = "mid"
+      }
+    }
+  },
+  toggleDetailFav() {
+    if (!this.detailWord) return
+    vibrateShort()
+    toggleVocabFav(this.detailWord, this.detailDef, (isFav, nextList) => {
+      this._favs = nextList
+      this.favCount = nextList.length
+      this.detailFav = isFav
+      showToast(isFav ? "已加入收藏" : "已取消收藏")
+    })
+  },
+  toggleDetailWrong() {
+    if (!this.detailWord) return
+    vibrateShort()
+    const known = this.detailLevel === 0
+    applyWordResult(this._prog, this.detailWord, known)
+    saveVocabProg(this._prog, () => {
+      this.syncDetailMeta()
+      this.syncHomeStats()
+      showToast(known ? "已移出错题本" : "已记入错题本")
+    })
+  },
+  markDetailMastered() {
+    if (!this.detailWord) return
+    vibrateShort()
+    const wl = this.detailWord.toLowerCase()
+    this._prog[wl] = [3, todayDayNum()]
+    saveVocabProg(this._prog, () => {
+      this.syncDetailMeta()
+      this.syncHomeStats()
+      showToast("已标记为掌握")
+    })
+  },
+  deleteCurrentManual() {
+    if (!this.detailWord || !this.detailManual) return
+    vibrateShort()
+    removeManualWord(this.detailWord, (ok, map) => {
+      this._manual = map || {}
+      this.manualCount = Object.keys(this._manual).length
+      showToast("已删除自建词条")
+      this.backFromDetail()
+    })
+  },
+  // ==================== Wordbook Tabs ====================
+  switchBookTab(tab) {
+    vibrateShort()
+    this.loadBookTab(tab)
+  },
+  loadBookTab(tab) {
+    const t = tab || "wrong"
+    this.bookTab = t
+    const tok = ++this._bookToken
+    this.bookItems = []
+
+    if (t === "fav") {
+      this.bookLoading = false
+      this.bookEmptyTitle = "暂无收藏词条"
+      this.bookEmptySub = "查词或背词时点击收藏即可归档到这里"
+      this.bookItems = (this._favs || []).slice(0, 30).map((x) => ({w: x.w, d: x.d, tag: "收藏", tagType: "fav", m: false}))
+      return
+    }
+    if (t === "hist") {
+      this.bookLoading = true
+      this.bookEmptyTitle = "暂无查词历史"
+      this.bookEmptySub = "在首页输入中英文查词后会自动记录"
+      loadVocabHist((list) => {
+        if (tok !== this._bookToken) return
+        this.bookLoading = false
+        this.bookItems = list.slice(0, 30).map((x) => ({w: x.w, d: x.d, tag: "", tagType: "", m: false}))
+      })
+      return
+    }
+    if (t === "manual") {
+      this.bookLoading = false
+      this.bookEmptyTitle = "暂无自建词条"
+      this.bookEmptySub = "点击上方按钮添加专属专业术语或单词"
+      const m = this._manual || {}
+      const keys = Object.keys(m).slice(0, 30)
+      this.bookItems = keys.map((k) => ({w: k, d: m[k], tag: "自建", tagType: "manual", m: true}))
+      return
+    }
+
+    // Wrongbook: hydrate at most 30 wrong words via minimal chunk reads
+    this.bookEmptyTitle = "错题本为空"
+    this.bookEmptySub = "背词选「不认识」或自测答错会自动记入"
+    const prog = this._prog || {}
+    const wrongList = []
+    const pKeys = Object.keys(prog)
+    for (let i = 0; i < pKeys.length; i++) {
+      const rec = prog[pKeys[i]]
+      if (Array.isArray(rec) && (Number(rec[0]) || 0) === 0) {
+        wrongList.push({w: pKeys[i], dy: Number(rec[1]) || 0})
+      }
+    }
+    wrongList.sort((a, b) => b.dy - a.dy)
+    const slice = wrongList.slice(0, 30)
+    if (slice.length === 0) {
+      this.bookLoading = false
+      return
+    }
+    this.bookLoading = true
+    hydrateWords(
+      slice.map((x) => x.w),
+      this._manual,
+      (map) => {
+        if (tok !== this._bookToken) return
+        this.bookLoading = false
+        const out = []
+        for (let i = 0; i < slice.length; i++) {
+          const it = map[slice[i].w]
+          out.push({
+            w: it ? it.w : slice[i].w,
+            d: it ? it.d : "点击查看词条详情",
+            tag: "错题",
+            tagType: "warn",
+            m: !!(this._manual && this._manual[slice[i].w])
+          })
+        }
+        this.bookItems = out
+      }
+    )
+  },
+  clearHistory() {
+    vibrateShort()
+    setJson("vocab_hist", [], () => {
+      if (this.view === "book" && this.bookTab === "hist") this.bookItems = []
+      showToast("已清空查词历史")
+    })
+  },
+  // ==================== Add Manual Word ====================
+  openAddEnIme() {
+    vibrateShort()
+    openGlassIme({
+      target: "vocab_add_en",
+      initial: this.draftEn,
+      placeholder: "输入英文单词",
+      sendLabel: "确定"
+    })
+  },
+  openAddCnIme() {
+    vibrateShort()
+    openGlassIme({
+      target: "vocab_add_cn",
+      initial: this.draftCn,
+      placeholder: "输入中文释义",
+      sendLabel: "确定"
+    })
+  },
+  saveNewManual() {
+    vibrateShort()
+    const en = String(this.draftEn || "").trim()
+    const cn = String(this.draftCn || "").trim()
+    if (!en || !cn) {
+      showToast("请填写单词和释义")
+      return
+    }
+    saveManualWord(en, cn, (ok, map) => {
+      if (!ok) {
+        showToast("保存失败")
         return
       }
-      this.hasCards = true
-      this.vocabTotal = items.length
-      let okCnt = 0
-      for (let i = 0; i < items.length; i++) if (items[i] && items[i].ok) okCnt++
-      this.masteredCount = okCnt
-      const cur = items[this.vocabIdx % items.length]
-      this.vocabWord = String(cur.q || "")
-      this.vocabPhonetic = `第 ${(this.vocabIdx % items.length) + 1} 张 · ${this._customDeck.deck || "自定义"}`
-      this.vocabMeaning = String(cur.a || "")
-      this.vocabRevealed = false
+      this._manual = map || {}
+      this.manualCount = Object.keys(this._manual).length
+      showToast("已保存自建词条")
+      this._detailFrom = "home"
+      this._detailStack = []
+      this.showDetailObject(en.toLowerCase(), cn, true, true)
+    })
+  },
+  // ==================== Settings ====================
+  setDailyGoal(g) {
+    vibrateShort()
+    this.dailyGoal = g
+    saveVocabCfg({dailyGoal: g}, (ok, next) => {
+      this._cfg = next
+      this.syncHomeStats()
+      showToast("每日目标已设为 " + g + " 词")
+    })
+  },
+  setMaxSearch(m) {
+    vibrateShort()
+    this.maxSearch = m
+    saveVocabCfg({maxSearch: m}, (ok, next) => {
+      this._cfg = next
+      showToast("查词返回上限 " + m + " 条")
+    })
+  },
+  clearAllFavs() {
+    vibrateShort()
+    const now = Date.now()
+    if (now - (this._clrFavAt || 0) > 3000) {
+      this._clrFavAt = now
+      showToast("再点一次确认清空收藏夹")
       return
     }
-    this.hasCards = true
-    this.vocabTotal = VOCAB_DECK.length
-    this.masteredCount = this._mastered.length
-    const item = VOCAB_DECK[this.vocabIdx % VOCAB_DECK.length]
-    this.vocabWord = item[0]
-    this.vocabPhonetic = item[1]
-    this.vocabMeaning = item[2]
-    this.vocabRevealed = false
+    this._clrFavAt = 0
+    this._favs = []
+    this.favCount = 0
+    setJson("vocab_favs", [], () => showToast("已清空收藏夹"))
   },
-  flipVocab() {
+  clearAllManual() {
     vibrateShort()
-    this.vocabRevealed = !this.vocabRevealed
-  },
-  markVocab(known) {
-    vibrateShort()
-    if (this.deckMode === "custom") {
-      const items = this._customDeck && Array.isArray(this._customDeck.items) ? this._customDeck.items : []
-      if (items.length === 0) return
-      const idx = this.vocabIdx % items.length
-      if (items[idx].ok !== !!known) {
-        items[idx].ok = !!known
-        setJson("custom_flashcards", this._customDeck)
-      }
-      this.vocabIdx = (idx + 1) % items.length
-      this.renderVocab()
+    const now = Date.now()
+    if (now - (this._clrManAt || 0) > 3000) {
+      this._clrManAt = now
+      showToast("再点一次确认清空自建词条")
       return
     }
-    const cur = this.vocabIdx % VOCAB_DECK.length
-    const pos = this._mastered.indexOf(cur)
-    if (known && pos < 0) {
-      this._mastered.push(cur)
-      setJson("vocab_mastered", this._mastered)
-    } else if (!known && pos >= 0) {
-      this._mastered.splice(pos, 1)
-      setJson("vocab_mastered", this._mastered)
-    }
-    this.vocabIdx = (cur + 1) % VOCAB_DECK.length
-    this.renderVocab()
+    this._clrManAt = 0
+    this._manual = {}
+    this.manualCount = 0
+    setJson("vocab_manual", {}, () => showToast("已清空自建词条"))
   },
-  resetProgress() {
+  resetVocabProgress() {
     vibrateShort()
     const now = Date.now()
     if (now - (this._resetAt || 0) > 3000) {
       this._resetAt = now
-      showToast("再点一次确认重置进度")
+      showToast("再点一次确认重置背词进度")
       return
     }
     this._resetAt = 0
-    this.vocabIdx = 0
-    if (this.deckMode === "custom") {
-      const items = this._customDeck && Array.isArray(this._customDeck.items) ? this._customDeck.items : []
-      for (let i = 0; i < items.length; i++) items[i].ok = false
-      setJson("custom_flashcards", this._customDeck)
-      this.renderVocab()
-      showToast("已重置自定义词卡进度")
-      return
-    }
-    this._mastered = []
-    setJson("vocab_mastered", [])
-    this.renderVocab()
-    showToast("已重置英语词卡进度")
-  },
-  openSync() {
-    vibrateShort()
-    router.push({uri: "/pages/sync", params: {}})
+    this._prog = {}
+    saveVocabProg({}, () => {
+      saveVocabCfg({streak: 0, lastDay: 0}, (ok, next) => {
+        this._cfg = next
+        this.syncHomeStats()
+        showToast("已重置背词进度")
+      })
+    })
   }
 }
 </script>
@@ -200,44 +1032,248 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.full-w {
+.wrap-txt { width: 100%; }
+.no-shrink { flex-shrink: 0; }
+.full-w { width: 100%; }
+.scroll-clear { width: 100%; height: 100%; flex-direction: column; background-color: transparent; }
+.content-wrap,.search-bar,.daily-card,.res-card,.card,.card-row,.btn-primary,.btn-secondary,.btn-danger,.btn-sm { flex-shrink: 0; }
+.mr-4 { margin-right: 4px; }
+.sec-lbl { width: 100%; font-size: 20px; color: #8a8e94; line-height: 26px; padding: 0 10px; margin: 12px 0 8px 0; }
+.row-title { font-size: 24px; font-weight: bold; color: #ffffff; line-height: 31px; }
+.row-sub { font-size: 18px; color: #969ea8; line-height: 25px; }
+
+.search-bar {
   width: 100%;
-}
-
-.vocab-card {
-  align-items: center;
-  padding-top: 24px;
-  padding-bottom: 24px;
-}
-
-.vocab-word {
-  font-size: 32px;
-  font-weight: bold;
-  color: #ffffff;
-  text-align: center;
-}
-
-.vocab-meaning {
-  width: 100%;
-  background-color: rgba(24, 28, 33, 0.9);
+  min-height: 64px;
+  border-radius: 32px;
+  background-color: #141820;
   border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.16);
-  border-radius: 20px;
-  padding: 14px;
+  border-color: #364152;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  flex-direction: row;
+  align-items: center;
 }
+.search-pill {
+  height: 34px;
+  border-radius: 17px;
+  background-color: #0c62e6;
+  border-width: 1px;
+  border-color: #4a8ff2;
+  padding: 0 12px;
+  margin-right: 10px;
+  align-items: center;
+  justify-content: center;
+}
+.search-pill-txt { font-size: 17px; font-weight: bold; color: #ffffff; }
+.search-ph { font-size: 19px; color: #a4acb6; line-height: 25px; }
 
-.empty-box {
-  padding-top: 26px;
-  padding-bottom: 26px;
+.hero-vocab {
+  width: 100%;
+  flex-shrink: 0;
+  border-radius: 30px;
+  background-color: #0f1520;
+  border-width: 2px;
+  border-color: #334052;
+  margin-bottom: 10px;
 }
+.glass-sheen { width: 100%; height: 74px; object-fit: cover; }
+.hero-vocab-inner { width: 100%; flex-direction: column; padding: 16px 18px; }
 
-.mt-10 {
-  margin-top: 10px;
+.streak-pill {
+  height: 32px;
+  border-radius: 16px;
+  background-color: #1e242d;
+  border-width: 1px;
+  border-color: #3a4350;
+  padding: 0 11px;
+  align-items: center;
+  justify-content: center;
 }
+.streak-on { background-color: #33240a; border-color: #9e6b1d; }
+.streak-txt { font-size: 16px; font-weight: bold; color: #9ea6b0; }
+.streak-txt-on { color: #ffbf47; }
+
+.hero-num { font-size: 46px; font-weight: bold; color: #ffffff; line-height: 60px; }
+.hero-goal { font-size: 20px; color: #8c96a4; margin-left: 6px; margin-top: 18px; }
+.hero-pct { font-size: 18px; font-weight: bold; color: #60a5fa; }
+
+.bar-blue { background-color: #2b86ff; }
+.stat-cell {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #161d29;
+  border-width: 1px;
+  border-color: #2a3340;
+  border-radius: 18px;
+  padding: 8px 4px;
+}
+.stat-val { font-size: 22px; font-weight: bold; color: #ffffff; }
+.stat-lbl { font-size: 15px; color: #8d95a0; margin-top: 2px; }
+
+.act-tile {
+  min-height: 88px;
+  border-radius: 26px;
+  border-width: 2px;
+  padding: 12px 10px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.act-primary { background-color: #0b52bf; border-color: #468bf2; }
+.act-dark { background-color: #161a1f; border-color: #313740; }
+.act-title { font-size: 23px; font-weight: bold; color: #ffffff; line-height: 29px; }
+.act-sub { font-size: 15px; color: #b5bec9; line-height: 20px; }
+
+.daily-card {
+  width: 100%;
+  flex-direction: column;
+  border-radius: 28px;
+  background-color: #14181e;
+  border-width: 2px;
+  border-color: #2f3640;
+  padding: 16px 18px;
+  margin-bottom: 8px;
+}
+.daily-tag { font-size: 17px; font-weight: bold; color: #60a5fa; }
+.daily-more { font-size: 16px; color: #8b94a0; }
+.daily-word { font-size: 30px; font-weight: bold; color: #ffffff; line-height: 44px; }
+.daily-def { font-size: 19px; color: #c4cbd4; line-height: 28px; }
+
+.mode-pill {
+  height: 32px;
+  border-radius: 16px;
+  background-color: #102a4d;
+  border-width: 1px;
+  border-color: #3169b8;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+}
+.mode-pill-txt { font-size: 16px; font-weight: bold; color: #7cc0ff; }
+.mini-act {
+  height: 36px;
+  border-radius: 18px;
+  background-color: #222730;
+  border-width: 1px;
+  border-color: #454d58;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+}
+.mini-danger { background-color: #40161a; border-color: #9e3d42; }
+.mini-act-txt { font-size: 16px; font-weight: bold; color: #ffffff; }
+.query-txt { font-size: 28px; font-weight: bold; color: #ffffff; line-height: 40px; }
+
+.res-card {
+  width: 100%;
+  flex-direction: column;
+  border-radius: 24px;
+  background-color: #15191f;
+  border-width: 1px;
+  border-color: #30363e;
+  padding: 14px 16px;
+  margin-bottom: 8px;
+}
+.res-word { font-size: 25px; font-weight: bold; color: #ffffff; line-height: 35px; }
+.res-def { font-size: 19px; color: #b7bec8; line-height: 28px; }
+
+.src-pill {
+  height: 28px;
+  border-radius: 14px;
+  background-color: #20262f;
+  border-width: 1px;
+  border-color: #3b4450;
+  padding: 0 10px;
+  align-items: center;
+  justify-content: center;
+}
+.src-manual { background-color: #261b40; border-color: #7c5cff; }
+.src-warn { background-color: #3b220b; border-color: #c27824; }
+.src-txt { font-size: 14px; font-weight: bold; color: #dce2ea; }
+
+.lv-pill {
+  height: 30px;
+  border-radius: 15px;
+  padding: 0 10px;
+  border-width: 1px;
+  align-items: center;
+  justify-content: center;
+}
+.lv-none { background-color: #1d2229; border-color: #3b424c; }
+.lv-warn { background-color: #3c181b; border-color: #a84248; }
+.lv-mid { background-color: #0f2c4a; border-color: #2e74bf; }
+.lv-ok { background-color: #0b3323; border-color: #2b8f64; }
+.lv-txt { font-size: 15px; font-weight: bold; color: #ffffff; }
+
+.detail-word { font-size: 34px; font-weight: bold; color: #ffffff; line-height: 48px; }
+.thin-line { width: 100%; height: 1px; background-color: #2d3745; }
+.detail-def { font-size: 21px; color: #e2e7ee; line-height: 31px; }
+
+.btn-fav-on { background-color: #3b290a; border-color: #d4962a; }
+.btn-warn-on { background-color: #3c171a; border-color: #b5454b; }
+
+.form-badge {
+  height: 30px;
+  border-radius: 15px;
+  background-color: #132c4c;
+  border-width: 1px;
+  border-color: #3470bf;
+  padding: 0 10px;
+  align-items: center;
+  justify-content: center;
+}
+.form-badge-txt { font-size: 15px; font-weight: bold; color: #82c4ff; }
+
+.tab-btn {
+  height: 46px;
+  border-radius: 23px;
+  background-color: #171b21;
+  border-width: 1px;
+  border-color: #323841;
+  align-items: center;
+  justify-content: center;
+}
+.tab-on { background-color: #0c58cc; border-color: #4d92f2; }
+.tab-txt { font-size: 18px; font-weight: bold; color: #ffffff; }
+
+.input-card { min-height: 82px; justify-content: center; }
+.input-val { font-size: 21px; color: #e2e7ee; line-height: 28px; }
 
 @media screen and (shape: pill-shaped) {
-  .vocab-word {
-    font-size: 22px;
-  }
+  .sec-lbl { font-size: 14px; line-height: 19px; padding: 0 6px; }
+  .row-title { font-size: 17px; line-height: 22px; }
+  .row-sub { font-size: 13px; line-height: 18px; }
+  .search-bar { min-height: 48px; border-radius: 24px; padding: 6px 8px; }
+  .search-pill { height: 26px; border-radius: 13px; padding: 0 7px; margin-right: 6px; }
+  .search-pill-txt { font-size: 12px; }
+  .search-ph { font-size: 13px; line-height: 18px; }
+  .hero-vocab { border-radius: 20px; }
+  .hero-vocab-inner { padding: 11px 10px; }
+  .hero-num { font-size: 32px; line-height: 36px; }
+  .hero-goal { font-size: 13px; margin-top: 12px; }
+  .hero-pct { font-size: 12px; }
+  .streak-pill { height: 24px; border-radius: 12px; padding: 0 7px; }
+  .streak-txt { font-size: 11px; }
+  .stat-cell { border-radius: 12px; padding: 5px 2px; }
+  .stat-val { font-size: 15px; }
+  .stat-lbl { font-size: 10px; }
+  .act-tile { min-height: 66px; border-radius: 18px; padding: 8px 4px; }
+  .act-title { font-size: 15px; line-height: 20px; }
+  .act-sub { font-size: 11px; line-height: 15px; }
+  .daily-card { border-radius: 20px; padding: 10px 10px; }
+  .daily-tag, .daily-more { font-size: 12px; }
+  .daily-word { font-size: 21px; line-height: 26px; }
+  .daily-def { font-size: 14px; line-height: 19px; }
+  .query-txt { font-size: 20px; line-height: 25px; }
+  .res-card { border-radius: 18px; padding: 10px 10px; }
+  .res-word { font-size: 18px; line-height: 23px; }
+  .res-def { font-size: 14px; line-height: 19px; }
+  .detail-word { font-size: 23px; line-height: 28px; }
+  .detail-def { font-size: 15px; line-height: 21px; }
+  .tab-btn { height: 36px; border-radius: 18px; }
+  .tab-txt { font-size: 12px; }
+  .input-val { font-size: 15px; line-height: 21px; }
 }
 </style>

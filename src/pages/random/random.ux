@@ -77,8 +77,24 @@ export default {
   runRandom() {
     vibrateShort()
     if (this.randTab === "dice") {
+      if (this.randRolling) return
       this.randSub = "六面骰子"
-      this.diceVal = 1 + Math.floor(Math.random() * 6)
+      this.randRolling = true
+      const start = Date.now()
+      let lastSwap = 0
+      this._slotTimer = setInterval(() => {
+        const elapsed = Date.now() - start
+        const stepMs = 32 + Math.floor((elapsed / 520) * 110)
+        if (elapsed - lastSwap >= stepMs) {
+          lastSwap = elapsed
+          this.diceVal = 1 + Math.floor(Math.random() * 6)
+        }
+        if (elapsed >= 520) {
+          this.stopSlot()
+          this.diceVal = 1 + Math.floor(Math.random() * 6)
+          vibrateShort()
+        }
+      }, 16)
     } else if (this.randTab === "coin") {
       this.randSub = "抛硬币"
       this.randResult = Math.random() < 0.5 ? "正面 (阳)" : "反面 (阴)"
@@ -92,16 +108,23 @@ export default {
       if (this.randRolling) return
       this.randSub = "三位数字滚动抽奖"
       this.randRolling = true
-      let ticks = 0
+      const start = Date.now()
+      let lastSwap = 0
       this._slotTimer = setInterval(() => {
-        const n = Math.floor(Math.random() * 1000)
-        this.randResult = n < 10 ? "00" + n : n < 100 ? "0" + n : "" + n
-        ticks++
-        if (ticks >= 12) {
+        const elapsed = Date.now() - start
+        const stepMs = 16 + Math.floor((elapsed / 900) * 120)
+        if (elapsed - lastSwap >= stepMs) {
+          lastSwap = elapsed
+          const n = Math.floor(Math.random() * 1000)
+          this.randResult = n < 10 ? "00" + n : n < 100 ? "0" + n : "" + n
+        }
+        if (elapsed >= 900) {
           this.stopSlot()
+          const finalN = Math.floor(Math.random() * 1000)
+          this.randResult = finalN < 10 ? "00" + finalN : finalN < 100 ? "0" + finalN : "" + finalN
           vibrateLong()
         }
-      }, 75)
+      }, 16)
     }
   }
 }

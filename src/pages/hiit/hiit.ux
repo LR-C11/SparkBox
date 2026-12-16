@@ -18,6 +18,9 @@
         <div class="card col-center timer-hero {{phaseClass}}">
           <text class="phase-txt">{{ phaseLabel }}</text>
           <text class="timer-big mt-6">{{ timeDisplay }}</text>
+          <div class="bar-track mt-8">
+            <div class="bar-fill" style="width: {{progressPct}}%; background-color: {{phase === 'rest' ? '#19ce79' : phase === 'done' ? '#7c5cff' : phase === 'quick' ? '#2b86ff' : '#ff9500'}};"></div>
+          </div>
           <text class="text-xs mt-6">{{ subStatus }}</text>
 
           <div class="row-between mt-10 full-w">
@@ -119,6 +122,7 @@ export default {
     quickMin: 3,
     quickLabel: "泡茶计时",
     remainSec: 20,
+    progressPct: 100,
     timeDisplay: "00:20",
     hiitPresets: [
       {name: "Tabata 20/10", w: 20, r: 10, n: 8},
@@ -195,18 +199,31 @@ export default {
     }
     this.running = true
     setKeepScreenOn(true)
+    this._segTotalMs = this.getSegTotalMs()
+    this._segEndAt = Date.now() + this.remainSec * 1000
     this.syncDisplay()
-    this._timer = setInterval(() => this.onTick(), 1000)
+    this._timer = setInterval(() => this.onFrame(), 16)
   },
-  onTick() {
-    if (this.remainSec > 1) {
-      this.remainSec--
-      if (this.remainSec <= 3) vibrateShort()
-      this.syncDisplay()
+  getSegTotalMs() {
+    if (this.mode === "quick") return Math.max(1000, this.quickMin * 60 * 1000)
+    return Math.max(1000, (this.phase === "rest" ? this.restSec : this.workSec) * 1000)
+  },
+  onFrame() {
+    const remMs = this._segEndAt - Date.now()
+    if (remMs > 0) {
+      const pct = Math.max(0, Math.min(100, Math.round((remMs / Math.max(1000, this._segTotalMs)) * 100)))
+      if (pct !== this.progressPct) this.progressPct = pct
+      const sec = Math.ceil(remMs / 1000)
+      if (sec !== this.remainSec) {
+        this.remainSec = sec
+        if (sec <= 3) vibrateShort()
+        this.syncDisplay()
+      }
       return
     }
     if (this.mode === "quick") {
       this.remainSec = 0
+      this.progressPct = 0
       this.pauseTimer()
       vibrateLong()
       showToast(this.quickLabel + " 时间到！")
@@ -216,6 +233,7 @@ export default {
     if (this.phase === "work") {
       if (this.curRound >= this.totalRounds) {
         this.remainSec = 0
+        this.progressPct = 0
         this.phase = "done"
         this.pauseTimer()
         vibrateLong()
@@ -223,16 +241,25 @@ export default {
       } else if (this.restSec > 0) {
         this.phase = "rest"
         this.remainSec = this.restSec
+        this._segTotalMs = this.getSegTotalMs()
+        this._segEndAt = Date.now() + this._segTotalMs
+        this.progressPct = 100
         vibrateLong()
       } else {
         this.curRound++
         this.remainSec = this.workSec
+        this._segTotalMs = this.getSegTotalMs()
+        this._segEndAt = Date.now() + this._segTotalMs
+        this.progressPct = 100
         vibrateLong()
       }
     } else {
       this.curRound++
       this.phase = "work"
       this.remainSec = this.workSec
+      this._segTotalMs = this.getSegTotalMs()
+      this._segEndAt = Date.now() + this._segTotalMs
+      this.progressPct = 100
       vibrateLong()
     }
     this.syncDisplay()
@@ -247,6 +274,7 @@ export default {
       this.curRound = 1
       this.remainSec = this.workSec
     }
+    this.progressPct = 100
     this.syncDisplay()
   },
   applyHiitPreset(p) {
@@ -300,22 +328,22 @@ export default {
 
 .hero-work {
   background-color: #2b1a10;
-  border-color: rgba(255, 149, 0, 0.55);
+  border-color: #965e0e;
 }
 
 .hero-rest {
   background-color: #102b1e;
-  border-color: rgba(25, 206, 121, 0.55);
+  border-color: #187d51;
 }
 
 .hero-quick {
-  background-color: rgba(16, 26, 45, 0.88);
-  border-color: rgba(155, 185, 230, 0.34);
+  background-color: #0e1728;
+  border-color: #435063;
 }
 
 .hero-done {
   background-color: #1d1536;
-  border-color: rgba(124, 92, 255, 0.6);
+  border-color: #5342a5;
 }
 
 .phase-txt {

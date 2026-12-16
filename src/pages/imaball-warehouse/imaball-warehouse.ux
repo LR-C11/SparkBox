@@ -13,40 +13,44 @@
       <div class="tab-content">
         <text class="tab-title">道具</text>
         <scroll class="items-container" scroll-y="true" bounces="true">
-          <block for="{{ items }}">
-            <div class="inv-item inv-item-border-{{ $item.rarity }}">
-              <div class="inv-info">
-                <text class="inv-name">{{ $item.name }} x{{ $item.count }}</text>
-                <text class="inv-desc">{{ $item.description }}</text>
-                <text class="inv-value">价值: {{ $item.value }}</text>
+          <div class="list-pad">
+            <block for="{{ items }}">
+              <div class="inv-item inv-item-border-{{ $item.rarity }}">
+                <div class="inv-info">
+                  <text class="inv-name">{{ $item.name }} x{{ $item.count }}</text>
+                  <text class="inv-desc">{{ $item.description }}</text>
+                  <text class="inv-value">价值: {{ $item.value }}</text>
+                </div>
+                <div class="inv-btns">
+                  <input type="button" class="inv-btn" value="带入" @click="takeItem('items', $idx)"></input>
+                  <input type="button" class="inv-btn inv-btn-second" value="售出" @click="sellItem('items', $idx)"></input>
+                </div>
               </div>
-              <div class="inv-btns">
-                <input type="button" class="inv-btn" value="带入" @click="takeItem('items', $idx)"></input>
-                <input type="button" class="inv-btn" value="售出" @click="sellItem('items', $idx)"></input>
-              </div>
-            </div>
-          </block>
-          <text class="empty-hint" if="{{ items.length === 0 }}">没有道具</text>
+            </block>
+            <text class="empty-hint" if="{{ items.length === 0 }}">没有道具</text>
+          </div>
         </scroll>
       </div>
 
       <div class="tab-content">
         <text class="tab-title">变卖物</text>
         <scroll class="items-container" scroll-y="true" bounces="true">
-          <block for="{{ sellables }}">
-            <div class="inv-item inv-item-border-{{ $item.rarity }}">
-              <div class="inv-info">
-                <text class="inv-name">{{ $item.name }} x{{ $item.count }}</text>
-                <text class="inv-desc">{{ $item.description }}</text>
-                <text class="inv-value">价值: {{ $item.value }}</text>
+          <div class="list-pad">
+            <block for="{{ sellables }}">
+              <div class="inv-item inv-item-border-{{ $item.rarity }}">
+                <div class="inv-info">
+                  <text class="inv-name">{{ $item.name }} x{{ $item.count }}</text>
+                  <text class="inv-desc">{{ $item.description }}</text>
+                  <text class="inv-value">价值: {{ $item.value }}</text>
+                </div>
+                <div class="inv-btns">
+                  <input type="button" class="inv-btn" value="带入" @click="takeItem('sellables', $idx)"></input>
+                  <input type="button" class="inv-btn inv-btn-second" value="售出" @click="sellItem('sellables', $idx)"></input>
+                </div>
               </div>
-              <div class="inv-btns">
-                <input type="button" class="inv-btn" value="带入" @click="takeItem('sellables', $idx)"></input>
-                <input type="button" class="inv-btn" value="售出" @click="sellItem('sellables', $idx)"></input>
-              </div>
-            </div>
-          </block>
-          <text class="empty-hint" if="{{ sellables.length === 0 }}">没有变卖物</text>
+            </block>
+            <text class="empty-hint" if="{{ sellables.length === 0 }}">没有变卖物</text>
+          </div>
         </scroll>
       </div>
     </swiper>
@@ -155,82 +159,89 @@ export default {
 <style>
 .inventory-page {
   flex-direction: column;
-  width: 336px;
-  height: 480px;
+  width: 100%;
+  height: 100%;
   background-color: #000000;
 }
 
 .title-bar {
-  width: 336px;
-  height: 80px;
+  width: 100%;
+  height: 76px;
   background-color: #000000;
   flex-direction: row;
   justify-content: space-between;
   align-items: center;
-  padding-left: 15px;
-  padding-right: 15px;
+  padding: 0 18px;
   border-width: 1px;
   border-color: rgba(255, 255, 255, 0.22);
 }
 
 .back-text {
-  font-size: 30px;
+  font-size: 26px;
   color: #ffffff;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.14);
 }
 
 .page-title {
-  font-size: 35px;
+  font-size: 32px;
   color: #ffffff;
   font-weight: bold;
 }
 
 .coins-bar {
-  width: 336px;
-  height: 40px;
-  background-color: rgba(0, 0, 0, 0.5);
+  width: 100%;
+  height: 38px;
+  background-color: #000000;
   flex-direction: row;
   justify-content: center;
   align-items: center;
 }
 
 .coins-text {
-  font-size: 28px;
-  color: #ffffff;
+  font-size: 26px;
+  color: #ffd700;
   font-weight: bold;
 }
 
 .inventory-swiper {
-  width: 336px;
-  height: 360px;
+  width: 100%;
+  flex: 1;
 }
 
 .tab-content {
-  width: 336px;
-  height: 360px;
+  width: 100%;
+  height: 100%;
   flex-direction: column;
 }
 
 .tab-title {
-  width: 336px;
+  width: 100%;
   height: 40px;
   line-height: 40px;
   text-align: center;
-  font-size: 28px;
+  font-size: 26px;
   color: #ffffff;
   background-color: #111111;
 }
 
 .items-container {
-  width: 336px;
-  height: 320px;
+  width: 100%;
+  flex: 1;
   flex-direction: column;
 }
 
+.list-pad {
+  width: 100%;
+  flex-direction: column;
+  padding: 10px 18px 28px 18px;
+}
+
 .inv-item {
-  width: 280px;
-  margin-left: 28px;
-  margin-top: 15px;
-  padding: 15px;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 14px;
   background-color: #1a1a1a;
   border-radius: 0px;
   border-width: 2px;
@@ -239,53 +250,57 @@ export default {
 }
 
 .inv-info {
-  width: 250px;
+  width: 100%;
   flex-direction: column;
   margin-bottom: 10px;
 }
 
 .inv-name {
-  font-size: 28px;
+  font-size: 26px;
   color: #ffffff;
   font-weight: bold;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 
 .inv-desc {
-  font-size: 22px;
+  font-size: 21px;
   color: #cccccc;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
   lines: 2;
   text-overflow: ellipsis;
 }
 
 .inv-value {
-  font-size: 22px;
-  color: #ffffff;
+  font-size: 21px;
+  color: #ffd700;
 }
 
 .inv-btns {
-  width: 250px;
-  flex-direction: column;
+  width: 100%;
+  flex-direction: row;
+  justify-content: space-between;
 }
 
 .inv-btn {
-  width: 250px;
-  height: 50px;
+  flex: 1;
+  height: 48px;
   background-color: #333333;
   color: #ffffff;
-  font-size: 25px;
+  font-size: 24px;
   border-radius: 0px;
   border-width: 0px;
-  margin-top: 8px;
+}
+
+.inv-btn-second {
+  margin-left: 10px;
 }
 
 .empty-hint {
-  width: 336px;
+  width: 100%;
   height: 100px;
   line-height: 100px;
   text-align: center;
-  font-size: 25px;
+  font-size: 24px;
   color: #666666;
 }
 
@@ -294,4 +309,100 @@ export default {
 .inv-item-border-purple { border-color: rgba(186, 85, 211, 0.6); }
 .inv-item-border-red { border-color: rgba(220, 20, 60, 0.7); }
 .inv-item-border-gold { border-color: rgba(255, 215, 0, 0.8); }
+
+@media screen and (shape: pill-shaped) {
+  .title-bar {
+    height: 88px;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 24px 10px 6px 10px;
+  }
+  .back-text {
+    font-size: 16px;
+    padding: 4px 14px;
+    margin-bottom: 4px;
+  }
+  .page-title {
+    font-size: 20px;
+  }
+  .coins-bar {
+    height: 28px;
+  }
+  .coins-text {
+    font-size: 17px;
+  }
+  .tab-title {
+    height: 30px;
+    line-height: 30px;
+    font-size: 18px;
+  }
+  .list-pad {
+    padding: 8px 8px 66px 8px;
+  }
+  .inv-item {
+    padding: 10px;
+    margin-bottom: 8px;
+  }
+  .inv-name {
+    font-size: 18px;
+  }
+  .inv-desc,
+  .inv-value {
+    font-size: 14px;
+  }
+  .inv-btn {
+    height: 38px;
+    font-size: 16px;
+  }
+  .inv-btn-second {
+    margin-left: 8px;
+  }
+  .empty-hint {
+    font-size: 18px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .title-bar {
+    height: 90px;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 18px 80px 6px 80px;
+  }
+  .back-text {
+    font-size: 19px;
+    padding: 4px 16px;
+    margin-bottom: 4px;
+  }
+  .page-title {
+    font-size: 25px;
+  }
+  .coins-bar {
+    height: 32px;
+  }
+  .coins-text {
+    font-size: 22px;
+  }
+  .tab-title {
+    height: 34px;
+    line-height: 34px;
+    font-size: 22px;
+  }
+  .list-pad {
+    padding: 10px 54px 92px 54px;
+  }
+  .inv-name {
+    font-size: 23px;
+  }
+  .inv-desc,
+  .inv-value {
+    font-size: 18px;
+  }
+  .inv-btn {
+    height: 44px;
+    font-size: 21px;
+  }
+}
 </style>

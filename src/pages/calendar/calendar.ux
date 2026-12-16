@@ -174,15 +174,15 @@ export default {
   width: 58px;
   height: 58px;
   border-radius: 29px;
-  background-color: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background-color: #1a1a1a;
+  border: 1px solid #3b3f43;
   align-items: center;
   justify-content: center;
 }
 
 .month-nav-ic {
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
 }
 
 .month-title {
@@ -194,7 +194,7 @@ export default {
 
 .month-sub {
   font-size: 21px;
-  color: rgba(255, 255, 255, 0.62);
+  color: #a6a8aa;
   margin-top: 4px;
   text-align: center;
 }
@@ -214,7 +214,7 @@ export default {
   width: 14.2%;
   font-size: 22px;
   font-weight: bold;
-  color: rgba(255, 255, 255, 0.65);
+  color: #adafb1;
   text-align: center;
 }
 
@@ -257,7 +257,7 @@ export default {
 
 .cal-sub {
   font-size: 17px;
-  color: rgba(255, 255, 255, 0.72);
+  color: #bebfc0;
   text-align: center;
   lines: 1;
   margin-top: 2px;

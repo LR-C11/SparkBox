@@ -2,11 +2,11 @@
 
 <template>
   <stack class="page-stack">
-    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-
     <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <stack class="scroll-glow-wrap">
+        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
       <div class="content-wrap">
-        <div if="{{mode !== 'memory' && mode !== 'skills'}}" class="col-full">
+        <div if="{{mode !== 'memory' && mode !== 'skills' && mode !== 'sessions'}}" class="col-full">
         <text class="section-label">联网方式</text>
         <div class="card">
           <text class="text-xs">支持插件代理联网，也可在连接 AstroBox 时切「手表直连」</text>
@@ -28,6 +28,32 @@
               <text class="btn-sm-text">{{ webSearch ? "已开启" : "已关闭" }}</text>
             </div>
           </div>
+          <div class="row-between mt-10">
+            <text class="text-sm">Agent 操作手表工具</text>
+            <div class="btn-sm {{agentEnabled ? 'btn-sm-active' : ''}}" onclick="toggleAgent">
+              <text class="btn-sm-text">{{ agentEnabled ? "已开启" : "已关闭" }}</text>
+            </div>
+          </div>
+        </div>
+
+        <text class="section-label">Agent 安全与调用审计</text>
+        <div class="card" onclick="openAgentPerms">
+          <div class="row-between">
+            <div class="col flex-1">
+              <text class="text-md">Agent 权限管理</text>
+              <text class="text-xs mt-4">{{ permSummaryText }}</text>
+            </div>
+            <text class="text-md">></text>
+          </div>
+        </div>
+        <div class="card" onclick="openAgentLogs">
+          <div class="row-between">
+            <div class="col flex-1">
+              <text class="text-md">AI 调用记录</text>
+              <text class="text-xs mt-4">{{ logSummaryText }}</text>
+            </div>
+            <text class="text-md">></text>
+          </div>
         </div>
 
         <text class="section-label">模型供应商 ({{ providers.length }}/5 · 插件同步)</text>
@@ -38,6 +64,7 @@
 
         <div
           for="{{p in providers}}"
+          tid="id"
           class="card {{p.id === activeId ? 'card-active' : ''}}"
         >
           <div class="row-between" onclick="pickProvider(p.id)">
@@ -57,7 +84,31 @@
         </div>
         </div>
 
-        <div if="{{mode !== 'memory'}}" class="col-full">
+        <div if="{{mode === 'sessions'}}" class="col-full">
+        <text class="section-label">会话记录 ({{ sessionRows.length }}/10 · 跨对话自动衔接)</text>
+        <div class="row-between mb-8">
+          <div class="btn-ai-soft flex-1 mr-6" onclick="startNewFromMgr"><text class="btn-text">+ 新对话</text></div>
+          <div class="btn-sm" onclick="switchToMemoryMode"><text class="btn-sm-text">记忆({{ memoryList.length }})</text></div>
+        </div>
+        <div if="{{sessionRows.length === 0}}" class="card">
+          <text class="text-sm">暂无历史会话</text>
+        </div>
+        <div
+          for="{{s in sessionRows}}"
+          tid="id"
+          class="card {{s.id === activeSessionId ? 'card-active' : ''}}"
+        >
+          <div class="row-between">
+            <div class="col flex-1" onclick="pickSession(s.id)">
+              <text class="text-md url-line">{{ s.title }}</text>
+              <text class="text-xs mt-4">{{ s.count }} 条消息{{ s.summary ? " · " + s.summary : "" }}</text>
+            </div>
+            <div class="mem-del" onclick="removeSession(s.id)"><text class="mem-del-txt">删</text></div>
+          </div>
+        </div>
+        </div>
+
+        <div if="{{mode !== 'memory' && mode !== 'sessions'}}" class="col-full">
         <text class="section-label">已导入 Skills ({{ skillRows.length }}/5 · 启用 {{ activeSkillIds.length }}/5)</text>
         <div if="{{activeSkillIds.length > 0}}" class="btn-sm mb-8" onclick="clearActiveSkills">
           <text class="btn-sm-text">切回默认助手 (停用全部)</text>
@@ -76,13 +127,13 @@
           </div>
           <text class="text-xs mt-4" onclick="toggleSkillActive(sk.id)">{{ sk.desc }}</text>
           <div class="row-between mt-8">
-            <text class="text-xs">{{ sk.promptLen }} 字指令</text>
+            <text class="text-xs">{{ sk.promptLen }}/1250 字指令</text>
             <div class="btn-sm" onclick="removeSkill(sk.id)"><text class="btn-sm-text text-red">删除</text></div>
           </div>
         </div>
         </div>
 
-        <div if="{{mode !== 'skills'}}" class="col-full">
+        <div if="{{mode !== 'skills' && mode !== 'sessions'}}" class="col-full">
         <text class="section-label">长期记忆管理 ({{ memoryList.length }}/24)</text>
         <div class="card">
           <div class="row-between">
@@ -111,7 +162,7 @@
         </div>
         </div>
 
-        <div if="{{mode !== 'memory' && mode !== 'skills'}}" class="col-full">
+        <div if="{{mode !== 'memory' && mode !== 'skills' && mode !== 'sessions'}}" class="col-full">
         <text class="section-label">用量统计</text>
         <div class="card">
           <text if="{{statRows.length === 0}}" class="text-xs">暂无调用记录</text>
@@ -128,10 +179,11 @@
         </div>
         </div>
       </div>
+      </stack>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
-    <sb-header title="{{mode === 'memory' ? '记忆管理' : (mode === 'skills' ? 'Skills 管理' : 'AI 设置')}}"></sb-header>
+    <sb-header title="{{mode === 'memory' ? '记忆管理' : (mode === 'skills' ? 'Skills 管理' : (mode === 'sessions' ? '会话记录' : 'AI 设置'))}}"></sb-header>
   </stack>
 </template>
 
@@ -142,12 +194,12 @@ import {
   loadAiConfig,
   saveAiConfig,
   loadAiSkills,
-  saveAiSkills,
-  maskApiKey,
+  normalizeAiSkills,
   loadAiMemory,
   saveAiMemory,
   mergeMemoryList,
-  loadAiStats
+  loadAiSessions,
+  saveAiSessions
 } from "../../common/utils/ai-store"
 import {
   initAiInterconnect,
@@ -156,26 +208,31 @@ import {
   runAiLinkTest,
   subscribeAiEvents
 } from "../../common/utils/interconnect-ai"
-import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
 
 export default {
   protected: {
-    mode: ""
+    mode: "",
+    activeSessionId: ""
   },
   private: {
     connMode: "plugin",
     webSearch: true,
+    agentEnabled: true,
     activeId: "",
     providers: [],
     activeSkillIds: [],
     skillItems: [],
     skillRows: [],
+    sessionRows: [],
     memoryEnabled: true,
     autoMemory: true,
     memoryList: [],
     memoryRows: [],
     statRows: [],
-    linkDiagText: "通道待检测"
+    linkDiagText: "通道待检测",
+    permSummaryText: "已启用 24/24 项读写与工具权限",
+    logSummaryText: "暂无调用记录 · 点击查看详情"
   },
   onInit() {
     initAiInterconnect()
@@ -215,9 +272,19 @@ export default {
     loadAiMemory((mem) => {
       this.applyMemoryList(mem)
     })
-    loadAiStats((st) => {
+    loadAiSessions((list) => {
+      this._sessions = Array.isArray(list) ? list : []
+      this.sessionRows = this._sessions.map((s) => ({
+        id: s.id,
+        title: s.title || "新会话",
+        count: Array.isArray(s.messages) ? s.messages.length : 0,
+        summary: String(s.summary || "").slice(0, 26)
+      }))
+    })
+    getJson("ai_stats", {}, (raw) => {
+      const st = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}
       const rows = []
-      const keys = Object.keys(st || {})
+      const keys = Object.keys(st)
       for (let i = 0; i < keys.length; i++) {
         const k = keys[i]
         const v = st[k] || {}
@@ -225,11 +292,21 @@ export default {
       }
       this.statRows = rows
     })
+    getJson("ai_audit_log", null, (box) => {
+      const n = box && Array.isArray(box.items) ? box.items.length : 0
+      this.logSummaryText = n > 0 ? `最近 ${n} 条操作记录 · 点击查看详情` : "暂无调用记录 · 点击查看详情"
+    })
   },
   applyConfig(cfg) {
     this._cfg = cfg || {}
     this.connMode = cfg && cfg.connMode === "fetch" ? "fetch" : "plugin"
     this.webSearch = !cfg || cfg.webSearch !== false
+    this.agentEnabled = !cfg || cfg.agentEnabled !== false
+    const ad = cfg && Array.isArray(cfg.agentDenied) ? cfg.agentDenied : []
+    const onCnt = Math.max(0, 24 - ad.length)
+    this.permSummaryText = this.agentEnabled && ad.indexOf("master") < 0
+      ? `总开关已开 · 已启用 ${onCnt}/24 项权限`
+      : `总开关已关闭 · 独立开启 ${onCnt}/24 项`
     this.activeId = (cfg && cfg.activeId) || ""
     this.memoryEnabled = !cfg || cfg.memoryEnabled !== false
     this.autoMemory = !cfg || cfg.autoMemory !== false
@@ -238,9 +315,17 @@ export default {
       name: p.name,
       model: p.model,
       baseUrl: p.baseUrl,
-      maskedKey: maskApiKey(p.apiKey)
+      maskedKey: this.maskKey(p.apiKey)
     }))
     this.providers = list
+  },
+  maskKey(key) {
+    const s = String(key || "").trim()
+    return !s ? "未配置" : s.length <= 8 ? "****" : s.slice(0, 4) + "****" + s.slice(-4)
+  },
+  saveSkillsStore(store, cb) {
+    const norm = normalizeAiSkills(store)
+    setJson("ai_skills", norm, (ok) => cb && cb(!!ok, norm))
   },
   applySkills(skStore) {
     const st = skStore && typeof skStore === "object" ? skStore : {activeId: "", activeIds: [], items: []}
@@ -271,14 +356,14 @@ export default {
       ids.push(sid)
       added = true
     }
-    saveAiSkills({activeIds: ids, activeId: ids[0] || "", items: this.skillItems.slice()}, (ok, norm) => {
+    this.saveSkillsStore({activeIds: ids, activeId: ids[0] || "", items: this.skillItems.slice()}, (ok, norm) => {
       this.applySkills(norm)
       showToast(added ? `已激活 (${ids.length}/5)` : ids.length ? `已停用 (剩余 ${ids.length}/5)` : "已切回默认助手")
     })
   },
   clearActiveSkills() {
     vibrateShort()
-    saveAiSkills({activeIds: [], activeId: "", items: this.skillItems.slice()}, (ok, norm) => {
+    this.saveSkillsStore({activeIds: [], activeId: "", items: this.skillItems.slice()}, (ok, norm) => {
       this.applySkills(norm)
       showToast("已切回默认助手")
     })
@@ -287,7 +372,7 @@ export default {
     vibrateShort()
     const rest = this.skillItems.filter((s) => s.id !== sid)
     const nextIds = this.activeSkillIds.filter((id) => id !== sid)
-    saveAiSkills({activeIds: nextIds, activeId: nextIds[0] || "", items: rest}, (ok, norm) => {
+    this.saveSkillsStore({activeIds: nextIds, activeId: nextIds[0] || "", items: rest}, (ok, norm) => {
       this.applySkills(norm)
       showToast("已删除该 Skill")
     })
@@ -386,15 +471,63 @@ export default {
   toggleWebSearch() {
     vibrateShort()
     this.webSearch = !this.webSearch
-    saveAiConfig({webSearch: this.webSearch}, () => {
+    const ad = ((this._cfg && this._cfg.agentDenied) || []).filter((x) => x !== "web_search")
+    if (!this.webSearch) ad.push("web_search")
+    saveAiConfig({webSearch: this.webSearch, agentDenied: ad}, (ok, norm) => {
+      if (norm) this.applyConfig(norm)
       showToast(this.webSearch ? "已开启联网搜索" : "已关闭联网搜索")
     })
+  },
+  toggleAgent() {
+    vibrateShort()
+    this.agentEnabled = !this.agentEnabled
+    const ad = ((this._cfg && this._cfg.agentDenied) || []).filter((x) => x !== "master")
+    if (!this.agentEnabled) ad.push("master")
+    saveAiConfig({agentEnabled: this.agentEnabled, agentDenied: ad}, (ok, norm) => {
+      if (norm) this.applyConfig(norm)
+      showToast(this.agentEnabled ? "已开启 Agent 执行模式" : "已关闭 Agent 本地操作")
+    })
+  },
+  openAgentPerms() {
+    vibrateShort()
+    router.push({uri: "/pages/ai-audit", params: {mode: "perms"}})
+  },
+  openAgentLogs() {
+    vibrateShort()
+    router.push({uri: "/pages/ai-audit", params: {mode: "logs"}})
   },
   clearMemory() {
     vibrateShort()
     saveAiMemory([], () => {
       this.applyMemoryList([])
       showToast("记忆已清空")
+    })
+  },
+  pickSession(sid) {
+    vibrateShort()
+    setJson("ai_pick_session", {id: sid, ts: Date.now()}, () => router.back())
+  },
+  startNewFromMgr() {
+    vibrateShort()
+    setJson("ai_pick_session", {id: "__new__", ts: Date.now()}, () => router.back())
+  },
+  switchToMemoryMode() {
+    vibrateShort()
+    this.mode = "memory"
+  },
+  removeSession(sid) {
+    vibrateShort()
+    const next = (this._sessions || []).filter((s) => s.id !== sid)
+    this._sessions = next
+    this.sessionRows = next.map((s) => ({
+      id: s.id,
+      title: s.title || "新会话",
+      count: Array.isArray(s.messages) ? s.messages.length : 0,
+      summary: String(s.summary || "").slice(0, 26)
+    }))
+    saveAiSessions(next, () => {
+      if (this.activeSessionId === sid) setJson("ai_pick_session", {id: next[0] ? next[0].id : "__new__", ts: Date.now()})
+      showToast("已删除该会话")
     })
   },
   resetStats() {
@@ -408,13 +541,7 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.bg-glow-top {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 210px;
-}
+.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
 
 .url-line {
   lines: 1;
@@ -427,9 +554,9 @@ export default {
   align-items: center;
   justify-content: space-between;
   border-radius: 16px;
-  background-color: rgba(16, 20, 26, 0.9);
+  background-color: #0e1217;
   border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.14);
+  border-color: #373a3e;
   padding: 10px 12px;
 }
 
@@ -443,7 +570,7 @@ export default {
   width: 38px;
   height: 38px;
   border-radius: 19px;
-  background-color: rgba(236, 44, 48, 0.72);
+  background-color: #aa2023;
   align-items: center;
   justify-content: center;
   margin-left: 8px;
@@ -463,9 +590,9 @@ export default {
 .btn-ai-soft {
   height: 68px;
   border-radius: 34px;
-  background-color: rgba(45, 118, 235, 0.18);
+  background-color: #08152a;
   border-width: 1px;
-  border-color: rgba(165, 212, 255, 0.38);
+  border-color: #4c6174;
   justify-content: center;
   align-items: center;
   padding: 0 20px;

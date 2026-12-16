@@ -1,6 +1,6 @@
 # SparkBox Companion — AstroBox 配套插件
 
-本目录为 **SparkBox（方寸之间）**（`com.lrc.sparkbox`）配套的 **AstroBox** 插件，本项目部分功能需通过该 AstroBox 插件进行同步。当前版本 **`v1.0.12`**，由开发者 **LRC** 维护，遵循 **GNU AGPL-3.0** 协议。
+本目录为 **SparkBox（方寸之间）**（`com.lrc.sparkbox`）配套的 **AstroBox** 插件，本项目部分功能需通过该 AstroBox 插件进行同步。当前版本 **`v1.0.28`**，由开发者 **LRC** 维护，遵循 **PolyForm Noncommercial 1.0.0** 协议（详见根目录 `LICENSE`）。
 
 ## 目录说明
 
@@ -14,6 +14,7 @@
 ## 主要功能
 
 - **设备管理与握手**：自动发现已连接设备、注册 `com.lrc.sparkbox` 互联监听、检测手环端版本与协议能力、支持多设备切换与一键拉起手环端应用。
+- **AI 助手中转与 Skills**：支持多供应商 API 配置管理与从手表自动回读 API Key、联网 Web Search 搜索、解析导入最多 5 个自定义 Skills（支持 UTF-8 / GBK / ZIP），以及手表端 AI Agent 读写联动中转。
 - **电子书同步**：支持本地导入 **TXT / EPUB / DOCX / MD / HTML**（自动识别 UTF-8 / GB18030 / GBK / Big5 / UTF-16 与章节目录），提供三档速度与多档分包选择。
 - **日常数据同步**：
   - 便签推送与手环端导出回传
@@ -38,4 +39,4 @@ python scripts/build_dist.py --package
 
 构建产物（已在 `.gitignore` 中排除，不提交到 Git 历史）：
 - `dist/plugin.wasm`、`dist/manifest.json`、`dist/icon.png`
-- `SparkBox-Companion-1.0.12.abp`（可直接导入手机/桌面端 AstroBox 安装）
+- `SparkBox-Companion-1.0.28.abp`（可直接导入手机/桌面端 AstroBox 安装）

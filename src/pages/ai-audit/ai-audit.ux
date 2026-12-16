@@ -1,0 +1,754 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll id="auditScroll" class="scroll-body" scroll-y="true" bounces="true">
+      <stack class="scroll-glow-wrap">
+        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <div class="content-wrap">
+        <div if="{{mode !== 'logs' && !detailPerm}}" class="col-full">
+          <div class="status-banner {{masterOn ? 'banner-ok' : 'banner-warn'}}">
+            <text class="banner-txt {{masterOn ? 'banner-txt-ok' : 'banner-txt-warn'}}">{{ statusBanner }}</text>
+            <text class="banner-sub mt-4">已开启 {{ enabledCount }}/{{ totalCount }} 项 · 点名称可看详细说明</text>
+          </div>
+
+          <div class="row-between mt-10 mb-6">
+            <div class="btn-sm flex-1 mr-6" onclick="enableAllPerms">
+              <text class="btn-sm-text">全部开启</text>
+            </div>
+            <div class="btn-sm flex-1" onclick="disableAllPerms">
+              <text class="btn-sm-text text-red">全部关闭</text>
+            </div>
+          </div>
+
+          <div for="{{grp in permGroups}}" tid="title" class="col-full">
+            <text class="section-label">{{ grp.title }}</text>
+            <div
+              for="{{item in grp.items}}"
+              tid="id"
+              class="perm-card {{item.isMaster ? 'perm-card-master' : ''}} {{item.dimmed ? 'perm-card-dim' : ''}}"
+            >
+              <div class="perm-info flex-1" onclick="openPermDetail(item.id)">
+                <div class="row-start">
+                  <text class="perm-name">{{ item.name }}</text>
+                </div>
+                <text class="perm-desc mt-4">{{ item.shortDesc }}</text>
+                <text if="{{item.dimmed}}" class="perm-dim-tag mt-4">总开关已关闭，暂不生效</text>
+              </div>
+              <div
+                class="sw-pill {{item.on ? (item.dimmed ? 'sw-pill-dim' : 'sw-pill-on') : 'sw-pill-off'}}"
+                onclick="togglePerm(item.id)"
+              >
+                <text class="sw-txt {{item.on ? 'sw-txt-on' : 'sw-txt-off'}}">{{ item.on ? "开启" : "关闭" }}</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="nav-foot-card mt-8" onclick="switchToLogs">
+            <div class="col flex-1">
+              <text class="text-md">查看 AI 调用记录</text>
+              <text class="text-xs mt-4">最近 {{ logCount }} 条读写与拦截日志</text>
+            </div>
+            <text class="nav-arrow">></text>
+          </div>
+        </div>
+
+        <div if="{{mode !== 'logs' && detailPerm}}" class="col-full">
+          <div class="card">
+            <div class="row-between">
+              <text class="text-md flex-1">{{ detailPerm.name }}</text>
+              <div
+                class="sw-pill {{detailPerm.on ? (detailPerm.dimmed ? 'sw-pill-dim' : 'sw-pill-on') : 'sw-pill-off'}}"
+                onclick="togglePerm(detailPerm.id)"
+              >
+                <text class="sw-txt {{detailPerm.on ? 'sw-txt-on' : 'sw-txt-off'}}">{{ detailPerm.on ? "开启" : "关闭" }}</text>
+              </div>
+            </div>
+            <text class="detail-state mt-8 {{detailPerm.effective ? 'state-ok' : 'state-warn'}}">{{ detailPerm.stateText }}</text>
+          </div>
+
+          <div class="card mt-6">
+            <text class="detail-body">{{ detailPerm.detail }}</text>
+          </div>
+
+          <div class="btn-sm mt-8" onclick="closeDetail">
+            <text class="btn-sm-text">返回权限列表</text>
+          </div>
+        </div>
+
+        <div if="{{mode === 'logs' && !selectedLog}}" class="col-full">
+          <text class="log-summary">{{ logSummary }}</text>
+
+          <div class="row-between mt-8 mb-8">
+            <div class="btn-sm flex-1 mr-6" onclick="switchToPerms">
+              <text class="btn-sm-text">权限管理</text>
+            </div>
+            <div if="{{logRows.length > 0}}" class="btn-sm flex-1" onclick="clearAllLogs">
+              <text class="btn-sm-text text-red">清空记录</text>
+            </div>
+            <div if="{{logRows.length === 0}}" class="btn-sm flex-1" onclick="reloadAll">
+              <text class="btn-sm-text">刷新记录</text>
+            </div>
+          </div>
+
+          <div if="{{logRows.length === 0}}" class="card">
+            <text class="text-md">暂无 AI 调用记录</text>
+            <text class="text-xs mt-6">使用 AI 助手读取或操作手表功能后，每一次执行与权限拦截都会保存在本机并显示在这里。</text>
+          </div>
+
+          <div
+            for="{{row in logRows}}"
+            tid="seq"
+            class="log-card"
+            onclick="openLogDetail(row.idx)"
+          >
+            <div class="row-between">
+              <text class="log-act flex-1">{{ row.actName }}</text>
+              <div class="res-badge {{row.resCls}}">
+                <text class="res-txt {{row.resTxtCls}}">{{ row.resLabel }}</text>
+              </div>
+            </div>
+            <div class="row-between mt-6">
+              <text class="log-meta">{{ row.timeText }}  #{{ row.seq }}</text>
+              <text class="log-arrow">></text>
+            </div>
+            <text if="{{row.subLine}}" class="log-sub mt-4 {{row.isDenied ? 'log-sub-err' : ''}}">{{ row.subLine }}</text>
+          </div>
+        </div>
+
+        <div if="{{mode === 'logs' && selectedLog}}" class="col-full">
+          <text class="log-summary">访问对象、操作方式、结果与拦截原因</text>
+
+          <div class="card mt-8">
+            <div class="row-between mb-8">
+              <text class="text-md flex-1">{{ selectedLog.actName }}</text>
+              <div class="res-badge {{selectedLog.resCls}}">
+                <text class="res-txt {{selectedLog.resTxtCls}}">{{ selectedLog.resLabel }}</text>
+              </div>
+            </div>
+            <text class="detail-body">{{ selectedLog.detailText }}</text>
+          </div>
+
+          <div if="{{selectedLog.permId}}" class="btn-ai-soft mt-8" onclick="jumpToDeniedPerm">
+            <text class="btn-text">前往管理「{{ selectedLog.permName }}」</text>
+          </div>
+
+          <div class="btn-sm mt-8" onclick="closeDetail">
+            <text class="btn-sm-text">返回调用记录列表</text>
+          </div>
+        </div>
+      </div>
+      </stack>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="{{headerTitle}}"
+      custom-back="{{true}}"
+      onbackclick="handleBackNav"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {
+  AGENT_PERM_GROUPS,
+  AGENT_PERMISSIONS,
+  ALL_PERM_IDS,
+  MAX_AUDIT_LOGS,
+  getPermMeta,
+  isPermSwitchOn,
+  isPermEffectivelyAllowed,
+  getPermStatusText,
+  countEnabledPerms,
+  loadAgentDenied,
+  saveAgentDenied,
+  loadAuditLogs,
+  clearAuditLogs,
+  getAuditActionName,
+  getAuditResultLabel,
+  formatAuditTime,
+  formatAuditDetail
+} from "../../common/utils/ai-audit"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+
+export default {
+  protected: {
+    mode: "perms"
+  },
+  private: {
+    headerTitle: "Agent 权限管理",
+    masterOn: true,
+    enabledCount: AGENT_PERMISSIONS.length,
+    totalCount: AGENT_PERMISSIONS.length,
+    statusBanner: "默认开启；关闭的项目会在执行前拦截",
+    permGroups: [],
+    detailPerm: null,
+    logCount: 0,
+    logSummary: "最近 0 条 · 点击查看详情 · 仅保存在本机",
+    logRows: [],
+    selectedLog: null
+  },
+  onInit() {
+    this._denied = []
+    this._rawLogs = []
+    this._detailPermId = ""
+    this.syncHeader()
+  },
+  onShow() {
+    this.reloadAll()
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  onBackPress() {
+    if (this.detailPerm || this.selectedLog) {
+      this.closeDetail()
+      return true
+    }
+    return false
+  },
+  syncHeader() {
+    if (this.mode === "logs") {
+      this.headerTitle = this.selectedLog ? "调用详情" : "AI 调用记录"
+    } else {
+      this.headerTitle = this.detailPerm ? "权限说明" : "Agent 权限管理"
+    }
+  },
+  scrollTop() {
+    try {
+      const el = this.$element("auditScroll")
+      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
+    } catch (e) {}
+  },
+  handleBackNav() {
+    if (this.detailPerm || this.selectedLog) {
+      this.closeDetail()
+      return
+    }
+    router.back()
+  },
+  closeDetail() {
+    vibrateShort()
+    this.detailPerm = null
+    this._detailPermId = ""
+    this.selectedLog = null
+    this.syncHeader()
+    this.scrollTop()
+  },
+  reloadAll() {
+    loadAgentDenied((denied) => {
+      this._denied = Array.isArray(denied) ? denied.slice() : []
+      this.rebuildPerms()
+      if (this._detailPermId) this.refreshDetailPerm(this._detailPermId)
+    })
+    loadAuditLogs((box) => {
+      this._rawLogs = Array.isArray(box && box.items) ? box.items.slice(0, MAX_AUDIT_LOGS) : []
+      this.rebuildLogs()
+    })
+    this.syncHeader()
+  },
+  rebuildPerms() {
+    const d = this._denied || []
+    const mOn = isPermSwitchOn(d, "master")
+    this.masterOn = mOn
+    this.enabledCount = countEnabledPerms(d)
+    this.totalCount = AGENT_PERMISSIONS.length
+    this.statusBanner = mOn
+      ? "已保存，关闭的项目会在执行前拦截"
+      : "总开关已关闭，手表本地读写与工具暂不生效"
+    const groups = []
+    for (let g = 0; g < AGENT_PERM_GROUPS.length; g++) {
+      const grp = AGENT_PERM_GROUPS[g]
+      const items = []
+      for (let i = 0; i < AGENT_PERMISSIONS.length; i++) {
+        const p = AGENT_PERMISSIONS[i]
+        if (p.group !== grp.id) continue
+        const on = isPermSwitchOn(d, p.id)
+        const eff = isPermEffectivelyAllowed(d, p.id)
+        items.push({
+          id: p.id,
+          name: p.name,
+          shortDesc: p.shortDesc,
+          isMaster: p.id === "master",
+          on,
+          effective: eff,
+          dimmed: on && !eff
+        })
+      }
+      groups.push({id: grp.id, title: grp.title, items})
+    }
+    this.permGroups = groups
+  },
+  refreshDetailPerm(pid) {
+    const meta = getPermMeta(pid)
+    const d = this._denied || []
+    const on = isPermSwitchOn(d, pid)
+    const eff = isPermEffectivelyAllowed(d, pid)
+    this.detailPerm = {
+      id: pid,
+      name: meta.name,
+      detail: meta.detail,
+      on,
+      effective: eff,
+      dimmed: on && !eff,
+      stateText: getPermStatusText(d, pid)
+    }
+    this.syncHeader()
+  },
+  openPermDetail(pid) {
+    vibrateShort()
+    this._detailPermId = pid
+    this.refreshDetailPerm(pid)
+    this.scrollTop()
+  },
+  togglePerm(pid) {
+    vibrateShort()
+    const next = (this._denied || []).slice()
+    const idx = next.indexOf(pid)
+    let nowOn = false
+    if (idx >= 0) {
+      next.splice(idx, 1)
+      nowOn = true
+    } else {
+      next.push(pid)
+      nowOn = false
+    }
+    saveAgentDenied(next, (ok, saved) => {
+      if (!ok) {
+        showToast("保存失败，请重试")
+        return
+      }
+      this._denied = Array.isArray(saved) ? saved.slice() : next
+      this.rebuildPerms()
+      if (this._detailPermId) this.refreshDetailPerm(this._detailPermId)
+      const meta = getPermMeta(pid)
+      showToast(`${meta.name}已${nowOn ? "开启" : "关闭"}`)
+    })
+  },
+  enableAllPerms() {
+    vibrateShort()
+    saveAgentDenied([], (ok, saved) => {
+      if (!ok) return showToast("保存失败")
+      this._denied = saved || []
+      this.rebuildPerms()
+      showToast("已开启全部 Agent 权限")
+    })
+  },
+  disableAllPerms() {
+    vibrateShort()
+    saveAgentDenied(ALL_PERM_IDS.slice(), (ok, saved) => {
+      if (!ok) return showToast("保存失败")
+      this._denied = saved || ALL_PERM_IDS.slice()
+      this.rebuildPerms()
+      showToast("已关闭全部 Agent 权限")
+    })
+  },
+  rebuildLogs() {
+    const list = this._rawLogs || []
+    this.logCount = list.length
+    this.logSummary = `最近 ${list.length} 条 · 点击查看详情 · 仅保存在本机`
+    this.logRows = list.map((e, idx) => {
+      const res = e && e.res ? e.res : "ok"
+      const isDenied = res === "denied"
+      const resCls =
+        res === "ok"
+          ? "res-ok"
+          : res === "skip"
+            ? "res-skip"
+            : "res-err"
+      const resTxtCls =
+        res === "ok"
+          ? "res-txt-ok"
+          : res === "skip"
+            ? "res-txt-skip"
+            : "res-txt-err"
+      let subLine = ""
+      if (isDenied && e.perm) {
+        subLine = "被关闭权限：" + getPermMeta(e.perm).name
+      } else if (e && e.note) {
+        subLine = String(e.note).slice(0, 32)
+      }
+      return {
+        idx,
+        seq: Number(e && e.seq) || list.length - idx,
+        actName: getAuditActionName(e && e.act),
+        resLabel: getAuditResultLabel(res),
+        resCls,
+        resTxtCls,
+        isDenied,
+        timeText: formatAuditTime(e && e.ts),
+        subLine
+      }
+    })
+  },
+  openLogDetail(idx) {
+    vibrateShort()
+    const i = Number(idx)
+    if (isNaN(i) || i < 0 || i >= this._rawLogs.length) return
+    const entry = this._rawLogs[i]
+    const row = this.logRows[i] || {}
+    const permId = entry && entry.res === "denied" && entry.perm ? String(entry.perm) : ""
+    this.selectedLog = {
+      actName: row.actName || getAuditActionName(entry && entry.act),
+      resLabel: row.resLabel || getAuditResultLabel(entry && entry.res),
+      resCls: row.resCls || "res-ok",
+      resTxtCls: row.resTxtCls || "res-txt-ok",
+      detailText: formatAuditDetail(entry),
+      permId,
+      permName: permId ? getPermMeta(permId).name : ""
+    }
+    this.syncHeader()
+    this.scrollTop()
+  },
+  jumpToDeniedPerm() {
+    if (!this.selectedLog || !this.selectedLog.permId) return
+    vibrateShort()
+    const pid = this.selectedLog.permId
+    this.selectedLog = null
+    this.mode = "perms"
+    this._detailPermId = pid
+    this.refreshDetailPerm(pid)
+    this.scrollTop()
+  },
+  switchToLogs() {
+    vibrateShort()
+    this.detailPerm = null
+    this._detailPermId = ""
+    this.selectedLog = null
+    this.mode = "logs"
+    this.reloadAll()
+    this.scrollTop()
+  },
+  switchToPerms() {
+    vibrateShort()
+    this.selectedLog = null
+    this.detailPerm = null
+    this._detailPermId = ""
+    this.mode = "perms"
+    this.reloadAll()
+    this.scrollTop()
+  },
+  clearAllLogs() {
+    vibrateShort()
+    clearAuditLogs((ok) => {
+      if (!ok) return showToast("清空失败")
+      this._rawLogs = []
+      this.selectedLog = null
+      this.rebuildLogs()
+      showToast("AI 调用记录已清空")
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
+
+.status-banner {
+  width: 100%;
+  flex-direction: column;
+  border-radius: 22px;
+  border-width: 1px;
+  padding: 14px 16px;
+}
+
+.banner-ok {
+  background-color: #121d28;
+  border-color: #334e5d;
+}
+
+.banner-warn {
+  background-color: #2b1417;
+  border-color: #783c3f;
+}
+
+.banner-txt {
+  font-size: 20px;
+  font-weight: bold;
+  line-height: 26px;
+}
+
+.banner-txt-ok {
+  color: #e0f2fe;
+}
+
+.banner-txt-warn {
+  color: #fca5a5;
+}
+
+.banner-sub {
+  font-size: 17px;
+  color: #9d9fa1;
+}
+
+.perm-card {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 24px;
+  background-color: #16191e;
+  border-width: 1px;
+  border-color: #373a3e;
+  padding: 14px 14px;
+  margin-bottom: 10px;
+}
+
+.perm-card-master {
+  background-color: #161f2c;
+  border-color: #39596a;
+}
+
+.perm-card-dim {
+  border-color: #564820;
+}
+
+.perm-info {
+  flex-direction: column;
+  padding-right: 10px;
+}
+
+.perm-name {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+  line-height: 28px;
+}
+
+.perm-desc {
+  font-size: 17px;
+  color: #989a9c;
+  line-height: 22px;
+}
+
+.perm-dim-tag {
+  font-size: 15px;
+  color: #fbbf24;
+}
+
+.sw-pill {
+  width: 74px;
+  height: 44px;
+  border-radius: 22px;
+  border-width: 1px;
+  align-items: center;
+  justify-content: center;
+}
+
+.sw-pill-on {
+  background-color: #042c1f;
+  border-color: #2a926e;
+}
+
+.sw-pill-dim {
+  background-color: #312002;
+  border-color: #896d22;
+}
+
+.sw-pill-off {
+  background-color: #21252c;
+  border-color: #404347;
+}
+
+.sw-txt {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.sw-txt-on {
+  color: #6ee7b7;
+}
+
+.sw-txt-off {
+  color: #949698;
+}
+
+.nav-foot-card {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 24px;
+  background-color: #16191e;
+  border-width: 1px;
+  border-color: #3b3f43;
+  padding: 16px 18px;
+}
+
+.nav-arrow {
+  font-size: 24px;
+  font-weight: bold;
+  color: #8f9193;
+  margin-left: 8px;
+}
+
+.detail-state {
+  font-size: 19px;
+  font-weight: bold;
+  line-height: 25px;
+}
+
+.state-ok {
+  color: #34d399;
+}
+
+.state-warn {
+  color: #fca5a5;
+}
+
+.detail-body {
+  font-size: 20px;
+  color: #e3e4e4;
+  line-height: 29px;
+}
+
+.log-summary {
+  width: 100%;
+  font-size: 18px;
+  color: #a2a3a5;
+  padding: 0 4px;
+}
+
+.log-card {
+  width: 100%;
+  flex-direction: column;
+  border-radius: 22px;
+  background-color: #16191e;
+  border-width: 1px;
+  border-color: #373a3e;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+}
+
+.log-act {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+  lines: 1;
+  text-overflow: ellipsis;
+  padding-right: 8px;
+}
+
+.res-badge {
+  height: 32px;
+  border-radius: 16px;
+  border-width: 1px;
+  padding: 0 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+.res-ok {
+  background-color: #03251a;
+  border-color: #25775c;
+}
+
+.res-err {
+  background-color: #350f0f;
+  border-color: #954b4d;
+}
+
+.res-skip {
+  background-color: #181c21;
+  border-color: #48515c;
+}
+
+.res-txt {
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.res-txt-ok {
+  color: #34d399;
+}
+
+.res-txt-err {
+  color: #fca5a5;
+}
+
+.res-txt-skip {
+  color: #b0b1b3;
+}
+
+.log-meta {
+  font-size: 17px;
+  color: #989a9c;
+}
+
+.log-arrow {
+  font-size: 19px;
+  color: #7f8184;
+}
+
+.log-sub {
+  font-size: 16px;
+  color: #8f9193;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.log-sub-err {
+  color: #fca5a5;
+}
+
+.btn-ai-soft {
+  height: 64px;
+  border-radius: 32px;
+  background-color: #08152a;
+  border-width: 1px;
+  border-color: #4c6174;
+  justify-content: center;
+  align-items: center;
+  padding: 0 18px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .perm-card {
+    padding: 10px 10px;
+    border-radius: 18px;
+  }
+  .perm-name, .log-act {
+    font-size: 16px;
+    line-height: 21px;
+  }
+  .perm-desc, .banner-sub, .log-summary, .log-meta {
+    font-size: 13px;
+    line-height: 17px;
+  }
+  .banner-txt, .detail-state {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .detail-body {
+    font-size: 15px;
+    line-height: 21px;
+  }
+  .sw-pill {
+    width: 56px;
+    height: 34px;
+    border-radius: 17px;
+  }
+  .sw-txt {
+    font-size: 13px;
+  }
+  .res-badge {
+    height: 26px;
+    border-radius: 13px;
+    padding: 0 7px;
+  }
+  .res-txt {
+    font-size: 12px;
+  }
+  .log-sub {
+    font-size: 12px;
+  }
+  .btn-ai-soft {
+    height: 48px;
+    border-radius: 24px;
+  }
+}
+</style>

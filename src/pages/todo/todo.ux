@@ -192,7 +192,7 @@ export default {
   width: 34px;
   height: 34px;
   border-radius: 17px;
-  border: 2px solid rgba(255, 255, 255, 0.35);
+  border: 2px solid #686a6d;
   align-items: center;
   justify-content: center;
   margin-right: 12px;
@@ -210,7 +210,7 @@ export default {
 }
 
 .todo-txt-done {
-  color: rgba(255, 255, 255, 0.56);
+  color: #989a9c;
 }
 
 .mr-4 {

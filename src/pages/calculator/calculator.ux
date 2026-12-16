@@ -66,7 +66,7 @@
 
 <script>
 import {evaluateExpression} from "../../common/engines/expr"
-import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+import {vibrateShort, triggerGC} from "../../common/utils/hw-core"
 
 export default {
   private: {
@@ -136,7 +136,7 @@ export default {
 .calc-expr {
   width: 100%;
   font-size: 24px;
-  color: rgba(255, 255, 255, 0.7);
+  color: #b9babc;
   text-align: right;
   lines: 1;
 }
@@ -162,34 +162,34 @@ export default {
   flex: 1;
   height: 54px;
   border-radius: 18px;
-  background-color: rgba(16, 16, 18, 0.84);
+  background-color: #0d0d0f;
   border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: #494c50;
   margin: 0 2px;
   align-items: center;
   justify-content: center;
 }
 
 .c-fn {
-  background-color: rgba(30, 30, 34, 0.88);
-  border-color: rgba(255, 255, 255, 0.26);
+  background-color: #1a1a1e;
+  border-color: #535659;
 }
 
 .c-op {
-  background-color: rgba(224, 130, 0, 0.92);
-  border-color: rgba(255, 214, 140, 0.42);
+  background-color: #ce7800;
+  border-color: #78694d;
 }
 
 .c-eq {
-  background-color: rgba(13, 110, 255, 0.92);
-  border-color: rgba(180, 222, 255, 0.44);
+  background-color: #0c65eb;
+  border-color: #5c7082;
 }
 
 .c-sci {
   height: 42px;
   border-radius: 14px;
-  background-color: rgba(24, 24, 28, 0.86);
-  border-color: rgba(255, 255, 255, 0.22);
+  background-color: #151518;
+  border-color: #494c50;
 }
 
 .c-txt {
@@ -225,6 +225,31 @@ export default {
   }
   .c-sci-txt {
     font-size: 13px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .calc-screen {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    border-radius: 26px;
+  }
+  .calc-expr {
+    font-size: 20px;
+  }
+  .calc-res {
+    font-size: 32px;
+  }
+  .c-btn {
+    height: 48px;
+    border-radius: 16px;
+  }
+  .c-sci {
+    height: 38px;
+    border-radius: 13px;
+  }
+  .c-txt {
+    font-size: 23px;
   }
 }
 </style>

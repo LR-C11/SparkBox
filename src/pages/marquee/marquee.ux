@@ -370,7 +370,7 @@ export default {
     this.scrollY = Math.round(this.screenH * 0.78)
     if (this.layoutMode === "sideways") this.syncVisibleGlyphs(true)
     this._timer = setInterval(() => {
-      const next = this.scrollY - this.marqueeSpeed
+      const next = this.scrollY - this.marqueeSpeed * 0.5
       if (next < -this.trackH) {
         this.scrollY = this.screenH
       } else {
@@ -379,7 +379,7 @@ export default {
       if (this.layoutMode === "sideways") {
         this.syncVisibleGlyphs(false)
       }
-    }, 33)
+    }, 16)
   },
   stopAnim() {
     if (this._timer) {
@@ -474,7 +474,7 @@ export default {
   left: 0;
   width: 100%;
   font-size: 16px;
-  color: rgba(255, 255, 255, 0.34);
+  color: #65686b;
   text-align: center;
 }
 

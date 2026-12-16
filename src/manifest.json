@@ -1,8 +1,8 @@
 {
   "package": "com.lrc.sparkbox",
   "name": "SparkBox",
-  "versionName": "1.0.32",
-  "versionCode": 132,
+  "versionName": "1.0.46",
+  "versionCode": 146,
   "minPlatformVersion": 1000,
   "icon": "/common/logo.png",
   "deviceTypeList": [
@@ -112,6 +112,10 @@
         "component": "vocab",
         "path": "/pages/vocab"
       },
+      "pages/vocab-study": {
+        "component": "vocab-study",
+        "path": "/pages/vocab-study"
+      },
       "pages/live-feed": {
         "component": "live-feed",
         "path": "/pages/live-feed"
@@ -123,6 +127,10 @@
       "pages/notes": {
         "component": "notes",
         "path": "/pages/notes"
+      },
+      "pages/mood": {
+        "component": "mood",
+        "path": "/pages/mood"
       },
       "pages/reader": {
         "component": "reader",
@@ -399,10 +407,15 @@
       "pages/ai-settings": {
         "component": "ai-settings",
         "path": "/pages/ai-settings"
+      },
+      "pages/ai-audit": {
+        "component": "ai-audit",
+        "path": "/pages/ai-audit"
       }
     }
   },
   "display": {
-    "titleBar": false
+    "titleBar": false,
+    "backgroundColor": "#000000"
   }
 }

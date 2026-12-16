@@ -1,9 +1,9 @@
 {
   "name": "sparkbox-astrobox-plugin",
-  "version": "1.0.25",
+  "version": "1.0.28",
   "type": "module",
   "description": "AstroBox Companion Plugin for SparkBox Xiaomi Vela Toolbox",
-  "license": "AGPL-3.0-only",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "build": "python scripts/build_dist.py",
     "package": "python scripts/build_dist.py --package"

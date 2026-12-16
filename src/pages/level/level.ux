@@ -60,6 +60,13 @@ export default {
     compassText: "等待罗盘",
     pressureText: "等待气压计"
   },
+  onInit() {
+    this._targetX = 56
+    this._targetY = 56
+    this._curX = 56
+    this._curY = 56
+    this._animTimer = null
+  },
   onShow() {
     this.startSensors()
   },
@@ -72,6 +79,10 @@ export default {
   },
   stopSensors() {
     this._sensing = false
+    if (this._animTimer) {
+      clearInterval(this._animTimer)
+      this._animTimer = null
+    }
     unsubscribeAccel()
     unsubscribeCompass()
     unsubscribePressure()
@@ -79,8 +90,19 @@ export default {
   startSensors() {
     if (this._sensing) return
     this._sensing = true
+    this._animTimer = setInterval(() => {
+      const dx = this._targetX - this._curX
+      const dy = this._targetY - this._curY
+      if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25) return
+      this._curX += dx * 0.28
+      this._curY += dy * 0.28
+      const nx = Math.round(this._curX)
+      const ny = Math.round(this._curY)
+      if (nx !== this.bubbleX) this.bubbleX = nx
+      if (ny !== this.bubbleY) this.bubbleY = ny
+    }, 16)
     subscribeAccel(
-      "ui",
+      "game",
       (ret) => {
         if (!ret) return
         const x = Number(ret.x) || 0
@@ -88,15 +110,15 @@ export default {
         const z = Number(ret.z) || 9.8
         const degX = Math.round((Math.atan2(x, Math.sqrt(y * y + z * z)) * 180) / Math.PI)
         const degY = Math.round((Math.atan2(y, Math.sqrt(x * x + z * z)) * 180) / Math.PI)
-        this.tiltX = degX
-        this.tiltY = degY
-        this.sensorStatus = "传感器运行中"
+        if (this.tiltX !== degX) this.tiltX = degX
+        if (this.tiltY !== degY) this.tiltY = degY
+        if (this.sensorStatus !== "传感器运行中 · 60Hz") this.sensorStatus = "传感器运行中 · 60Hz"
         const clamp = (v) => Math.max(-44, Math.min(44, v))
-        this.bubbleX = 56 + clamp(degX * 1.4)
-        this.bubbleY = 56 + clamp(degY * 1.4)
+        this._targetX = 56 + clamp(degX * 1.4)
+        this._targetY = 56 + clamp(degY * 1.4)
         const nowLevel = Math.abs(degX) <= 2 && Math.abs(degY) <= 2
         if (nowLevel && !this.isLevel) vibrateShort()
-        this.isLevel = nowLevel
+        if (this.isLevel !== nowLevel) this.isLevel = nowLevel
       },
       () => {
         this.sensorStatus = "当前设备或模拟器未提供加速度传感器"
@@ -136,7 +158,7 @@ export default {
   width: 140px;
   height: 140px;
   border-radius: 70px;
-  border: 2px solid rgba(255, 255, 255, 0.24);
+  border: 2px solid #4e5155;
   background-color: #16161a;
   position: relative;
 }
@@ -147,7 +169,7 @@ export default {
   top: 69px;
   width: 136px;
   height: 2px;
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: #242424;
 }
 
 .level-cross-v {
@@ -156,7 +178,7 @@ export default {
   left: 69px;
   width: 2px;
   height: 136px;
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: #242424;
 }
 
 .level-bubble {

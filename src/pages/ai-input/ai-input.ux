@@ -5,7 +5,7 @@
     <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
 
     <div class="ime-page">
-      <div class="ime-top {{isCircle ? 'ime-top-circle' : isPill ? 'ime-top-pill' : ''}}">
+      <div if="{{!isCircle}}" class="ime-top {{isPill ? 'ime-top-pill' : ''}}">
         <div class="ime-bar">
           <div class="ime-pill" onclick="cancelInput"><text class="ime-pill-txt">返回</text></div>
           <div if="{{!isPill}}" class="ime-pill" onclick="toggleKbType">
@@ -19,9 +19,33 @@
           <text class="ime-text {{textValue ? '' : 'ime-ph'}}">{{ textValue ? textValue + "_" : placeholder }}</text>
         </scroll>
       </div>
+
+      <div if="{{isCircle}}" class="ime-top-circle">
+        <div class="ime-bar-circle">
+          <div class="ime-pill-c" onclick="cancelInput"><text class="ime-pill-txt-c">返回</text></div>
+          <div class="ime-send-c" onclick="submitInput"><text class="ime-send-txt-c">{{ sendLabel }}</text></div>
+        </div>
+
+        <div class="ime-mid-circle">
+          <div class="ime-side-col">
+            <div class="ime-mini-c" onclick="toggleKbType">
+              <text class="ime-mini-txt">{{ kbType === "T9" ? "九键" : "全键" }}</text>
+            </div>
+            <div class="ime-mini-c" onclick="clearText">
+              <text class="ime-mini-txt">清空</text>
+            </div>
+          </div>
+
+          <scroll class="ime-preview-circle" scroll-y="true">
+            <text class="ime-text-c {{textValue ? '' : 'ime-ph'}}">{{ textValue ? textValue + "_" : placeholder }}</text>
+          </scroll>
+        </div>
+      </div>
     </div>
 
     <input-method
+      id="ime"
+      style="position: absolute; left: 0; bottom: 0; width: 100%;"
       hide="{{false}}"
       keyboardtype="{{kbType}}"
       maxlength="5"
@@ -37,7 +61,7 @@
 import router from "@system.router"
 import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
 import {getJson, setJson} from "../../common/utils/storage"
-import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
 
 export default {
   protected: {
@@ -102,6 +126,10 @@ export default {
   clearText() {
     vibrateShort()
     this.textValue = ""
+    try {
+      const kb = this.$child("ime")
+      if (kb && typeof kb.onBtnClick === "function") kb.onBtnClick("AC")
+    } catch (e) {}
   },
   toggleKbType() {
     vibrateShort()
@@ -157,10 +185,6 @@ export default {
   padding: 14px 10px 0 10px;
 }
 
-.ime-top-circle {
-  padding: 36px 56px 0 56px;
-}
-
 .ime-top-pill {
   padding: 20px 6px 0 6px;
 }
@@ -176,9 +200,9 @@ export default {
 .ime-pill {
   height: 44px;
   border-radius: 22px;
-  background-color: rgba(28, 32, 38, 0.9);
+  background-color: rgba(28, 32, 40, 0.78);
   border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.36);
   padding: 0 12px;
   align-items: center;
   justify-content: center;
@@ -193,9 +217,9 @@ export default {
 .ime-send {
   height: 44px;
   border-radius: 22px;
-  background-color: rgba(255, 255, 255, 0.18);
-  border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.48);
+  background-color: rgba(16, 98, 232, 0.84);
+  border-width: 2px;
+  border-color: rgba(186, 224, 255, 0.56);
   padding: 0 16px;
   align-items: center;
   justify-content: center;
@@ -211,9 +235,9 @@ export default {
   width: 100%;
   height: 112px;
   border-radius: 22px;
-  background-color: rgba(24, 28, 33, 0.88);
+  background-color: #15191d;
   border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: #404347;
   padding: 10px 14px;
   flex-direction: column;
 }
@@ -225,7 +249,102 @@ export default {
 }
 
 .ime-ph {
-  color: rgba(255, 255, 255, 0.45);
+  color: #7f8184;
+}
+
+.ime-top-circle {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 0 0 0;
+}
+
+.ime-bar-circle {
+  width: 196px;
+  height: 36px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.ime-pill-c,
+.ime-send-c {
+  width: 92px;
+  height: 36px;
+  border-radius: 18px;
+  border-width: 1px;
+  align-items: center;
+  justify-content: center;
+}
+
+.ime-pill-c {
+  background-color: rgba(28, 32, 40, 0.78);
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.ime-send-c {
+  background-color: rgba(16, 98, 232, 0.84);
+  border-width: 2px;
+  border-color: rgba(186, 224, 255, 0.56);
+}
+
+.ime-pill-txt-c,
+.ime-send-txt-c {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.ime-mid-circle {
+  width: 312px;
+  height: 70px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ime-side-col {
+  width: 64px;
+  height: 70px;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.ime-mini-c {
+  width: 64px;
+  height: 32px;
+  border-radius: 16px;
+  background-color: #1a1d23;
+  border-width: 1px;
+  border-color: #45484c;
+  align-items: center;
+  justify-content: center;
+}
+
+.ime-mini-txt {
+  font-size: 16px;
+  font-weight: bold;
+  color: #e3e4e4;
+}
+
+.ime-preview-circle {
+  flex: 1;
+  height: 70px;
+  margin-left: 8px;
+  border-radius: 16px;
+  background-color: #16191e;
+  border-width: 1px;
+  border-color: #45484c;
+  padding: 6px 10px;
+  flex-direction: column;
+}
+
+.ime-text-c {
+  font-size: 19px;
+  color: #ffffff;
+  line-height: 25px;
 }
 
 @media screen and (shape: pill-shaped) {
@@ -253,18 +372,6 @@ export default {
   .ime-text {
     font-size: 17px;
     line-height: 23px;
-  }
-}
-
-@media screen and (shape: circle) {
-  .ime-preview {
-    height: 68px;
-    border-radius: 18px;
-    padding: 8px 12px;
-  }
-  .ime-text {
-    font-size: 20px;
-    line-height: 26px;
   }
 }
 </style>

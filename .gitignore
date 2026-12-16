@@ -15,6 +15,7 @@
 *.rpk
 
 # Local test & dev runtime state
+/src*.zip
 /superbox-backup.json
 /superbox-config.json
 .DS_Store

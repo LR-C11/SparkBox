@@ -11,6 +11,7 @@ Features (100% real data & real networking via WASI Preview 3 HTTP client):
 
 from __future__ import annotations
 
+import ast
 import base64
 import codecs
 import encodings.ascii  # noqa: F401
@@ -30,6 +31,7 @@ import hashlib
 import html
 import io
 import json
+import math
 import posixpath
 import re
 import time
@@ -52,9 +54,10 @@ from wit_world.imports import clipboard, device, dialog, interconnect, register,
 
 
 WATCH_PKG_NAME = "com.lrc.sparkbox"
-PLUGIN_VERSION = "1.0.25"
+PLUGIN_VERSION = "1.0.28"
 PLUGIN_AUTHOR = "LRC"
 MAX_AI_SKILLS = 5
+MAX_SKILL_CHARS = 1250
 MAX_AI_PROVIDERS = 5
 MIN_HABIT_VERSION_TUPLE = (1, 0, 4)
 MIN_HABIT_VERSION_CODE = 104
@@ -492,12 +495,14 @@ def format_hhmmss() -> str:
 
 def _candidate_storage_paths(filename: str) -> List[Path]:
     paths: List[Path] = []
-    data_dir = Path("/data")
-    try:
-        if data_dir.is_dir():
-            paths.append(data_dir / filename)
-    except Exception:
-        pass
+    for base in (Path("/data"), Path("data")):
+        try:
+            if base.is_dir():
+                cand = base / filename
+                if cand not in paths:
+                    paths.append(cand)
+        except Exception:
+            pass
     paths.append(Path(filename))
     return paths
 
@@ -2167,7 +2172,7 @@ AI_SKILL_PRESETS: Dict[str, Dict[str, str]] = {
 }
 
 
-def _clean_skill_markdown(text: str, max_chars: int = 900) -> str:
+def _clean_skill_markdown(text: str, max_chars: int = MAX_SKILL_CHARS) -> str:
     s = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
     # Strip HTML comments and fenced code markers while preserving code text
     s = re.sub(r"<!--.*?-->", "", s, flags=re.S)
@@ -2231,7 +2236,7 @@ def _make_skill_record(
     cat: str = "",
     sid: str = "",
 ) -> Optional[Dict[str, str]]:
-    clean_prompt = _clean_skill_markdown(prompt, 900)
+    clean_prompt = _clean_skill_markdown(prompt, MAX_SKILL_CHARS)
     if not clean_prompt:
         return None
     clean_name = re.sub(r"[\r\n]+", " ", str(name or "")).strip()[:20]
@@ -2460,7 +2465,7 @@ async def push_ai_skills_to_watch() -> bool:
             "name": str(s.get("name") or "")[:20],
             "desc": str(s.get("desc") or "")[:48],
             "cat": str(s.get("cat") or "skill")[:12],
-            "prompt": str(s.get("prompt") or "")[:900],
+            "prompt": str(s.get("prompt") or "")[:MAX_SKILL_CHARS],
         }
         for s in STATE.ai_skills[:MAX_AI_SKILLS]
         if str(s.get("prompt") or "").strip()
@@ -2811,6 +2816,97 @@ def _extract_inline_mem_tags(content: str) -> Tuple[str, List[str]]:
     return cleaned, found
 
 
+def _extract_inline_act_tags(content: str) -> Tuple[str, List[Dict[str, Any]]]:
+    raw = str(content or "")
+    found: List[Dict[str, Any]] = []
+
+    def _repl(m: re.Match[str]) -> str:
+        try:
+            obj = json.loads(m.group(1) or "{}")
+            if isinstance(obj, dict) and obj.get("op") and len(found) < 6:
+                found.append(obj)
+        except Exception:
+            pass
+        return ""
+
+    cleaned = re.sub(r"\[\[ACT[:：]\s*(\{[^\]\n]{4,240}\})\s*\]\]", _repl, raw)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned, found
+
+
+def _safe_eval_math(expr: str) -> str:
+    raw = str(expr or "").strip().replace("×", "*").replace("÷", "/").replace("^", "**")
+    if not raw or len(raw) > 120:
+        return "表达式无效或过长"
+    allowed_funcs = {
+        "abs": abs,
+        "round": round,
+        "min": min,
+        "max": max,
+        "pow": pow,
+        "sqrt": math.sqrt,
+        "sin": math.sin,
+        "cos": math.cos,
+        "tan": math.tan,
+        "log": math.log,
+        "log10": math.log10,
+        "ceil": math.ceil,
+        "floor": math.floor,
+    }
+    allowed_consts = {"pi": math.pi, "e": math.e}
+
+    def _eval(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return _eval(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.Name) and node.id.lower() in allowed_consts:
+            return float(allowed_consts[node.id.lower()])
+        if isinstance(node, ast.UnaryOp):
+            v = _eval(node.operand)
+            if isinstance(node.op, ast.UAdd):
+                return +v
+            if isinstance(node.op, ast.USub):
+                return -v
+            raise ValueError("unsupported unary op")
+        if isinstance(node, ast.BinOp):
+            a, b = _eval(node.left), _eval(node.right)
+            if isinstance(node.op, ast.Add):
+                return a + b
+            if isinstance(node.op, ast.Sub):
+                return a - b
+            if isinstance(node.op, ast.Mult):
+                return a * b
+            if isinstance(node.op, ast.Div):
+                return a / b
+            if isinstance(node.op, ast.FloorDiv):
+                return a // b
+            if isinstance(node.op, ast.Mod):
+                return a % b
+            if isinstance(node.op, ast.Pow):
+                if abs(b) > 100:
+                    raise ValueError("exponent too large")
+                return a ** b
+            raise ValueError("unsupported binary op")
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            fn = allowed_funcs.get(node.func.id.lower())
+            if fn is None or len(node.args) > 4:
+                raise ValueError("unsupported function")
+            return float(fn(*[_eval(arg) for arg in node.args]))
+        raise ValueError("unsupported expression")
+
+    try:
+        tree = ast.parse(raw, mode="eval")
+        val = _eval(tree)
+        if math.isnan(val) or math.isinf(val):
+            return "结果超出数值范围"
+        if abs(val - round(val)) < 1e-9:
+            return str(int(round(val)))
+        return f"{val:.6g}"
+    except Exception as e:
+        return f"计算失败: {e}"
+
+
 async def push_ai_memories_to_watch() -> bool:
     if not STATE.active_addr:
         await refresh_devices(register_recv=True)
@@ -2926,7 +3022,7 @@ AI_TOOL_SAVE_MEMORY: Dict[str, Any] = {
     "type": "function",
     "function": {
         "name": "save_memory",
-        "description": "当用户要求记住某条信息或透露重要个人称呼/偏好时，写入长期记忆。",
+        "description": "当用户要求记住某条信息或透露重要个人称呼/偏好/身份/目标时，写入长期记忆。",
         "parameters": {
             "type": "object",
             "properties": {
@@ -2936,6 +3032,348 @@ AI_TOOL_SAVE_MEMORY: Dict[str, Any] = {
         },
     },
 }
+
+AI_TOOL_CALC_MATH: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "calc_math",
+        "description": "精确计算数学表达式（四则运算、乘方、sqrt、sin/cos、log、百分比等），避免心算错误。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "expression": {"type": "string", "description": "数学表达式，如 (188*0.85+32)/3 或 sqrt(2)*100"},
+            },
+            "required": ["expression"],
+        },
+    },
+}
+
+AI_TOOL_WATCH_STATE: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "read_watch_state",
+        "description": "读取手表当前实时状态（电量、今日饮水、咖啡因残留、待办清单、习惯打卡、笔记本、静心轨迹心情记录与评分、倒数日、票夹取件码）。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "scope": {
+                    "type": "string",
+                    "description": "查询范围：all/todos/water/caffeine/habits/notes/mood/targets/passbox/battery",
+                },
+            },
+        },
+    },
+}
+
+AI_TOOL_MANAGE_TODO: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "manage_todo",
+        "description": "操作手表待办清单：添加待办(add)、勾选完成(done)或删除(delete)。可一次连续多次调用添加多项待办。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "op": {"type": "string", "enum": ["add", "done", "delete"], "description": "操作类型"},
+                "text": {"type": "string", "description": "待办事项内容（或匹配关键词）"},
+            },
+            "required": ["op", "text"],
+        },
+    },
+}
+
+AI_TOOL_ADD_NOTE: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "add_note",
+        "description": "在手表笔记本中新建一条便签/笔记（可把搜索总结、备忘要点直接保存进手表）。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "笔记标题（20字以内）"},
+                "content": {"type": "string", "description": "笔记正文内容"},
+            },
+            "required": ["title", "content"],
+        },
+    },
+}
+
+AI_TOOL_LOG_MOOD: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "log_mood",
+        "description": "在手表「静心轨迹」中写入一条心情记录（支持16种标准心情如 开心/平静/满足/感动/期待/自信/兴奋/喜爱/思考/惊讶/难过/生气/疲惫/焦虑/孤独/压力 或自定义心情，以及文字描述）。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "moods": {"type": "string", "description": "心情标签，多项用顿号分隔，如 开心、平静 或 焦虑、疲惫"},
+                "text": {"type": "string", "description": "心情描述或感受备注，如 今天心情不错、刚完成项目很放松"},
+                "record_type": {"type": "string", "enum": ["current", "daily"], "description": "记录类型：current(当前心情) 或 daily(今日整体心情)"},
+            },
+            "required": ["moods"],
+        },
+    },
+}
+
+AI_TOOL_LOG_WATER: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "log_water",
+        "description": "在手表饮水记录中登记喝水量（毫升，例如 250、300、500；传 0 表示今日归零）。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "ml": {"type": "integer", "description": "饮水毫升数"},
+            },
+            "required": ["ml"],
+        },
+    },
+}
+
+AI_TOOL_LOG_CAFFEINE: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "log_caffeine",
+        "description": "记录咖啡或茶饮咖啡因摄入（美式约120mg、拿铁约80mg、浓缩约65mg、奶茶约70mg、绿茶约35mg、红牛约80mg）。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "饮品名称，如 美式咖啡"},
+                "mg": {"type": "integer", "description": "咖啡因毫克数"},
+                "minutes_ago": {"type": "integer", "description": "多少分钟前饮用，刚喝传 0"},
+            },
+            "required": ["name", "mg"],
+        },
+    },
+}
+
+AI_TOOL_MANAGE_HABIT: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "manage_habit",
+        "description": "操作手表日常打卡：完成今日打卡(checkin)或新增习惯(add)。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "op": {"type": "string", "enum": ["checkin", "add"], "description": "操作类型"},
+                "name": {"type": "string", "description": "习惯名称，如 早起喝温水、运动 30 分钟"},
+            },
+            "required": ["op", "name"],
+        },
+    },
+}
+
+AI_TOOL_ADD_TARGET: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "add_target",
+        "description": "在手表目标纪念日中添加倒数日(countdown)或纪念日(anniversary)。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "目标或纪念日名称"},
+                "date": {"type": "string", "description": "目标日期，格式 YYYY-MM-DD"},
+                "type": {"type": "string", "enum": ["countdown", "anniversary"]},
+            },
+            "required": ["name", "date"],
+        },
+    },
+}
+
+AI_TOOL_ADD_PASSBOX: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "add_passbox",
+        "description": "在手表票夹中保存快递取件码、高铁或航班票据信息。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string", "description": "取件码或车次/航班号"},
+                "place": {"type": "string", "description": "驿站/快递柜/站点名称"},
+                "kind": {"type": "string", "enum": ["pickup", "train", "flight", "ticket"]},
+            },
+            "required": ["code"],
+        },
+    },
+}
+
+AI_TOOL_OPEN_WATCH_TOOL: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "open_watch_tool",
+        "description": "打开 SparkBox 手表上的某个内置工具页面（如 flashlight 手电筒、todo 待办、notes 笔记本、mood 静心轨迹心情记录、pomodoro 番茄钟、water 饮水、caffeine 咖啡因、habits 打卡、targets 倒数日、passbox 票夹、calc 计算器、unit 换算、fx 汇率、calendar 万年历、livefeed 实时资讯、ebook 电子书、muyu 木鱼、deskclock 桌面时钟、breathe 呼吸引导、hiit 倒计时、storage 存储、settings 设置）。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "tool": {"type": "string", "description": "工具 ID 或中文名"},
+            },
+            "required": ["tool"],
+        },
+    },
+}
+
+AI_TOOL_DEVICE_ACTION: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "device_action",
+        "description": "执行手表控制操作：vibrate(震动提醒，value=short/long)、set_haptic(开关触感震动，value=on/off)、set_water_goal(设置每日饮水目标ml)。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["vibrate", "set_haptic", "set_water_goal"]},
+                "value": {"type": "string", "description": "参数值，如 short/long、on/off 或 2200"},
+            },
+            "required": ["action"],
+        },
+    },
+}
+
+WATCH_TOOL_CATALOG: Tuple[Tuple[str, str, str, Tuple[str, ...]], ...] = (
+    ("todo", "待办清单", "/pages/todo", ("待办", "清单")),
+    ("notes", "笔记本", "/pages/notes", ("笔记", "便签", "记事")),
+    ("mood", "静心轨迹", "/pages/mood", ("静心", "静心轨迹", "心情", "情绪", "情绪记录")),
+    ("water", "饮水记录", "/pages/water", ("喝水", "饮水")),
+    ("caffeine", "咖啡因代谢", "/pages/caffeine", ("咖啡", "咖啡因", "奶茶")),
+    ("habits", "日常打卡", "/pages/habits", ("打卡", "习惯")),
+    ("targets", "目标纪念日", "/pages/targets", ("倒数", "倒计时", "纪念日")),
+    ("passbox", "票夹取件码", "/pages/passbox", ("取件码", "快递", "票夹")),
+    ("flashlight", "手电与红光", "/pages/flashlight", ("手电", "手电筒", "照明", "红光")),
+    ("pomodoro", "番茄专注钟", "/pages/pomodoro", ("番茄", "专注")),
+    ("hiit", "间歇与倒计时", "/pages/hiit", ("间歇", "训练")),
+    ("breathe", "呼吸引导", "/pages/breathe", ("呼吸", "冥想", "助眠")),
+    ("calc", "科学计算器", "/pages/calculator", ("计算器", "算术")),
+    ("unit", "单位换算", "/pages/unit-converter", ("单位", "换算")),
+    ("fx", "汇率换算", "/pages/fx", ("汇率", "货币")),
+    ("calendar", "万年历农历", "/pages/calendar", ("日历", "万年历", "农历")),
+    ("livefeed", "实时资讯", "/pages/live-feed", ("天气", "新闻", "股市", "资讯")),
+    ("ebook", "电子书", "/pages/ebook", ("电子书", "小说", "看书")),
+    ("reader", "歌词与阅读", "/pages/reader", ("阅读", "歌词")),
+    ("muyu", "赛博木鱼", "/pages/muyu", ("木鱼", "功德")),
+    ("deskclock", "桌面伴侣", "/pages/deskclock", ("时钟", "桌面时钟")),
+    ("palette", "快捷色卡", "/pages/palette", ("色卡", "补光")),
+    ("marquee", "跑马灯弹幕", "/pages/marquee", ("弹幕", "跑马灯")),
+    ("glowstick", "应援荧光棒", "/pages/glowstick", ("荧光棒", "应援")),
+    ("codes", "快捷生码", "/pages/codes", ("二维码", "条形码", "生码")),
+    ("totp", "动态口令", "/pages/totp", ("口令", "验证器", "2fa")),
+    ("vocab", "词卡与闪卡", "/pages/vocab", ("单词", "词卡", "背单词")),
+    ("level", "水平仪罗盘", "/pages/level", ("指南针", "罗盘", "水平仪")),
+    ("ruler", "电子尺子", "/pages/ruler", ("尺子", "直尺")),
+    ("sysinfo", "系统信息", "/pages/sysinfo", ("系统", "电量", "设备")),
+    ("storage", "存储空间", "/pages/storage", ("存储", "空间", "清理")),
+    ("settings", "应用设置", "/pages/settings", ("设置",)),
+    ("game2048", "经典2048", "/pages/game2048", ("2048",)),
+    ("mines", "腕上扫雷", "/pages/mines", ("扫雷",)),
+    ("snake", "贪吃蛇", "/pages/snake", ("贪吃蛇",)),
+    ("sudoku", "迷你数独", "/pages/sudoku", ("数独",)),
+)
+
+
+def _resolve_watch_tool_info(query: str) -> Optional[Dict[str, str]]:
+    q = str(query or "").strip().lower()
+    if not q:
+        return None
+    for tid, name, uri, _ in WATCH_TOOL_CATALOG:
+        if q in (tid, uri.lower(), name.lower()):
+            return {"id": tid, "name": name, "uri": uri}
+    for tid, name, uri, aliases in WATCH_TOOL_CATALOG:
+        if q in name.lower() or any(a in q or q in a for a in aliases):
+            return {"id": tid, "name": name, "uri": uri}
+    return None
+
+
+AI_CLOUD_PERM_IDS = {"read_memory", "write_memory", "web_search", "calc_math"}
+
+AI_PERM_LABELS: Dict[str, str] = {
+    "master": "Agent 本地操作总开关",
+    "read_todos": "读取待办清单",
+    "read_notes": "读取笔记本",
+    "read_mood": "读取静心轨迹",
+    "read_water": "读取饮水记录",
+    "read_caffeine": "读取咖啡因记录",
+    "read_habits": "读取日常打卡",
+    "read_targets": "读取目标纪念日",
+    "read_passbox": "读取票夹取件码",
+    "read_battery": "读取设备电量",
+    "write_todos": "写入/管理待办",
+    "write_notes": "写入笔记本",
+    "write_mood": "写入静心轨迹",
+    "write_water": "写入饮水记录",
+    "write_caffeine": "写入咖啡因记录",
+    "write_habits": "写入日常打卡",
+    "write_targets": "写入目标纪念日",
+    "write_passbox": "写入票夹取件码",
+    "open_tool": "打开手表工具/页面",
+    "device_ctrl": "手表设备控制",
+    "read_memory": "读取跨对话记忆",
+    "write_memory": "写入长期记忆",
+    "web_search": "联网搜索",
+    "calc_math": "数学计算引擎",
+}
+
+AI_WATCH_READ_SCOPES: Tuple[Tuple[str, str], ...] = (
+    ("battery", "read_battery"),
+    ("water", "read_water"),
+    ("caffeine", "read_caffeine"),
+    ("todos", "read_todos"),
+    ("habits", "read_habits"),
+    ("notes", "read_notes"),
+    ("mood", "read_mood"),
+    ("targets", "read_targets"),
+    ("passbox", "read_passbox"),
+)
+
+AI_WATCH_OP_PERM: Dict[str, str] = {
+    "add_todo": "write_todos",
+    "done_todo": "write_todos",
+    "del_todo": "write_todos",
+    "add_note": "write_notes",
+    "log_mood": "write_mood",
+    "log_water": "write_water",
+    "set_water_goal": "write_water",
+    "log_caffeine": "write_caffeine",
+    "checkin_habit": "write_habits",
+    "add_habit": "write_habits",
+    "add_target": "write_targets",
+    "add_passbox": "write_passbox",
+    "open_tool": "open_tool",
+    "vibrate": "device_ctrl",
+    "set_haptic": "device_ctrl",
+}
+
+
+def _format_watch_state_for_llm(
+    wctx: Dict[str, Any],
+    scope: str = "all",
+    allowed_scopes: Optional[set[str]] = None,
+) -> str:
+    if not isinstance(wctx, dict):
+        return "手表未传回实时状态数据。"
+    sc = str(scope or "all").strip().lower()
+    parts: List[str] = []
+
+    def _allow(name: str) -> bool:
+        if sc not in ("all", name):
+            return False
+        return allowed_scopes is None or name in allowed_scopes
+
+    if _allow("battery"):
+        parts.append(f"电池电量：{wctx.get('bat') or '暂未获取'}")
+    if _allow("water"):
+        parts.append(f"今日饮水：{wctx.get('water', 0)}ml / 目标 {wctx.get('wGoal', 2000)}ml")
+    if _allow("caffeine"):
+        parts.append(f"咖啡因代谢：{wctx.get('caf') or '今日暂无摄入（0mg）'}")
+    if _allow("todos"):
+        parts.append(f"待办清单（未完成 {wctx.get('todoOpen', 0)} 项）：{wctx.get('todos') or '暂无待办'}")
+    if _allow("habits"):
+        parts.append(f"日常打卡：{wctx.get('habits') or '暂无打卡项'}")
+    if _allow("notes"):
+        parts.append(f"近期笔记：{wctx.get('notes') or '暂无笔记'}")
+    if _allow("mood"):
+        parts.append(f"静心轨迹：{wctx.get('mood') or '暂无心情记录'}")
+    if _allow("targets"):
+        parts.append(f"倒数日/纪念日：{wctx.get('targets') or '暂无'}")
+    if _allow("passbox"):
+        parts.append(f"票夹取件码：{wctx.get('pass') or '暂无待取项'}")
+    return "\n".join(parts) if parts else "当前范围暂无数据。"
 
 
 def _decode_http_body(data: bytes) -> str:
@@ -3416,10 +3854,33 @@ async def run_ai_agent_turn(
     req_obj: Dict[str, Any],
     on_trace: Any = None,
 ) -> Dict[str, Any]:
-    """Run an AI turn with real web_search + system tools and explicit call traces."""
+    """Run an AI Agent turn with granular permission enforcement, audit logs & multi-step watch tools."""
     t_all = now_ms()
+    raw_ad = req_obj.get("ad")
+    denied_perms: set[str] = (
+        {str(x).strip() for x in raw_ad if str(x).strip()}
+        if isinstance(raw_ad, list)
+        else set()
+    )
     ws_watch = req_obj.get("ws")
-    ws_enabled = bool(STATE.ai_web_search_enabled) and (ws_watch is None or bool(ws_watch))
+    if req_obj.get("ag") == 0:
+        denied_perms.add("master")
+    if ws_watch is not None and not bool(ws_watch):
+        denied_perms.add("web_search")
+
+    def _check_perm(pid: str) -> Tuple[bool, str]:
+        if pid in AI_CLOUD_PERM_IDS:
+            return (False, pid) if pid in denied_perms else (True, "")
+        if "master" in denied_perms:
+            return False, "master"
+        if pid in denied_perms:
+            return False, pid
+        return True, ""
+
+    ws_enabled = bool(STATE.ai_web_search_enabled) and _check_perm("web_search")[0]
+    ag_enabled = _check_perm("master")[0]
+    calc_enabled = _check_perm("calc_math")[0]
+    wctx: Dict[str, Any] = dict(req_obj.get("wctx")) if isinstance(req_obj.get("wctx"), dict) else {}
     mem_raw = str(req_obj.get("mem") or "").strip()
     mem_pool_raw = str(req_obj.get("mp") or "").strip()
     mem_items = _normalize_ai_memories(
@@ -3427,47 +3888,87 @@ async def run_ai_agent_turn(
         + (STATE.ai_memories if not mem_pool_raw and not mem_raw else [])
     )
     mem_on = req_obj.get("memOn") is not False
-    auto_mem = bool(STATE.ai_auto_memory_enabled) and (req_obj.get("autoMem") is not False) and mem_on
+    read_mem_ok = mem_on and _check_perm("read_memory")[0]
+    write_mem_ok = mem_on and _check_perm("write_memory")[0]
+    auto_mem = bool(STATE.ai_auto_memory_enabled) and (req_obj.get("autoMem") is not False) and write_mem_ok
 
     tools: List[Dict[str, Any]] = []
     if ws_enabled:
         tools.append(AI_TOOL_WEB_SEARCH)
     tools.append(AI_TOOL_GET_TIME)
-    if mem_on:
-        # Only expose read_memory on-demand when watch did not already inject matched memories and memories exist
-        if mem_items and not mem_raw:
-            tools.append(AI_TOOL_READ_MEMORY)
+    if calc_enabled:
+        tools.append(AI_TOOL_CALC_MATH)
+    if read_mem_ok and mem_items and not mem_raw:
+        tools.append(AI_TOOL_READ_MEMORY)
+    if write_mem_ok:
         tools.append(AI_TOOL_SAVE_MEMORY)
+    if ag_enabled:
+        tools.extend(
+            [
+                AI_TOOL_WATCH_STATE,
+                AI_TOOL_MANAGE_TODO,
+                AI_TOOL_ADD_NOTE,
+                AI_TOOL_LOG_MOOD,
+                AI_TOOL_LOG_WATER,
+                AI_TOOL_LOG_CAFFEINE,
+                AI_TOOL_MANAGE_HABIT,
+                AI_TOOL_ADD_TARGET,
+                AI_TOOL_ADD_PASSBOX,
+                AI_TOOL_OPEN_WATCH_TOOL,
+                AI_TOOL_DEVICE_ACTION,
+            ]
+        )
 
     work_msgs: List[Dict[str, Any]] = [dict(m) for m in msgs]
     if work_msgs and work_msgs[0].get("role") == "system":
         hint_parts = [f"当前参考时间：{_format_local_datetime_str()}。"]
+        if ag_enabled:
+            hint_parts.append(
+                "【SparkBox 腕上 Agent】你可以连续调用多个工具完成指令（如先查状态/联网搜索再保存笔记、记录静心轨迹心情、加待办、登记喝水/咖啡因/打卡/倒数日/票夹或打开工具）。"
+                "如需查看手表实时数据（待办/笔记/静心轨迹心情/饮水/咖啡因/打卡/倒数日/票夹/电量），必须调用 read_watch_state 按需读取具体 scope，不要凭空猜测。"
+                "若某项权限被关闭导致工具返回已拦截，请明确告知用户前往手表「AI 设置 -> Agent 权限管理」开启，切勿谎称已完成。"
+            )
+        else:
+            hint_parts.append("【提示】用户当前关闭了手表 Agent 本地操作总开关，不可读写手表数据或打开工具；如用户要求操作手表，请提醒其前往「AI 设置 -> Agent 权限管理」开启。")
         if ws_enabled:
             hint_parts.append("遇到实时信息、新闻、游戏/角色资料、参数价格或不确定的事实时，优先调用 web_search 检索后再回答。")
-        if mem_on and mem_items and not mem_raw:
-            hint_parts.append("【智能读取记忆】仅当问题明显需要用户的个人偏好/身份/禁忌/目标时才调用 read_memory，普通常识/百科问题不要调用。")
+        if read_mem_ok and mem_items and not mem_raw:
+            hint_parts.append("【跨对话智能记忆】系统已自动衔接核心用户画像与近期会话脉络；若仍需更多历史背景再调用 read_memory。")
         if auto_mem:
             hint_parts.append(
-                "【自动关键记忆】若用户在对话中透露有长期价值的个人关键信息（称呼、身份/职业、所在城市、年龄/生日、长期爱好、饮食忌口/过敏、正在备考或推进的目标、偏好的回复风格），请主动调用 save_memory 写入精简记忆（30字以内，避免记录一次性闲聊或提问）；若接口不支持工具调用，可在回复末尾附带 [[MEM:关键记忆]] 标记。"
+                "【自动关键记忆】若用户透露长期个人关键信息（称呼、身份/职业、城市、生日、爱好、忌口、目标、回复风格），主动调用 save_memory 写入精简记忆（30字以内）；若接口不支持工具调用，可在末尾附 [[MEM:记忆]] 或 [[ACT:{\"op\":\"...\"}]]。"
             )
-        elif mem_on:
+        elif write_mem_ok:
             hint_parts.append("仅当用户明确要求记住信息时调用 save_memory。")
         work_msgs[0]["content"] = f"{work_msgs[0]['content']}\n" + "".join(hint_parts)
 
     traces: List[Dict[str, str]] = []
+    audit_ops: List[Dict[str, str]] = []
     mem_added: List[str] = []
+    actions: List[Dict[str, Any]] = []
     total_in = 0
     total_out = 0
     last_model = str(provider.get("model") or "AI")
     search_used = 0
 
+    def add_audit(act: str, res_code: str = "ok", rsn: str = "ok", perm: str = "", note: str = "") -> None:
+        if len(audit_ops) >= 16:
+            return
+        item: Dict[str, str] = {"act": str(act)[:20], "res": str(res_code)[:8], "rsn": str(rsn)[:12]}
+        if perm:
+            item["perm"] = str(perm)[:20]
+        if note:
+            item["note"] = str(note)[:40]
+        audit_ops.append(item)
+
     async def emit_trace(kind: str, text: str, detail: str = "") -> None:
         clean_t = str(text or "").strip()[:88]
         if not clean_t:
             return
-        entry = {"k": "call" if kind == "call" else "ok", "t": clean_t}
+        k_norm = kind if kind in ("call", "err") else "ok"
+        entry = {"k": k_norm, "t": clean_t}
         if not traces or traces[-1] != entry:
-            if len(traces) < 8:
+            if len(traces) < 10:
                 traces.append(entry)
         if on_trace is not None:
             try:
@@ -3475,51 +3976,100 @@ async def run_ai_agent_turn(
             except Exception:
                 pass
 
+    async def deny_tool(act_name: str, perm_id: str, note: str = "") -> str:
+        lbl = AI_PERM_LABELS.get(perm_id, perm_id)
+        await emit_trace("err", f"已拦截: {lbl} (权限关闭)", f"权限已关闭: {lbl}")
+        add_audit(act_name, "denied", "perm", perm_id, note)
+        return f"权限已关闭（{lbl}），已在执行前拦截。请告知用户可在手表「AI 设置 -> Agent 权限管理」中开启该权限。"
+
+    def queue_watch_action(act: Dict[str, Any]) -> bool:
+        if len(actions) >= 6:
+            return False
+        actions.append(act)
+        return True
+
     last_user_text = ""
     for m in reversed(msgs):
         if m.get("role") == "user":
             last_user_text = str(m.get("content") or "").strip()
             break
 
-    max_rounds = 3
+    def _build_sess_sum(reply_text: str) -> str:
+        u_s = re.sub(r"\s+", " ", last_user_text).strip()[:22]
+        a_s = re.sub(r"\s+", " ", str(reply_text or "")).strip()[:28]
+        if not u_s:
+            return ""
+        return f"{u_s}->{a_s}"[:56] if a_s else u_s
+
+    max_rounds = 5
     for rnd in range(max_rounds):
         cur_tools = tools if rnd < max_rounds - 1 else None
         res = await call_ai_chat_api(provider, work_msgs, max_tokens=1024, tools=cur_tools)
         if not res.get("ok") and res.get("toolsUnsupported") and rnd == 0:
-            # Graceful fallback for models/endpoints without OpenAI tool_calls support
+            if ag_enabled and wctx:
+                allowed_sc = {sc for sc, pid in AI_WATCH_READ_SCOPES if _check_perm(pid)[0]}
+                if allowed_sc:
+                    work_msgs.append({"role": "system", "content": f"【手表状态快照】\n{_format_watch_state_for_llm(wctx, 'all', allowed_sc)}"})
+                    add_audit("read_all", "ok", "ok", "", f"兼容快照({len(allowed_sc)}项)")
             if ws_enabled and _query_likely_needs_search(last_user_text):
                 q_str = last_user_text[:60]
                 await emit_trace("call", f'调用: web_search({{"query": "{q_str}"}})', "正在联网搜索...")
                 s_res, s_eng = await perform_web_search(q_str, max_results=3)
                 if s_res:
                     await emit_trace("ok", f"搜索已完成 (保留{len(s_res)}条 · {s_eng})", "正在整理搜索结果...")
+                    add_audit("web_search", "ok", "ok", "", f"{q_str[:16]} ({len(s_res)}条)")
                     work_msgs.append({"role": "system", "content": _format_search_results_for_llm(q_str, s_res)})
                 else:
                     await emit_trace("ok", "搜索未命中结果，转为直接回答", "正在生成回复...")
+                    add_audit("web_search", "skip", "empty", "", q_str[:18])
             res = await call_ai_chat_api(provider, work_msgs, max_tokens=1024, tools=None)
             if not res.get("ok"):
                 res["traces"] = traces
+                if audit_ops:
+                    res["audit"] = audit_ops
                 return res
             clean_c, inline_mems = _extract_inline_mem_tags(str(res.get("content") or ""))
+            clean_c, inline_acts = _extract_inline_act_tags(clean_c)
             res["content"] = clean_c or str(res.get("content") or "")
-            if auto_mem and inline_mems:
-                for im in inline_mems[:3]:
-                    if im not in mem_added and im not in mem_items:
-                        mem_added.append(im)
-                        mem_items.append(im)
-                        await emit_trace("call", f'调用: save_memory({{"content": "{im[:26]}"}})')
-                if mem_added:
-                    await emit_trace("ok", f"自动写入记忆 ({len(mem_added)}条)")
+            if inline_acts:
+                for ia in inline_acts[:6]:
+                    op_n = str(ia.get("op") or "").strip()
+                    p_req = AI_WATCH_OP_PERM.get(op_n)
+                    if p_req:
+                        ok_p, blk_p = _check_perm(p_req)
+                        if not ok_p:
+                            await deny_tool(op_n, blk_p)
+                            continue
+                        queue_watch_action(ia)
+            if inline_mems:
+                if auto_mem:
+                    for im in inline_mems[:3]:
+                        if im not in mem_added and im not in mem_items:
+                            mem_added.append(im)
+                            mem_items.append(im)
+                            await emit_trace("call", f'调用: save_memory({{"content": "{im[:26]}"}})')
+                    if mem_added:
+                        await emit_trace("ok", f"自动写入记忆 ({len(mem_added)}条)")
+                        add_audit("write_memory", "ok", "ok", "", f"写入{len(mem_added)}条")
+                elif not write_mem_ok:
+                    await deny_tool("write_memory", "write_memory")
             if mem_added:
                 STATE.ai_memories, _ = _merge_ai_memories(STATE.ai_memories, mem_added)
                 save_config()
                 res["memAdd"] = mem_added
+            if actions:
+                res["actions"] = actions
+            if audit_ops:
+                res["audit"] = audit_ops
+            res["sessSum"] = _build_sess_sum(res["content"])
             res["traces"] = traces
             res["ms"] = max(1, now_ms() - t_all)
             return res
 
         if not res.get("ok"):
             res["traces"] = traces
+            if audit_ops:
+                res["audit"] = audit_ops
             return res
 
         total_in += int(res.get("inTok") or 0)
@@ -3530,31 +4080,49 @@ async def run_ai_agent_turn(
         tcs = res.get("toolCalls") or []
         if not tcs or rnd >= max_rounds - 1:
             final_text, inline_mems = _extract_inline_mem_tags(str(res.get("content") or ""))
-            if auto_mem and inline_mems:
-                new_inline = 0
-                for im in inline_mems[:3]:
-                    if im not in mem_added and im not in mem_items:
-                        mem_added.append(im)
-                        mem_items.append(im)
-                        new_inline += 1
-                        await emit_trace("call", f'调用: save_memory({{"content": "{im[:26]}"}})')
-                if new_inline > 0:
-                    await emit_trace("ok", f"自动写入记忆 ({new_inline}条)")
+            final_text, inline_acts = _extract_inline_act_tags(final_text)
+            if inline_acts:
+                for ia in inline_acts:
+                    op_n = str(ia.get("op") or "").strip()
+                    p_req = AI_WATCH_OP_PERM.get(op_n)
+                    if p_req:
+                        ok_p, blk_p = _check_perm(p_req)
+                        if not ok_p:
+                            await deny_tool(op_n, blk_p)
+                            continue
+                        queue_watch_action(ia)
+            if inline_mems:
+                if auto_mem:
+                    new_inline = 0
+                    for im in inline_mems[:3]:
+                        if im not in mem_added and im not in mem_items:
+                            mem_added.append(im)
+                            mem_items.append(im)
+                            new_inline += 1
+                            await emit_trace("call", f'调用: save_memory({{"content": "{im[:26]}"}})')
+                    if new_inline > 0:
+                        await emit_trace("ok", f"自动写入记忆 ({new_inline}条)")
+                        add_audit("write_memory", "ok", "ok", "", f"写入{new_inline}条")
+                elif not write_mem_ok:
+                    await deny_tool("write_memory", "write_memory")
             if mem_added:
                 STATE.ai_memories, _ = _merge_ai_memories(STATE.ai_memories, mem_added)
                 save_config()
+            out_content = final_text or str(res.get("content") or "")
             return {
                 "ok": True,
                 "model": last_model,
-                "content": final_text or str(res.get("content") or ""),
+                "content": out_content,
                 "inTok": total_in,
                 "outTok": total_out,
                 "ms": max(1, now_ms() - t_all),
                 "traces": traces,
+                "sessSum": _build_sess_sum(out_content),
                 **({"memAdd": mem_added} if mem_added else {}),
+                **({"actions": actions} if actions else {}),
+                **({"audit": audit_ops} if audit_ops else {}),
             }
 
-        # Append assistant tool-calling turn and execute each requested tool
         work_msgs.append(
             {
                 "role": "assistant",
@@ -3569,51 +4137,282 @@ async def run_ai_agent_turn(
             args = _parse_tool_args(fn_info.get("arguments"))
 
             if fn_name == "web_search":
-                q_str = str(args.get("query") or args.get("q") or last_user_text).strip()[:80]
-                await emit_trace("call", f'调用: web_search({{"query": "{q_str}"}})', "正在联网搜索...")
-                if search_used >= 3:
-                    tool_out = "已达本轮搜索次数上限，请基于已有结果直接回答。"
-                    await emit_trace("ok", "已达本轮搜索上限，正在整合结果")
+                ok_p, blk_p = _check_perm("web_search")
+                if not ok_p or not ws_enabled:
+                    tool_out = await deny_tool("web_search", blk_p or "web_search")
                 else:
-                    search_used += 1
-                    s_res, s_eng = await perform_web_search(q_str, max_results=3)
-                    tool_out = _format_search_results_for_llm(q_str, s_res)
-                    if s_res:
-                        await emit_trace("ok", f"搜索已完成 (保留{len(s_res)}条 · {s_eng})", "搜索完成，模型思考中...")
+                    q_str = str(args.get("query") or args.get("q") or last_user_text).strip()[:80]
+                    await emit_trace("call", f'调用: web_search("{q_str[:32]}")', "正在联网搜索...")
+                    if search_used >= 3:
+                        tool_out = "已达本轮搜索次数上限，请基于已有结果直接回答。"
+                        await emit_trace("ok", "已达本轮搜索上限，正在整合结果")
+                        add_audit("web_search", "skip", "limit", "", q_str[:18])
                     else:
-                        await emit_trace("ok", "搜索未命中结果，转为直接回答", "模型思考中...")
+                        search_used += 1
+                        s_res, s_eng = await perform_web_search(q_str, max_results=3)
+                        tool_out = _format_search_results_for_llm(q_str, s_res)
+                        if s_res:
+                            await emit_trace("ok", f"搜索已完成 (保留{len(s_res)}条 · {s_eng})", "搜索完成，Agent 规划中...")
+                            add_audit("web_search", "ok", "ok", "", f"{q_str[:16]} ({len(s_res)}条)")
+                        else:
+                            await emit_trace("ok", "搜索未命中结果，转为直接回答", "Agent 思考中...")
+                            add_audit("web_search", "skip", "empty", "", q_str[:18])
             elif fn_name == "get_current_time":
-                await emit_trace("call", "调用: get_current_time({})", "正在读取系统时间...")
+                await emit_trace("call", "调用: get_current_time()", "正在读取系统时间...")
                 now_str = _format_local_datetime_str()
                 tool_out = f"当前本地时间：{now_str}"
-                await emit_trace("ok", f"读取系统时间 ({now_str})", "模型思考中...")
-            elif fn_name == "read_memory":
-                await emit_trace("call", "调用: read_memory({})", "正在读取长期记忆...")
-                all_mem = list(mem_items)
-                for m_new in mem_added:
-                    if m_new not in all_mem:
-                        all_mem.append(m_new)
-                if all_mem:
-                    tool_out = "已保存的用户长期记忆：" + "；".join(all_mem)
-                    await emit_trace("ok", f"智能读取记忆 (共{len(all_mem)}条)", "记忆已读取，模型思考中...")
+                await emit_trace("ok", f"读取时间 ({now_str})", "Agent 思考中...")
+                add_audit("get_time", "ok", "ok", "", now_str)
+            elif fn_name == "calc_math":
+                ok_p, blk_p = _check_perm("calc_math")
+                if not ok_p:
+                    tool_out = await deny_tool("calc_math", blk_p)
                 else:
-                    tool_out = "当前暂无已保存的用户长期记忆。"
-                    await emit_trace("ok", "暂无已保存记忆", "模型思考中...")
+                    expr = str(args.get("expression") or args.get("expr") or "").strip()[:80]
+                    await emit_trace("call", f"调用: calc_math({expr[:32]})", "正在精确计算...")
+                    ans = _safe_eval_math(expr)
+                    tool_out = f"{expr} = {ans}"
+                    await emit_trace("ok", f"计算结果: {ans}", "Agent 思考中...")
+                    is_err = ans.startswith("计算失败") or ans == "表达式为空"
+                    add_audit("calc_math", "fail" if is_err else "ok", "invalid" if is_err else "ok", "", f"{expr[:14]}={ans[:12]}")
+            elif fn_name == "read_memory":
+                ok_p, blk_p = _check_perm("read_memory")
+                if not ok_p or not mem_on:
+                    tool_out = await deny_tool("read_memory", blk_p or "read_memory")
+                else:
+                    await emit_trace("call", "调用: read_memory()", "正在读取跨对话记忆...")
+                    all_mem = list(mem_items)
+                    for m_new in mem_added:
+                        if m_new not in all_mem:
+                            all_mem.append(m_new)
+                    if all_mem:
+                        tool_out = "已保存的用户长期记忆：" + "；".join(all_mem)
+                        await emit_trace("ok", f"读取长期记忆 (共{len(all_mem)}条)", "Agent 思考中...")
+                        add_audit("read_memory", "ok", "ok", "", f"读取{len(all_mem)}条")
+                    else:
+                        tool_out = "当前暂无已保存的用户长期记忆。"
+                        await emit_trace("ok", "暂无已保存记忆", "Agent 思考中...")
+                        add_audit("read_memory", "ok", "empty", "", "暂无记忆")
             elif fn_name == "save_memory":
-                mem_val = str(args.get("content") or args.get("memory") or "").strip()[:60]
-                await emit_trace("call", f'调用: save_memory({{"content": "{mem_val[:28]}"}})', "正在更新长期记忆...")
-                if mem_val and mem_val not in mem_added and mem_val not in mem_items:
-                    mem_added.append(mem_val)
-                    mem_items.append(mem_val)
-                tool_out = f"已记住：{mem_val}" if mem_val else "记忆内容为空，未保存。"
-                await emit_trace("ok", "记忆已更新" if mem_val else "记忆内容为空", "模型思考中...")
+                ok_p, blk_p = _check_perm("write_memory")
+                if not ok_p or not mem_on:
+                    tool_out = await deny_tool("write_memory", blk_p or "write_memory")
+                else:
+                    mem_val = str(args.get("content") or args.get("memory") or "").strip()[:60]
+                    await emit_trace("call", f'调用: save_memory("{mem_val[:26]}")', "正在更新长期记忆...")
+                    if mem_val and mem_val not in mem_added and mem_val not in mem_items:
+                        mem_added.append(mem_val)
+                        mem_items.append(mem_val)
+                    tool_out = f"已记住：{mem_val}" if mem_val else "记忆内容为空，未保存。"
+                    await emit_trace("ok", "记忆已更新" if mem_val else "记忆内容为空", "Agent 思考中...")
+                    add_audit("write_memory", "ok" if mem_val else "skip", "ok" if mem_val else "invalid", "", "保存1条" if mem_val else "")
+            elif fn_name == "read_watch_state":
+                sc = str(args.get("scope") or "all").strip().lower()
+                scope_map = dict(AI_WATCH_READ_SCOPES)
+                if sc in scope_map:
+                    pid = scope_map[sc]
+                    ok_p, blk_p = _check_perm(pid)
+                    if not ok_p:
+                        tool_out = await deny_tool(pid, blk_p, f"scope={sc}")
+                    else:
+                        await emit_trace("call", f"调用: read_watch_state({sc})", f"正在{AI_PERM_LABELS[pid]}...")
+                        tool_out = _format_watch_state_for_llm(wctx, sc, {sc})
+                        await emit_trace("ok", f"已完成: {AI_PERM_LABELS[pid]}", "Agent 思考中...")
+                        add_audit(pid, "ok", "ok", "", f"scope={sc}")
+                else:
+                    allowed_sc = {s_k for s_k, p_k in AI_WATCH_READ_SCOPES if _check_perm(p_k)[0]}
+                    blocked_pairs = [(s_k, p_k) for s_k, p_k in AI_WATCH_READ_SCOPES if not _check_perm(p_k)[0]]
+                    if "master" in denied_perms or not allowed_sc:
+                        blk_p = "master" if "master" in denied_perms else "read_todos"
+                        tool_out = await deny_tool("read_all", blk_p, "scope=all")
+                    else:
+                        await emit_trace("call", "调用: read_watch_state(all)", "正在读取已授权手表状态...")
+                        tool_out = _format_watch_state_for_llm(wctx, "all", allowed_sc)
+                        if blocked_pairs:
+                            blk_names = "、".join(AI_PERM_LABELS[p_k] for _, p_k in blocked_pairs[:4])
+                            tool_out += f"\n（以下项目权限已关闭，未读取：{blk_names}）"
+                            for s_k, p_k in blocked_pairs[:3]:
+                                add_audit(p_k, "denied", "perm", p_k, f"scope={s_k}")
+                        await emit_trace("ok", f"已读取手表状态 ({len(allowed_sc)}项)", "Agent 思考中...")
+                        add_audit("read_all", "ok", "ok", "", f"已读{len(allowed_sc)}项")
+            elif fn_name == "manage_todo":
+                op_t = str(args.get("op") or "add").strip().lower()
+                txt = str(args.get("text") or "").strip()[:48]
+                act_op = "done_todo" if op_t in ("done", "complete") else ("del_todo" if op_t in ("delete", "del", "remove") else "add_todo")
+                ok_p, blk_p = _check_perm("write_todos")
+                if not ok_p:
+                    tool_out = await deny_tool(act_op, blk_p)
+                else:
+                    await emit_trace("call", f'调用: {act_op}("{txt[:22]}")', "正在安排待办操作...")
+                    if txt and queue_watch_action({"op": act_op, "text": txt}):
+                        if act_op == "add_todo" and _check_perm("read_todos")[0]:
+                            wctx["todoOpen"] = int(wctx.get("todoOpen") or 0) + 1
+                            prev_t = str(wctx.get("todos") or "")
+                            wctx["todos"] = f"{txt},{prev_t}".strip(",")
+                        tool_out = f"已加入手表执行队列：{act_op}({txt})"
+                    else:
+                        tool_out = "待办内容为空或已达单轮操作上限(6项)。"
+                        add_audit(act_op, "skip", "invalid" if not txt else "limit")
+            elif fn_name == "add_note":
+                ok_p, blk_p = _check_perm("write_notes")
+                if not ok_p:
+                    tool_out = await deny_tool("add_note", blk_p)
+                else:
+                    title = str(args.get("title") or "").strip()[:24]
+                    body = str(args.get("content") or "").strip()[:320]
+                    await emit_trace("call", f'调用: add_note("{title[:20]}")', "正在保存手表笔记...")
+                    if (title or body) and queue_watch_action({"op": "add_note", "title": title or body[:12], "content": body or title}):
+                        tool_out = f"已加入手表执行队列：保存笔记「{title or body[:12]}」"
+                    else:
+                        tool_out = "笔记内容为空或已达单轮操作上限。"
+                        add_audit("add_note", "skip", "invalid" if not (title or body) else "limit")
+            elif fn_name == "log_mood":
+                ok_p, blk_p = _check_perm("write_mood")
+                if not ok_p:
+                    tool_out = await deny_tool("log_mood", blk_p)
+                else:
+                    moods_s = str(args.get("moods") or args.get("types") or args.get("type") or "").strip()[:36]
+                    text_s = str(args.get("text") or args.get("desc") or "").strip()[:80]
+                    rt = "daily" if str(args.get("record_type") or args.get("recordType") or "").strip() == "daily" else "current"
+                    await emit_trace("call", f'调用: log_mood("{moods_s[:22]}")', "正在写入静心轨迹...")
+                    if moods_s and queue_watch_action({"op": "log_mood", "moods": moods_s, "text": text_s, "recordType": rt}):
+                        if _check_perm("read_mood")[0]:
+                            prev_m = str(wctx.get("mood") or "")
+                            wctx["mood"] = f"新记录[{moods_s}]{text_s[:16]}; {prev_m}".strip("; ")
+                        tool_out = f"已加入手表执行队列：写入静心轨迹「{moods_s}」" + (f"（{text_s}）" if text_s else "")
+                    else:
+                        tool_out = "心情标签为空或已达单轮操作上限(6项)。"
+                        add_audit("log_mood", "skip", "invalid" if not moods_s else "limit")
+            elif fn_name == "log_water":
+                ok_p, blk_p = _check_perm("write_water")
+                if not ok_p:
+                    tool_out = await deny_tool("log_water", blk_p)
+                else:
+                    try:
+                        ml = max(0, min(2000, int(round(float(args.get("ml", 250))))))
+                    except Exception:
+                        ml = 250
+                    await emit_trace("call", f"调用: log_water({ml}ml)", "正在记录饮水...")
+                    if queue_watch_action({"op": "log_water", "ml": ml}):
+                        if _check_perm("read_water")[0]:
+                            cur_w = int(wctx.get("water") or 0)
+                            new_w = 0 if ml == 0 else cur_w + ml
+                            wctx["water"] = new_w
+                            tool_out = f"已加入手表执行队列：饮水 {'归零' if ml == 0 else f'+{ml}ml'}，预计今日累计 {new_w}ml / 目标 {wctx.get('wGoal', 2000)}ml。"
+                        else:
+                            tool_out = f"已加入手表执行队列：饮水 {'归零' if ml == 0 else f'+{ml}ml'}。"
+                    else:
+                        tool_out = "已达单轮操作上限。"
+                        add_audit("log_water", "skip", "limit")
+            elif fn_name == "log_caffeine":
+                ok_p, blk_p = _check_perm("write_caffeine")
+                if not ok_p:
+                    tool_out = await deny_tool("log_caffeine", blk_p)
+                else:
+                    nm = str(args.get("name") or "咖啡").strip()[:16]
+                    try:
+                        mg = max(5, min(400, int(round(float(args.get("mg", 95))))))
+                    except Exception:
+                        mg = 95
+                    try:
+                        ago = max(0, min(720, int(round(float(args.get("minutes_ago", 0))))))
+                    except Exception:
+                        ago = 0
+                    await emit_trace("call", f"调用: log_caffeine({nm} {mg}mg)", "正在记录咖啡因...")
+                    if queue_watch_action({"op": "log_caffeine", "name": nm, "mg": mg, "ago": ago}):
+                        rem_est = round(mg * (0.5 ** (ago / 300.0)))
+                        tool_out = f"已加入手表执行队列：记录 {nm} {mg}mg（{ago}分钟前，本次当前约残留 {rem_est}mg，半衰期约5小时；体内低于50mg通常适合入睡）。"
+                    else:
+                        tool_out = "已达单轮操作上限。"
+                        add_audit("log_caffeine", "skip", "limit")
+            elif fn_name == "manage_habit":
+                op_h = str(args.get("op") or "checkin").strip().lower()
+                nm = str(args.get("name") or "").strip()[:16]
+                act_op = "add_habit" if op_h == "add" else "checkin_habit"
+                ok_p, blk_p = _check_perm("write_habits")
+                if not ok_p:
+                    tool_out = await deny_tool(act_op, blk_p)
+                else:
+                    await emit_trace("call", f'调用: {act_op}("{nm}")', "正在操作日常打卡...")
+                    if nm and queue_watch_action({"op": act_op, "name": nm}):
+                        tool_out = f"已加入手表执行队列：{act_op}({nm})"
+                    else:
+                        tool_out = "习惯名称为空或已达单轮操作上限。"
+                        add_audit(act_op, "skip", "invalid" if not nm else "limit")
+            elif fn_name == "add_target":
+                ok_p, blk_p = _check_perm("write_targets")
+                if not ok_p:
+                    tool_out = await deny_tool("add_target", blk_p)
+                else:
+                    nm = str(args.get("name") or "").strip()[:16]
+                    dt = str(args.get("date") or "").strip()[:10]
+                    tp = "anniversary" if str(args.get("type") or "") == "anniversary" else "countdown"
+                    await emit_trace("call", f"调用: add_target({nm} {dt})", "正在添加倒数日...")
+                    if nm and re.match(r"^\d{4}-\d{2}-\d{2}$", dt) and queue_watch_action({"op": "add_target", "name": nm, "date": dt, "type": tp}):
+                        tool_out = f"已加入手表执行队列：添加{tp}「{nm}」({dt})"
+                    else:
+                        tool_out = "目标名或日期格式错误（需 YYYY-MM-DD）或已达操作上限。"
+                        add_audit("add_target", "fail", "invalid")
+            elif fn_name == "add_passbox":
+                ok_p, blk_p = _check_perm("write_passbox")
+                if not ok_p:
+                    tool_out = await deny_tool("add_passbox", blk_p)
+                else:
+                    code = str(args.get("code") or "").strip()[:32]
+                    place = str(args.get("place") or "驿站").strip()[:20]
+                    kind = str(args.get("kind") or "pickup").strip().lower()
+                    if kind not in ("pickup", "train", "flight", "ticket"):
+                        kind = "pickup"
+                    await emit_trace("call", f"调用: add_passbox({place} {code[:16]})", "正在保存票夹...")
+                    if code and queue_watch_action({"op": "add_passbox", "code": code, "place": place, "kind": kind}):
+                        tool_out = f"已加入手表执行队列：票夹 {place} {code}"
+                    else:
+                        tool_out = "票号/取件码为空或已达操作上限。"
+                        add_audit("add_passbox", "skip", "invalid" if not code else "limit")
+            elif fn_name == "open_watch_tool":
+                ok_p, blk_p = _check_perm("open_tool")
+                if not ok_p:
+                    tool_out = await deny_tool("open_tool", blk_p)
+                else:
+                    t_raw = str(args.get("tool") or "").strip()
+                    t_info = _resolve_watch_tool_info(t_raw)
+                    await emit_trace("call", f"调用: open_watch_tool({t_raw[:16]})", "正在准备打开工具...")
+                    if t_info and queue_watch_action({"op": "open_tool", "tool": t_info["id"], "uri": t_info["uri"], "name": t_info["name"]}):
+                        tool_out = f"已加入手表执行队列：打开工具「{t_info['name']}」({t_info['uri']})"
+                    else:
+                        tool_out = f"未找到手表工具「{t_raw}」。"
+                        add_audit("open_tool", "fail", "not_found", "", t_raw[:18])
+            elif fn_name == "device_action":
+                da = str(args.get("action") or "").strip().lower()
+                val = str(args.get("value") or "").strip()
+                req_pid = "write_water" if da == "set_water_goal" else "device_ctrl"
+                ok_p, blk_p = _check_perm(req_pid)
+                if not ok_p:
+                    tool_out = await deny_tool(da or "vibrate", blk_p)
+                else:
+                    await emit_trace("call", f"调用: device_action({da})", "正在下发设备指令...")
+                    if da == "vibrate":
+                        ok_q = queue_watch_action({"op": "vibrate", "mode": "long" if val == "long" else "short"})
+                    elif da == "set_haptic":
+                        ok_q = queue_watch_action({"op": "set_haptic", "on": val.lower() not in ("off", "false", "0")})
+                    elif da == "set_water_goal":
+                        try:
+                            gml = max(500, min(5000, int(round(float(val or 2000)))))
+                        except Exception:
+                            gml = 2000
+                        ok_q = queue_watch_action({"op": "set_water_goal", "ml": gml})
+                    else:
+                        ok_q = False
+                        add_audit(da or "device_action", "skip", "unsupported")
+                    tool_out = f"已加入手表执行队列：{da}({val})" if ok_q else f"不支持的设备操作：{da}"
             else:
                 await emit_trace("call", f"调用: {fn_name}()")
                 tool_out = f"不支持的工具：{fn_name}"
+                add_audit(fn_name, "skip", "unsupported")
 
             work_msgs.append({"role": "tool", "tool_call_id": tc_id, "name": fn_name, "content": tool_out})
 
-    return {"ok": False, "error": "工具调用轮次超限", "traces": traces}
+    return {"ok": False, "error": "工具调用轮次超限", "traces": traces, **({"audit": audit_ops} if audit_ops else {})}
 
 
 async def test_ai_connection() -> None:
@@ -3673,13 +4472,17 @@ def _expand_watch_ai_messages(req_obj: Dict[str, Any]) -> List[Dict[str, str]]:
         if len(matched_sks) == 1:
             sys_txt = f"【当前激活技能/人格：{matched_sks[0].get('name', '')}】\n{matched_sks[0]['prompt']}\n\n{sys_txt}"
         elif len(matched_sks) > 1:
+            per_cap = min(MAX_SKILL_CHARS, max(360, 2200 // len(matched_sks)))
             sk_lines = [f"【当前同时激活 {len(matched_sks)} 个技能/人格】"]
             for idx_s, sk_o in enumerate(matched_sks, 1):
-                sk_lines.append(f"{idx_s}. [{sk_o.get('name', '')}]：{str(sk_o['prompt'])[:320]}")
+                sk_lines.append(f"{idx_s}. [{sk_o.get('name', '')}]：{str(sk_o['prompt'])[:per_cap]}")
             sys_txt = "\n".join(sk_lines) + "\n\n" + sys_txt
     mem_txt = str(req_obj.get("mem") or "").strip()
     if mem_txt:
         sys_txt = f"{sys_txt}\n已记住的用户信息：{mem_txt}"
+    cctx_txt = str(req_obj.get("cctx") or "").strip()
+    if cctx_txt:
+        sys_txt = f"{sys_txt}\n跨对话近期脉络（用户开启新对话时仍可自然衔接）：{cctx_txt}"
     out: List[Dict[str, str]] = [{"role": "system", "content": sys_txt}]
     for item in q_list:
         if isinstance(item, list) and len(item) >= 2:
@@ -8825,7 +9628,7 @@ def render_ui_tree(element_id: str) -> None:
             )
             panel = panel.child(
                 _text_input(
-                    "Skill 内容 / 人格设定（支持 YAML + Markdown 或直接粘贴纯文本）",
+                    f"Skill 内容 / 人格设定（单条上限 {MAX_SKILL_CHARS} 字 · 支持 YAML/Markdown/纯文本）",
                     STATE.ai_skill_body,
                     "直接粘贴 SKILL.md、JSON 或人设描述，插件自动解析清洗后同步到手环",
                     "input:ai_skill_body",

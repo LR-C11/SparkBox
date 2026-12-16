@@ -1,60 +1,119 @@
 <template>
   <div class="game-page" @swipe="onSwipe">
     <div
-      class="play-area"
-      @swipe="onSwipe"
+      class="stage-touch"
+      style="height:{{ bottomY }}px;"
       @touchstart="onTouchStart"
+      @touchmove="onTouchMove"
       @touchend="onTouchEnd"
       @touchcancel="onTouchEnd"
     >
-      <text class="floor-label">{{ getFloorLabel() }}</text>
+      <div
+        class="play-area"
+        style="left:{{ arenaOuterX }}px;top:{{ arenaOuterY }}px;width:{{ arenaOuterW }}px;height:{{ arenaOuterH }}px;border-width:{{ borderPx }}px;"
+      >
+        <text class="floor-label" style="font-size:{{ floorFontSize }}px;">{{ floorLabel }}</text>
 
-      <div class="green-gate-overlay" if="{{ allMonstersDefeated }}"></div>
-      <div class="evac-zone" if="{{ showEvacZone }}"></div>
-
-      <div class="ball player-ball" style="left:{{ ballX }}px;top:{{ ballY }}px;"></div>
-
-      <block for="{{ monsters }}">
         <div
+          class="green-gate-overlay"
+          if="{{ allMonstersDefeated }}"
+          style="width:{{ playW }}px;height:{{ gateH }}px;"
+        ></div>
+        <div
+          class="evac-zone"
+          if="{{ showEvacZone }}"
+          style="width:{{ evacSize }}px;height:{{ evacSize }}px;"
+        ></div>
+
+        <div
+          class="ball player-ball"
+          style="left:{{ ballX }}px;top:{{ ballY }}px;width:{{ ballSize }}px;height:{{ ballSize }}px;border-radius:{{ ballRadius }}px;"
+        ></div>
+
+        <div
+          for="{{ monsters }}"
+          tid="id"
           class="ball monster-ball monster-level-{{ $item.levelClass }}"
-          style="left:{{ $item.x }}px;top:{{ $item.y }}px;"
+          style="left:{{ $item.x }}px;top:{{ $item.y }}px;width:{{ $item.size }}px;height:{{ $item.size }}px;border-radius:{{ $item.radius }}px;"
         ></div>
-      </block>
 
-      <block for="{{ treasures }}">
         <div
+          for="{{ treasures }}"
+          tid="id"
           class="treasure treasure-{{ $item.rarity }}"
-          if="{{ !$item.opened }}"
-          style="left:{{ $item.x }}px;top:{{ $item.y }}px;"
+          show="{{ !$item.opened }}"
+          style="left:{{ $item.x }}px;top:{{ $item.y }}px;width:{{ treasureSize }}px;height:{{ treasureSize }}px;"
         ></div>
-      </block>
+      </div>
+
+      <div
+        class="hp-bar-container"
+        style="left:{{ hpBarX }}px;top:{{ hpBarY }}px;width:{{ hpBarMaxW }}px;height:{{ hpBarH }}px;"
+      >
+        <div class="hp-bar-fill" style="width:{{ hpBarWidth }}px;height:{{ hpBarH }}px;"></div>
+      </div>
     </div>
 
-    <div class="hp-bar-container">
-      <div class="hp-bar-fill" style="width:{{ hpBarWidth }}px;"></div>
-    </div>
-
-    <div class="bottom-zone">
-      <input type="button" class="zone-btn" value="背包" @click="openInventory" />
-      <input type="button" class="zone-btn" value="{{ getInteractText() }}" @click="onInteract" />
+    <div
+      class="bottom-zone"
+      style="left:{{ bottomX }}px;top:{{ bottomY }}px;width:{{ bottomW }}px;height:{{ bottomH }}px;"
+    >
+      <input
+        type="button"
+        class="zone-btn"
+        style="width:{{ btnW }}px;height:{{ btnH }}px;font-size:{{ btnFontSize }}px;"
+        value="背包"
+        @click="openInventory"
+      />
+      <input
+        type="button"
+        class="zone-btn"
+        style="width:{{ btnW }}px;height:{{ btnH }}px;font-size:{{ btnFontSize }}px;"
+        value="{{ interactText }}"
+        @click="onInteract"
+      />
     </div>
 
     <div class="modal-overlay" if="{{ showExitDialog }}">
       <div class="modal-box">
-        <text class="modal-title">是否退出并保存进度？</text>
-        <div class="modal-btns">
-          <input type="button" class="modal-btn-half" value="取消" @click="cancelExit" />
-          <input type="button" class="modal-btn-half confirm-btn" value="确认" @click="confirmExit" />
+        <text class="modal-title" style="width:{{ modalTitleW }}px;font-size:{{ modalTitleFont }}px;">是否退出并保存进度？</text>
+        <div class="modal-btns" style="width:{{ modalBtnsW }}px;">
+          <input
+            type="button"
+            class="modal-btn-half"
+            style="width:{{ modalBtnW }}px;height:{{ modalBtnH }}px;font-size:{{ modalBtnFont }}px;"
+            value="取消"
+            @click="cancelExit"
+          />
+          <input
+            type="button"
+            class="modal-btn-half confirm-btn"
+            style="width:{{ modalBtnW }}px;height:{{ modalBtnH }}px;font-size:{{ modalBtnFont }}px;"
+            value="确认"
+            @click="confirmExit"
+          />
         </div>
       </div>
     </div>
 
     <div class="modal-overlay" if="{{ showEvacDialog }}">
       <div class="modal-box">
-        <text class="modal-title">道具和变卖物会带出去，技能不会带出去</text>
-        <div class="modal-btns">
-          <input type="button" class="modal-btn-half" value="取消" @click="cancelEvac" />
-          <input type="button" class="modal-btn-half confirm-btn" value="确认" @click="confirmEvac" />
+        <text class="modal-title" style="width:{{ modalTitleW }}px;font-size:{{ modalTitleFont }}px;">道具和变卖物会带出去，技能不会带出去</text>
+        <div class="modal-btns" style="width:{{ modalBtnsW }}px;">
+          <input
+            type="button"
+            class="modal-btn-half"
+            style="width:{{ modalBtnW }}px;height:{{ modalBtnH }}px;font-size:{{ modalBtnFont }}px;"
+            value="取消"
+            @click="cancelEvac"
+          />
+          <input
+            type="button"
+            class="modal-btn-half confirm-btn"
+            style="width:{{ modalBtnW }}px;height:{{ modalBtnH }}px;font-size:{{ modalBtnFont }}px;"
+            value="确认"
+            @click="confirmEvac"
+          />
         </div>
       </div>
     </div>
@@ -72,22 +131,14 @@ import {
 } from "../../common/imaball/game-save.js"
 import { generateTreasureItems } from "../../common/imaball/items-config.js"
 import gameConfig from "../../common/imaball/game-config.json"
+import { getDeviceProfile, initDeviceProfile } from "../../common/utils/device.js"
+import { computeGameLayout } from "../../common/imaball/layout.js"
+import { setKeepScreenOn } from "../../common/utils/hw-core.js"
 
-const PLAY_WIDTH = 296
-const PLAY_HEIGHT = 360
-const BALL_SIZE = 24
-const MOVE_SPEED = 4
-const TREASURE_SIZE = 25
-const FRAME_MS = 32
-const MONSTER_SPACING = 30
-const TREASURE_MIN_SPACING = 40
-const GATE_HEIGHT = 40
-const EVAC_ZONE_SIZE = 50
-const TREASURE_MARGIN_X = 30
-const TREASURE_MARGIN_Y = 50
-const TREASURE_PADDING_X = 60
-const TREASURE_PADDING_Y = 80
+const FRAME_MS = 16
+const BASE_STEP_MS = 32
 const MONSTER_CONFIGS = gameConfig.monsterConfigs
+const DEF_LAYOUT = computeGameLayout(null)
 
 function getTreasureRarity(floor) {
   const tiers = gameConfig.treasureRarityTiers
@@ -95,6 +146,15 @@ function getTreasureRarity(floor) {
     if (floor >= tiers[i].minFloor) return tiers[i].rarity
   }
   return "white"
+}
+
+function calcFloorLabel(floor) {
+  if (floor <= 16) return "F" + floor
+  const afterF16 = floor - 16
+  const letterIndex = Math.floor((afterF16 - 1) / 4)
+  const subFloor = ((afterF16 - 1) % 4) + 1
+  const letter = String.fromCharCode(65 + (letterIndex % 26))
+  return letter + subFloor
 }
 
 export default {
@@ -106,28 +166,182 @@ export default {
   },
 
   private: {
-    ballX: (PLAY_WIDTH - BALL_SIZE) / 2,
-    ballY: (PLAY_HEIGHT - BALL_SIZE) / 2,
-    touching: false,
-    direction: "",
-    velocityX: 0,
-    velocityY: 0,
+    arenaOuterX: DEF_LAYOUT.arenaOuterX,
+    arenaOuterY: DEF_LAYOUT.arenaOuterY,
+    arenaOuterW: DEF_LAYOUT.arenaOuterW,
+    arenaOuterH: DEF_LAYOUT.arenaOuterH,
+    borderPx: DEF_LAYOUT.borderPx,
+    playW: DEF_LAYOUT.playW,
+    playH: DEF_LAYOUT.playH,
+    hpBarX: DEF_LAYOUT.hpBarX,
+    hpBarY: DEF_LAYOUT.hpBarY,
+    hpBarH: DEF_LAYOUT.hpBarH,
+    hpBarMaxW: DEF_LAYOUT.hpBarMaxW,
+    bottomX: DEF_LAYOUT.bottomX,
+    bottomY: DEF_LAYOUT.bottomY,
+    bottomW: DEF_LAYOUT.bottomW,
+    bottomH: DEF_LAYOUT.bottomH,
+    btnW: DEF_LAYOUT.btnW,
+    btnH: DEF_LAYOUT.btnH,
+    btnFontSize: DEF_LAYOUT.btnFontSize,
+    floorFontSize: DEF_LAYOUT.floorFontSize,
+    ballSize: DEF_LAYOUT.ballSize,
+    ballRadius: Math.floor(DEF_LAYOUT.ballSize / 2),
+    treasureSize: DEF_LAYOUT.treasureSize,
+    monsterScale: DEF_LAYOUT.monsterScale,
+    monsterSpacing: DEF_LAYOUT.monsterSpacing,
+    maxMonstersPerRow: DEF_LAYOUT.maxMonstersPerRow,
+    treasureMarginX: DEF_LAYOUT.treasureMarginX,
+    treasureMarginY: DEF_LAYOUT.treasureMarginY,
+    treasureMinSpacing: DEF_LAYOUT.treasureMinSpacing,
+    gateH: DEF_LAYOUT.gateH,
+    evacSize: DEF_LAYOUT.evacSize,
+    moveSpeed: DEF_LAYOUT.moveSpeed,
+    modalTitleW: DEF_LAYOUT.modalTitleW,
+    modalTitleFont: DEF_LAYOUT.modalTitleFont,
+    modalBtnsW: DEF_LAYOUT.modalBtnsW,
+    modalBtnW: DEF_LAYOUT.modalBtnW,
+    modalBtnH: DEF_LAYOUT.modalBtnH,
+    modalBtnFont: DEF_LAYOUT.modalBtnFont,
+
+    ballX: Math.round((DEF_LAYOUT.playW - DEF_LAYOUT.ballSize) / 2),
+    ballY: Math.round((DEF_LAYOUT.playH - DEF_LAYOUT.ballSize) / 2),
     monsters: [],
-    touchingMonster: null,
     treasures: [],
-    touchingTreasure: null,
-    moveLoop: null,
     playerHp: gameConfig.playerBase.maxHp,
     playerMaxHp: gameConfig.playerBase.maxHp,
-    hpBarWidth: 336,
+    hpBarWidth: DEF_LAYOUT.hpBarMaxW,
     floor: 1,
+    floorLabel: "F1",
+    interactText: "交互",
     allMonstersDefeated: false,
-    nearGate: false,
-    nearEvacZone: false,
     showEvacZone: false,
     showEvacDialog: false,
-    showExitDialog: false,
-    initialized: false
+    showExitDialog: false
+  },
+
+  applyLayout(prof, rescaleExisting) {
+    const L = computeGameLayout(prof)
+    const key = `${L.screenW}x${L.screenH}:${L.shape}`
+    if (this._layoutKey === key) return
+    const oldW = this.playW || DEF_LAYOUT.playW
+    const oldH = this.playH || DEF_LAYOUT.playH
+    this._layoutKey = key
+    this._screenW = L.screenW
+
+    this.arenaOuterX = L.arenaOuterX
+    this.arenaOuterY = L.arenaOuterY
+    this.arenaOuterW = L.arenaOuterW
+    this.arenaOuterH = L.arenaOuterH
+    this.borderPx = L.borderPx
+    this.playW = L.playW
+    this.playH = L.playH
+    this.hpBarX = L.hpBarX
+    this.hpBarY = L.hpBarY
+    this.hpBarH = L.hpBarH
+    this.hpBarMaxW = L.hpBarMaxW
+    this.bottomX = L.bottomX
+    this.bottomY = L.bottomY
+    this.bottomW = L.bottomW
+    this.bottomH = L.bottomH
+    this.btnW = L.btnW
+    this.btnH = L.btnH
+    this.btnFontSize = L.btnFontSize
+    this.floorFontSize = L.floorFontSize
+    this.ballSize = L.ballSize
+    this.ballRadius = Math.floor(L.ballSize / 2)
+    this.treasureSize = L.treasureSize
+    this.monsterScale = L.monsterScale
+    this.monsterSpacing = L.monsterSpacing
+    this.maxMonstersPerRow = L.maxMonstersPerRow
+    this.treasureMarginX = L.treasureMarginX
+    this.treasureMarginY = L.treasureMarginY
+    this.treasureMinSpacing = L.treasureMinSpacing
+    this.gateH = L.gateH
+    this.evacSize = L.evacSize
+    this.moveSpeed = L.moveSpeed
+    this.modalTitleW = L.modalTitleW
+    this.modalTitleFont = L.modalTitleFont
+    this.modalBtnsW = L.modalBtnsW
+    this.modalBtnW = L.modalBtnW
+    this.modalBtnH = L.modalBtnH
+    this.modalBtnFont = L.modalBtnFont
+
+    if (rescaleExisting && this._initialized && (oldW !== L.playW || oldH !== L.playH)) {
+      const sx = L.playW / oldW
+      const sy = L.playH / oldH
+      this._ballFX = (this._ballFX !== undefined ? this._ballFX : this.ballX) * sx
+      this._ballFY = (this._ballFY !== undefined ? this._ballFY : this.ballY) * sy
+      this.monsters = (this.monsters || []).map((m) => {
+        const clampedKey = Math.min(13, Math.max(1, Number(m.level) || 1))
+        const cfg = MONSTER_CONFIGS[m.level] || MONSTER_CONFIGS[clampedKey] || MONSTER_CONFIGS[13]
+        const sz = Math.max(14, Math.floor(cfg.size * L.monsterScale))
+        return {
+          ...m,
+          size: sz,
+          radius: Math.floor(sz / 2),
+          x: Math.round(m.x * sx),
+          y: Math.round(m.y * sy)
+        }
+      })
+      this.treasures = (this.treasures || []).map((t) => ({
+        ...t,
+        x: Math.round(t.x * sx),
+        y: Math.round(t.y * sy)
+      }))
+      this.clampEntitiesToBounds()
+      const dataApp = getImaballData(this)
+      dataApp.monsters = this.monsters
+      dataApp.treasures = this.treasures
+    } else if (!rescaleExisting) {
+      this.setBallPos((this.playW - this.ballSize) / 2, (this.playH - this.ballSize) / 2)
+    }
+
+    this.updateHpBar()
+  },
+
+  setBallPos(fx, fy) {
+    const maxX = Math.max(0, this.playW - this.ballSize)
+    const maxY = Math.max(0, this.playH - this.ballSize)
+    const nx = Math.max(0, Math.min(maxX, Number(fx) || 0))
+    const ny = Math.max(0, Math.min(maxY, Number(fy) || 0))
+    this._ballFX = nx
+    this._ballFY = ny
+    const rx = Math.round(nx)
+    const ry = Math.round(ny)
+    if (rx !== this.ballX) this.ballX = rx
+    if (ry !== this.ballY) this.ballY = ry
+  },
+
+  clampEntitiesToBounds() {
+    this.setBallPos(
+      this._ballFX !== undefined ? this._ballFX : this.ballX,
+      this._ballFY !== undefined ? this._ballFY : this.ballY
+    )
+
+    if (Array.isArray(this.monsters)) {
+      this.monsters = this.monsters.map((m) => {
+        const sz = Math.max(14, Number(m.size) || 20)
+        return {
+          ...m,
+          size: sz,
+          radius: Math.floor(sz / 2),
+          levelClass: Math.min(13, Math.max(1, Number(m.level) || 1)),
+          x: Math.round(Math.max(0, Math.min(Math.max(0, this.playW - sz), Number(m.x) || 0))),
+          y: Math.round(Math.max(0, Math.min(Math.max(0, this.playH - sz), Number(m.y) || 0)))
+        }
+      })
+    }
+
+    if (Array.isArray(this.treasures)) {
+      const maxTX = Math.max(0, this.playW - this.treasureSize)
+      const maxTY = Math.max(0, this.playH - this.treasureSize)
+      this.treasures = this.treasures.map((t) => ({
+        ...t,
+        x: Math.round(Math.max(0, Math.min(maxTX, Number(t.x) || 0))),
+        y: Math.round(Math.max(0, Math.min(maxTY, Number(t.y) || 0)))
+      }))
+    }
   },
 
   onReady() {
@@ -135,6 +349,23 @@ export default {
   },
 
   onInit() {
+    this._layoutKey = ""
+    this._screenW = DEF_LAYOUT.screenW
+    this._initialized = false
+    this._loopTimer = null
+    this._loopRunning = false
+    this._lastFrameTs = 0
+    this._vx = 0
+    this._vy = 0
+    this._touchActive = false
+    this._touchStartX = 999
+    this._touchingMonster = null
+    this._touchingTreasure = null
+    this._nearGate = false
+    this._nearEvacZone = false
+
+    this.applyLayout(getDeviceProfile(), false)
+
     const dataApp = getImaballData(this)
     this.playerMaxHp = getPlayerMaxHp(dataApp)
     if (typeof dataApp.playerHp === "number" && dataApp.playerHp > 0) {
@@ -148,13 +379,24 @@ export default {
     if (dataApp.floor !== null && dataApp.floor !== undefined) {
       this.floor = dataApp.floor
     }
+    this.floorLabel = calcFloorLabel(this.floor)
 
     if (this.resumeFromSave === "1") {
       this.floor = dataApp.floor || 1
-      this.monsters = (dataApp.monsters || []).map((m) => ({
-        ...m,
-        levelClass: Math.min(13, Math.max(1, Number(m.level) || 1))
-      }))
+      this.floorLabel = calcFloorLabel(this.floor)
+      this.monsters = (dataApp.monsters || []).map((m) => {
+        const clampedKey = Math.min(13, Math.max(1, Number(m.level) || 1))
+        const cfg = MONSTER_CONFIGS[m.level] || MONSTER_CONFIGS[clampedKey] || MONSTER_CONFIGS[13]
+        const sz = Math.max(14, Math.floor((m.size || cfg.size) * this.monsterScale))
+        return {
+          ...m,
+          size: sz,
+          radius: Math.floor(sz / 2),
+          levelClass: clampedKey,
+          x: Math.round(Number(m.x) || 0),
+          y: Math.round(Number(m.y) || 0)
+        }
+      })
       this.treasures = dataApp.treasures || []
       this.playerHp = typeof dataApp.playerHp === "number" && dataApp.playerHp > 0
         ? Math.min(dataApp.playerHp, this.playerMaxHp)
@@ -164,30 +406,28 @@ export default {
       const sx = dataApp.savedBallX
       const sy = dataApp.savedBallY
       if (sx !== null && sx !== undefined && sy !== null && sy !== undefined) {
-        this.ballX = sx
-        this.ballY = sy
+        this.setBallPos(sx, sy)
       }
 
       if (this.monsters.length === 0) {
         this.allMonstersDefeated = true
-        if (this.floor % 4 === 0) {
-          this.showEvacZone = true
-        }
+        this.showEvacZone = this.floor % 4 === 0
       }
 
+      this.clampEntitiesToBounds()
+      this.checkCollision()
       this.resumeFromSave = ""
-      this.initialized = true
+      this._initialized = true
+      initDeviceProfile((prof) => {
+        this.applyLayout(prof, true)
+      })
       this.startMoveLoop()
       return
     }
 
     if ((this.battleResult === "win" || this.battleResult === "escape") && this.defeatedMonsterId) {
-      if (Array.isArray(dataApp.monsters)) {
-        this.monsters = dataApp.monsters
-      }
-      if (Array.isArray(dataApp.treasures)) {
-        this.treasures = dataApp.treasures
-      }
+      if (Array.isArray(dataApp.monsters)) this.monsters = dataApp.monsters
+      if (Array.isArray(dataApp.treasures)) this.treasures = dataApp.treasures
 
       const monsterId = parseInt(this.defeatedMonsterId, 10)
       this.monsters = this.monsters.filter((m) => m.id !== monsterId)
@@ -195,9 +435,7 @@ export default {
 
       if (this.monsters.length === 0) {
         this.allMonstersDefeated = true
-        if (this.floor % 4 === 0) {
-          this.showEvacZone = true
-        }
+        this.showEvacZone = this.floor % 4 === 0
       }
 
       if (this.remainingHp && this.remainingHp !== "0") {
@@ -212,8 +450,7 @@ export default {
       const savedX = dataApp.savedBallX
       const savedY = dataApp.savedBallY
       if (savedX !== null && savedX !== undefined && savedY !== null && savedY !== undefined) {
-        this.ballX = savedX
-        this.ballY = savedY
+        this.setBallPos(savedX, savedY)
         dataApp.savedBallX = null
         dataApp.savedBallY = null
       }
@@ -222,12 +459,8 @@ export default {
       this.defeatedMonsterId = ""
       this.remainingHp = "0"
     } else if (dataApp.openedTreasureId !== null && dataApp.openedTreasureId !== undefined) {
-      if (Array.isArray(dataApp.monsters)) {
-        this.monsters = dataApp.monsters
-      }
-      if (Array.isArray(dataApp.treasures)) {
-        this.treasures = dataApp.treasures
-      }
+      if (Array.isArray(dataApp.monsters)) this.monsters = dataApp.monsters
+      if (Array.isArray(dataApp.treasures)) this.treasures = dataApp.treasures
 
       const treasureId = parseInt(dataApp.openedTreasureId, 10)
       for (let i = 0; i < this.treasures.length; i++) {
@@ -243,8 +476,7 @@ export default {
       const savedX = dataApp.savedBallX
       const savedY = dataApp.savedBallY
       if (savedX !== null && savedX !== undefined && savedY !== null && savedY !== undefined) {
-        this.ballX = savedX
-        this.ballY = savedY
+        this.setBallPos(savedX, savedY)
       }
 
       if (this.monsters.length === 0) {
@@ -257,14 +489,9 @@ export default {
       dataApp.savedBallY = null
     } else if (Array.isArray(dataApp.monsters)) {
       this.monsters = dataApp.monsters
-      if (Array.isArray(dataApp.treasures)) {
-        this.treasures = dataApp.treasures
-      }
-      if (dataApp.savedBallX !== null && dataApp.savedBallX !== undefined) {
-        this.ballX = dataApp.savedBallX
-      }
-      if (dataApp.savedBallY !== null && dataApp.savedBallY !== undefined) {
-        this.ballY = dataApp.savedBallY
+      if (Array.isArray(dataApp.treasures)) this.treasures = dataApp.treasures
+      if (dataApp.savedBallX !== null && dataApp.savedBallX !== undefined && dataApp.savedBallY !== null && dataApp.savedBallY !== undefined) {
+        this.setBallPos(dataApp.savedBallX, dataApp.savedBallY)
       }
       this.allMonstersDefeated = this.monsters.length === 0
       this.showEvacZone = this.allMonstersDefeated && this.floor % 4 === 0
@@ -276,11 +503,17 @@ export default {
       dataApp.floor = this.floor
     }
 
-    this.initialized = true
+    this.clampEntitiesToBounds()
+    this.checkCollision()
+    this._initialized = true
+    initDeviceProfile((prof) => {
+      this.applyLayout(prof, true)
+    })
     this.startMoveLoop()
   },
 
   onShow() {
+    setKeepScreenOn(true)
     const dataApp = getImaballData(this)
     if (dataApp.pendingItemEffects && dataApp.pendingItemEffects.length > 0) {
       for (let i = 0; i < dataApp.pendingItemEffects.length; i++) {
@@ -302,23 +535,52 @@ export default {
     }
 
     const saved = dataApp.monsters
-    if (this.initialized && Array.isArray(saved)) {
+    if (this._initialized && Array.isArray(saved)) {
       this.monsters = saved
+      this.clampEntitiesToBounds()
       this.allMonstersDefeated = saved.length === 0
       this.showEvacZone = this.allMonstersDefeated && this.floor % 4 === 0
       if (!this.allMonstersDefeated) {
-        this.nearGate = false
-        this.nearEvacZone = false
+        this._nearGate = false
+        this._nearEvacZone = false
         this.showEvacDialog = false
       }
+      this.checkCollision()
     }
+    if (!this.showExitDialog && !this.showEvacDialog) {
+      this.startMoveLoop()
+    }
+  },
+
+  onHide() {
+    this.pauseGame()
+    setKeepScreenOn(false)
+  },
+
+  onDestroy() {
+    this.stopMoveLoop()
+    setKeepScreenOn(false)
+  },
+
+  onBackPress() {
+    if (this.showExitDialog) {
+      this.cancelExit()
+      return true
+    }
+    if (this.showEvacDialog) {
+      this.cancelEvac()
+      return true
+    }
+    this.pauseGame()
+    this.showExitDialog = true
+    return true
   },
 
   onSwipe(e) {
     if (e && e.direction === "right") {
-      if (this.showExitDialog || this.showEvacDialog) {
-        return
-      }
+      if (this.showExitDialog || this.showEvacDialog) return
+      const edgeLimit = Math.max(52, Math.round((this._screenW || 336) * 0.22))
+      if (this._touchStartX > edgeLimit) return
       this.pauseGame()
       this.showExitDialog = true
     }
@@ -356,30 +618,16 @@ export default {
 
   pauseGame() {
     this.stopMoveLoop()
-    this.touching = false
-    this.direction = ""
-    this.velocityX = 0
-    this.velocityY = 0
-  },
-
-  onDestroy() {
-    this.stopMoveLoop()
+    this._touchActive = false
+    this._vx = 0
+    this._vy = 0
   },
 
   updateHpBar() {
     const denom = this.playerMaxHp > 0 ? this.playerMaxHp : gameConfig.playerBase.maxHp
-    this.hpBarWidth = Math.max(0, Math.min(336, Math.round((this.playerHp / denom) * 336)))
-  },
-
-  getFloorLabel() {
-    if (this.floor <= 16) {
-      return "F" + this.floor
-    }
-    const afterF16 = this.floor - 16
-    const letterIndex = Math.floor((afterF16 - 1) / 4)
-    const subFloor = ((afterF16 - 1) % 4) + 1
-    const letter = String.fromCharCode(65 + (letterIndex % 26))
-    return letter + subFloor
+    const maxW = this.hpBarMaxW || 336
+    const nextW = Math.max(0, Math.min(maxW, Math.round((this.playerHp / denom) * maxW)))
+    if (nextW !== this.hpBarWidth) this.hpBarWidth = nextW
   },
 
   spawnMonsters() {
@@ -399,22 +647,31 @@ export default {
 
     const monsterCount = levels.length
     const monsters = []
-    const rowY = (PLAY_HEIGHT * 2) / 3
-    const spacing = MONSTER_SPACING
-    const maxPerRow = 4
+    const maxPerRow = this.maxMonstersPerRow || 4
+    const totalRows = Math.max(1, Math.ceil(monsterCount / maxPerRow))
+    const baseSpacing = this.monsterSpacing || 30
+    const rowStep = 28 + Math.floor(baseSpacing * 0.6)
+    const rowY = Math.min(
+      Math.round((this.playH * 2) / 3),
+      Math.max(Math.round(this.playH * 0.56), this.playH - totalRows * rowStep - 16)
+    )
 
     for (let i = 0; i < monsterCount; i++) {
       const level = levels[i]
       const clampedKey = Math.min(13, Math.max(1, level))
       const config = MONSTER_CONFIGS[level] || MONSTER_CONFIGS[clampedKey] || MONSTER_CONFIGS[13]
-      const actualSize = Math.floor(config.size)
+      const actualSize = Math.max(14, Math.floor(config.size * (this.monsterScale || 1)))
       const row = Math.floor(i / maxPerRow)
       const col = i % maxPerRow
       const monstersInRow = Math.min(monsterCount - row * maxPerRow, maxPerRow)
+      const maxSpacing = monstersInRow > 1
+        ? Math.max(6, Math.floor((this.playW - 12 - monstersInRow * actualSize) / (monstersInRow - 1)))
+        : baseSpacing
+      const spacing = Math.min(baseSpacing, maxSpacing)
       const rowWidth = monstersInRow * actualSize + (monstersInRow - 1) * spacing
-      const startX = (PLAY_WIDTH - rowWidth) / 2
-      const x = startX + col * (actualSize + spacing)
-      const y = rowY + row * (actualSize + spacing)
+      const startX = Math.max(4, (this.playW - rowWidth) / 2)
+      const x = Math.round(Math.min(this.playW - actualSize - 4, startX + col * (actualSize + spacing)))
+      const y = Math.round(Math.min(this.playH - actualSize - 6, rowY + row * (actualSize + Math.min(spacing, 24))))
 
       monsters.push({
         id: i,
@@ -423,6 +680,7 @@ export default {
         x: x,
         y: y,
         size: actualSize,
+        radius: Math.floor(actualSize / 2),
         hp: config.hp + Math.max(0, level - 13) * 50
       })
     }
@@ -434,25 +692,30 @@ export default {
     const treasures = []
     const count = 2 + Math.floor(Math.random() * 2)
     const rarity = getTreasureRarity(this.floor)
-    const MIN_SPACING = TREASURE_MIN_SPACING
+    const minSpacing = this.treasureMinSpacing || 40
+    const tSize = this.treasureSize || 25
+    const marginX = this.treasureMarginX || 30
+    const marginY = this.treasureMarginY || 50
+    const availW = Math.max(16, this.playW - tSize - marginX * 2)
+    const topBandH = Math.max(tSize + 20, Math.floor(this.playH * 0.42))
+    const availH = Math.max(16, topBandH - marginY - tSize)
     const MAX_ATTEMPTS = 50
 
     for (let i = 0; i < count; i++) {
-      let x = TREASURE_MARGIN_X
-      let y = TREASURE_MARGIN_Y
+      let x = marginX
+      let y = marginY
       let valid = false
       let attempts = 0
 
       while (!valid && attempts < MAX_ATTEMPTS) {
-        x = TREASURE_MARGIN_X + Math.random() * (PLAY_WIDTH - TREASURE_SIZE - TREASURE_PADDING_X)
-        y = TREASURE_MARGIN_Y + Math.random() * (PLAY_HEIGHT / 3 - TREASURE_SIZE - TREASURE_PADDING_Y)
+        x = Math.round(marginX + Math.random() * availW)
+        y = Math.round(marginY + Math.random() * availH)
         valid = true
         for (let j = 0; j < treasures.length; j++) {
           const t = treasures[j]
           const dx = x - t.x
           const dy = y - t.y
-          const distance = Math.sqrt(dx * dx + dy * dy)
-          if (distance < TREASURE_SIZE + MIN_SPACING) {
+          if (Math.sqrt(dx * dx + dy * dy) < tSize + minSpacing) {
             valid = false
             break
           }
@@ -476,61 +739,76 @@ export default {
     this.treasures = treasures
   },
 
+  syncInteractLabel() {
+    let lbl = "交互"
+    if (this._nearEvacZone && this.allMonstersDefeated && this.showEvacZone) lbl = "撤离"
+    else if (this._nearGate && this.allMonstersDefeated) lbl = "下一层"
+    else if (this._touchingTreasure) lbl = "打开宝箱"
+    else if (this._touchingMonster) lbl = "攻打"
+    if (lbl !== this.interactText) this.interactText = lbl
+  },
+
   checkCollision() {
+    const bSize = this.ballSize
+    const tSize = this.treasureSize
+    const bx = this.ballX + bSize / 2
+    const by = this.ballY + bSize / 2
+
+    this._touchingMonster = null
+    this._touchingTreasure = null
+    this._nearGate = false
+    this._nearEvacZone = false
+
     for (let i = 0; i < this.monsters.length; i++) {
       const m = this.monsters[i]
-      const dx = (this.ballX + BALL_SIZE / 2) - (m.x + m.size / 2)
-      const dy = (this.ballY + BALL_SIZE / 2) - (m.y + m.size / 2)
-      const distance = Math.sqrt(dx * dx + dy * dy)
-      const minDistance = (BALL_SIZE + m.size) / 2
-      if (distance < minDistance) {
-        this.touchingMonster = m
-        this.touchingTreasure = null
+      const dx = bx - (m.x + m.size / 2)
+      const dy = by - (m.y + m.size / 2)
+      const minDistance = (bSize + m.size) / 2
+      if (dx * dx + dy * dy < minDistance * minDistance) {
+        this._touchingMonster = m
+        this.syncInteractLabel()
         return
       }
     }
-    this.touchingMonster = null
 
     for (let i = 0; i < this.treasures.length; i++) {
       const t = this.treasures[i]
       if (t.opened) continue
-      const dx = (this.ballX + BALL_SIZE / 2) - (t.x + TREASURE_SIZE / 2)
-      const dy = (this.ballY + BALL_SIZE / 2) - (t.y + TREASURE_SIZE / 2)
-      const distance = Math.sqrt(dx * dx + dy * dy)
-      const minDistance = (BALL_SIZE + TREASURE_SIZE) / 2
-      if (distance < minDistance) {
-        this.touchingTreasure = t
+      const dx = bx - (t.x + tSize / 2)
+      const dy = by - (t.y + tSize / 2)
+      const minDistance = (bSize + tSize) / 2
+      if (dx * dx + dy * dy < minDistance * minDistance) {
+        this._touchingTreasure = t
+        this.syncInteractLabel()
         return
       }
     }
-    this.touchingTreasure = null
 
     if (this.allMonstersDefeated) {
-      const bottomY = PLAY_HEIGHT - GATE_HEIGHT
-      if (this.ballY + BALL_SIZE >= bottomY) {
-        this.nearGate = true
-        this.nearEvacZone = false
+      const bottomY = this.playH - this.gateH
+      if (this.ballY + bSize >= bottomY) {
+        this._nearGate = true
+        this.syncInteractLabel()
         return
       }
       if (this.showEvacZone) {
-        const evacX = PLAY_WIDTH - EVAC_ZONE_SIZE
-        if (this.ballX + BALL_SIZE >= evacX && this.ballY <= EVAC_ZONE_SIZE) {
-          this.nearEvacZone = true
-          this.nearGate = false
+        const evacX = this.playW - this.evacSize
+        if (this.ballX + bSize >= evacX && this.ballY <= this.evacSize) {
+          this._nearEvacZone = true
+          this.syncInteractLabel()
           return
         }
       }
     }
-    this.nearGate = false
-    this.nearEvacZone = false
+    this.syncInteractLabel()
   },
 
   onAttack() {
-    if (this.nearGate && this.allMonstersDefeated) {
+    if (this._nearGate && this.allMonstersDefeated) {
       this.enterNextFloor()
       return
     }
-    if (!this.touchingMonster) return
+    if (!this._touchingMonster) return
 
     const dataApp = getImaballData(this)
     dataApp.savedBallX = this.ballX
@@ -539,15 +817,15 @@ export default {
     dataApp.treasures = this.treasures
     dataApp.playerHp = this.playerHp
     dataApp.battleSnapshot = null
-    dataApp.defeatedMonsterX = this.touchingMonster.x
-    dataApp.defeatedMonsterY = this.touchingMonster.y
+    dataApp.defeatedMonsterX = this._touchingMonster.x
+    dataApp.defeatedMonsterY = this._touchingMonster.y
 
     this.stopMoveLoop()
     router.replace({
       uri: "/pages/imaball-detail",
       params: {
-        monsterLevel: String(this.touchingMonster.level),
-        monsterId: String(this.touchingMonster.id),
+        monsterLevel: String(this._touchingMonster.level),
+        monsterId: String(this._touchingMonster.id),
         initialPlayerHp: String(this.playerHp)
       }
     })
@@ -555,16 +833,16 @@ export default {
 
   enterNextFloor() {
     this.floor += 1
+    this.floorLabel = calcFloorLabel(this.floor)
     this.allMonstersDefeated = false
-    this.nearGate = false
-    this.nearEvacZone = false
+    this._nearGate = false
+    this._nearEvacZone = false
     this.showEvacZone = false
 
-    this.ballX = (PLAY_WIDTH - BALL_SIZE) / 2
-    this.ballY = (PLAY_HEIGHT - BALL_SIZE) / 2
-
+    this.setBallPos((this.playW - this.ballSize) / 2, (this.playH - this.ballSize) / 2)
     this.spawnMonsters()
     this.spawnTreasures()
+    this.checkCollision()
 
     const dataApp = getImaballData(this)
     dataApp.floor = this.floor
@@ -576,94 +854,82 @@ export default {
     if (!e || !e.touches || !e.touches[0]) return
     const tx = e.touches[0].pageX
     const ty = e.touches[0].pageY
-    this.touching = true
+    this._touchActive = true
+    this._touchStartX = tx
     this.updateDirection(tx, ty)
   },
 
+  onTouchMove(e) {
+    if (!this._touchActive || !e || !e.touches || !e.touches[0]) return
+    this.updateDirection(e.touches[0].pageX, e.touches[0].pageY)
+  },
+
   onTouchEnd() {
-    this.touching = false
-    this.direction = ""
-    this.velocityX = 0
-    this.velocityY = 0
+    this._touchActive = false
+    this._vx = 0
+    this._vy = 0
   },
 
   updateDirection(tx, ty) {
-    const centerX = PLAY_WIDTH / 2
-    const centerY = PLAY_HEIGHT / 2
+    const centerX = this.arenaOuterX + this.arenaOuterW / 2
+    const centerY = this.arenaOuterY + this.arenaOuterH / 2
     const dx = tx - centerX
     const dy = ty - centerY
-    const absDx = Math.abs(dx)
-    const absDy = Math.abs(dy)
+    const spd = this.moveSpeed || 4
 
-    if (absDx > absDy) {
-      if (dx > 0) {
-        this.direction = "right"
-        this.velocityX = MOVE_SPEED
-        this.velocityY = 0
-      } else {
-        this.direction = "left"
-        this.velocityX = -MOVE_SPEED
-        this.velocityY = 0
-      }
+    if (Math.abs(dx) > Math.abs(dy)) {
+      this._vx = dx > 0 ? spd : -spd
+      this._vy = 0
     } else {
-      if (dy > 0) {
-        this.direction = "down"
-        this.velocityX = 0
-        this.velocityY = MOVE_SPEED
-      } else {
-        this.direction = "up"
-        this.velocityX = 0
-        this.velocityY = -MOVE_SPEED
-      }
+      this._vx = 0
+      this._vy = dy > 0 ? spd : -spd
     }
   },
 
   startMoveLoop() {
-    if (this.moveLoop) return
-    this.moveLoop = setInterval(() => {
-      if (this.velocityX !== 0 || this.velocityY !== 0) {
-        let newX = this.ballX + this.velocityX
-        let newY = this.ballY + this.velocityY
-        if (newX < 0) newX = 0
-        if (newX > PLAY_WIDTH - BALL_SIZE) newX = PLAY_WIDTH - BALL_SIZE
-        if (newY < 0) newY = 0
-        if (newY > PLAY_HEIGHT - BALL_SIZE) newY = PLAY_HEIGHT - BALL_SIZE
-        this.ballX = newX
-        this.ballY = newY
+    if (this._loopRunning) return
+    this._loopRunning = true
+    this._lastFrameTs = Date.now()
+    const step = () => {
+      if (!this._loopRunning) return
+      const now = Date.now()
+      const dt = Math.min(48, Math.max(8, now - this._lastFrameTs))
+      this._lastFrameTs = now
+
+      if (this._vx !== 0 || this._vy !== 0) {
+        const scale = dt / BASE_STEP_MS
+        const prevX = this.ballX
+        const prevY = this.ballY
+        this.setBallPos(this._ballFX + this._vx * scale, this._ballFY + this._vy * scale)
+        if (this.ballX !== prevX || this.ballY !== prevY) {
+          this.checkCollision()
+        }
       }
-      this.checkCollision()
-    }, FRAME_MS)
+
+      if (!this._loopRunning) return
+      const elapsed = Date.now() - now
+      this._loopTimer = setTimeout(step, Math.max(4, FRAME_MS - elapsed))
+    }
+    this._loopTimer = setTimeout(step, FRAME_MS)
   },
 
   stopMoveLoop() {
-    if (this.moveLoop) {
-      clearInterval(this.moveLoop)
-      this.moveLoop = null
+    this._loopRunning = false
+    if (this._loopTimer) {
+      clearTimeout(this._loopTimer)
+      this._loopTimer = null
     }
-  },
-
-  getInteractText() {
-    if (this.nearEvacZone && this.allMonstersDefeated && this.showEvacZone) {
-      return "撤离"
-    } else if (this.nearGate && this.allMonstersDefeated) {
-      return "下一层"
-    } else if (this.touchingTreasure) {
-      return "打开宝箱"
-    } else if (this.touchingMonster) {
-      return "攻打"
-    }
-    return "交互"
   },
 
   onInteract() {
-    if (this.nearEvacZone && this.allMonstersDefeated && this.showEvacZone) {
+    if (this._nearEvacZone && this.allMonstersDefeated && this.showEvacZone) {
       this.showEvacConfirm()
       return
     }
 
-    if (this.touchingTreasure && !this.touchingTreasure.opened) {
+    if (this._touchingTreasure && !this._touchingTreasure.opened) {
       const dataApp = getImaballData(this)
-      dataApp.openedTreasureId = String(this.touchingTreasure.id)
+      dataApp.openedTreasureId = String(this._touchingTreasure.id)
       dataApp.savedBallX = this.ballX
       dataApp.savedBallY = this.ballY
       dataApp.monsters = this.monsters
@@ -674,8 +940,8 @@ export default {
       router.replace({
         uri: "/pages/imaball-box",
         params: {
-          treasureId: String(this.touchingTreasure.id),
-          rarity: this.touchingTreasure.rarity
+          treasureId: String(this._touchingTreasure.id),
+          rarity: this._touchingTreasure.rarity
         }
       })
     } else {
@@ -753,81 +1019,72 @@ export default {
 
 <style>
 .game-page {
-  width: 336px;
-  height: 480px;
+  width: 100%;
+  height: 100%;
   background-color: #000000;
   position: relative;
   flex-direction: column;
 }
 
-.play-area {
-  width: 336px;
-  height: 400px;
-  border: 20px solid #333333;
+.stage-touch {
   position: absolute;
   top: 0px;
   left: 0px;
+  width: 100%;
+  background-color: #000000;
+}
+
+.play-area {
+  border-style: solid;
+  border-color: #333333;
+  position: absolute;
   background-color: #000000;
 }
 
 .floor-label {
   position: absolute;
   top: 5px;
-  left: 5px;
-  font-size: 45px;
+  left: 6px;
   font-weight: bold;
-  color: rgba(128, 128, 128, 0.3);
+  color: #424242;
 }
 
 .green-gate-overlay {
   position: absolute;
   bottom: 0px;
   left: 0px;
-  width: 336px;
-  height: 40px;
-  background-color: rgba(0, 255, 0, 0.5);
+  background-color: #006e00;
 }
 
 .evac-zone {
   position: absolute;
   top: 0px;
   right: 0px;
-  width: 50px;
-  height: 50px;
-  background-color: rgba(255, 165, 0, 0.5);
+  background-color: #825300;
 }
 
 .hp-bar-container {
   position: absolute;
-  top: 0px;
-  left: 0px;
-  width: 336px;
-  height: 20px;
-  background-color: #666666;
+  background-color: #555555;
 }
 
 .hp-bar-fill {
   position: absolute;
   top: 0px;
   left: 0px;
-  height: 20px;
   background-color: #e53935;
 }
 
 .ball {
   position: absolute;
-  border-radius: 50%;
 }
 
 .player-ball {
-  width: 24px;
-  height: 24px;
   background-color: #ffffff;
 }
 
 .monster-ball {
-  width: 20px;
-  height: 20px;
+  background-color: #ffffff;
 }
 
 .monster-level-1 { background-color: #ffffff; }
@@ -846,76 +1103,65 @@ export default {
 
 .treasure {
   position: absolute;
-  width: 25px;
-  height: 25px;
   border-radius: 0px;
 }
 
-.treasure-white { background-color: rgba(255, 255, 255, 0.8); }
-.treasure-blue { background-color: rgba(100, 180, 255, 0.8); }
-.treasure-purple { background-color: rgba(200, 100, 255, 0.8); }
-.treasure-red { background-color: rgba(255, 80, 80, 0.8); }
-.treasure-gold { background-color: rgba(255, 215, 0, 0.8); }
+.treasure-white { background-color: #cccccc; }
+.treasure-blue { background-color: #5090cc; }
+.treasure-purple { background-color: #a050cc; }
+.treasure-red { background-color: #cc4040; }
+.treasure-gold { background-color: #ccac00; }
 
 .bottom-zone {
   position: absolute;
-  bottom: 0px;
-  left: 0px;
-  width: 336px;
-  height: 80px;
   flex-direction: row;
   justify-content: space-around;
   align-items: center;
-  padding: 0 20px;
+  padding: 0 10px;
   background-color: #000000;
 }
 
 .zone-btn {
-  width: 130px;
-  height: 56px;
   background-color: #333333;
   color: #ffffff;
-  border: 0;
-  font-size: 28px;
+  border: 0px;
+  border-radius: 0px;
 }
 
 .modal-overlay {
   position: absolute;
   left: 0px;
   top: 0px;
-  width: 336px;
-  height: 480px;
-  background-color: rgba(0, 0, 0, 0.7);
+  width: 100%;
+  height: 100%;
+  background-color: #0d0d0d;
   justify-content: center;
   align-items: center;
   flex-direction: column;
+  padding: 16px;
 }
 
 .modal-box {
+  width: 100%;
   flex-direction: column;
   align-items: center;
 }
 
 .modal-title {
-  font-size: 48px;
   color: #ffffff;
   font-weight: bold;
-  margin-bottom: 40px;
+  margin-bottom: 30px;
   text-align: center;
 }
 
 .modal-btns {
   flex-direction: row;
-  justify-content: space-around;
-  width: 280px;
+  justify-content: space-between;
 }
 
 .modal-btn-half {
-  width: 120px;
-  height: 64px;
   background-color: #333333;
   color: #ffffff;
-  font-size: 28px;
   font-weight: bold;
   border: 0px;
   border-radius: 0px;
@@ -923,5 +1169,26 @@ export default {
 
 .confirm-btn {
   background-color: #8b0000;
+}
+
+@media screen and (shape: pill-shaped) {
+  .bottom-zone {
+    padding: 0px;
+  }
+  .modal-overlay {
+    padding: 10px;
+  }
+  .modal-title {
+    margin-bottom: 18px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .bottom-zone {
+    padding: 0px;
+  }
+  .modal-title {
+    margin-bottom: 24px;
+  }
 }
 </style>

@@ -6,18 +6,20 @@
     </div>
 
     <scroll class="scroll-container" scroll-y="true" bounces="true" @swipe="onSwipe">
-      <block for="{{ items }}">
-        <div class="item-container item-bg-{{ $item.rarity }}">
-          <div class="item-info">
-            <text class="item-name">{{ $item.name }}</text>
-            <text class="item-desc">{{ $item.typeLabel }} | 价值:{{ $item.value }}</text>
+      <div class="list-pad">
+        <block for="{{ items }}">
+          <div class="item-container item-bg-{{ $item.rarity }}">
+            <div class="item-info">
+              <text class="item-name">{{ $item.name }}</text>
+              <text class="item-desc">{{ $item.typeLabel }} | 价值:{{ $item.value }}</text>
+            </div>
+            <div class="item-buttons">
+              <input type="button" class="item-btn" value="详情" @click="showDetail($idx)"></input>
+              <input type="button" class="item-btn item-btn-second" value="拾取" @click="pickupItem($idx)"></input>
+            </div>
           </div>
-          <div class="item-buttons">
-            <input type="button" class="item-btn" value="详情" @click="showDetail($idx)"></input>
-            <input type="button" class="item-btn" value="拾取" @click="pickupItem($idx)"></input>
-          </div>
-        </div>
-      </block>
+        </block>
+      </div>
     </scroll>
 
     <div class="detail-overlay" if="{{ showingDetail }}">
@@ -161,46 +163,54 @@ export default {
 <style>
 .box-page {
   flex-direction: column;
-  width: 336px;
-  height: 480px;
+  width: 100%;
+  height: 100%;
   background-color: #000000;
+  position: relative;
 }
 
 .title-bar {
-  width: 336px;
-  height: 80px;
+  width: 100%;
+  height: 76px;
   background-color: #000000;
   flex-direction: row;
   justify-content: space-between;
   align-items: center;
-  padding-left: 15px;
-  padding-right: 15px;
+  padding: 0 18px;
   border-width: 1px;
   border-color: rgba(255, 255, 255, 0.22);
 }
 
 .back-text {
-  font-size: 30px;
+  font-size: 26px;
   color: #ffffff;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.14);
 }
 
 .page-title {
-  font-size: 35px;
+  font-size: 32px;
   color: #ffffff;
   font-weight: bold;
 }
 
 .scroll-container {
-  width: 336px;
-  height: 400px;
+  width: 100%;
+  flex: 1;
   flex-direction: column;
 }
 
+.list-pad {
+  width: 100%;
+  flex-direction: column;
+  padding: 10px 16px 28px 16px;
+}
+
 .item-container {
-  width: 300px;
-  margin-left: 18px;
-  margin-top: 12px;
-  padding: 15px;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 14px;
   background-color: #222222;
   flex-direction: row;
   justify-content: space-between;
@@ -216,12 +226,13 @@ export default {
 .item-bg-gold { border-color: rgba(255, 215, 0, 0.8); }
 
 .item-info {
+  flex: 1;
   flex-direction: column;
-  width: 175px;
+  margin-right: 12px;
 }
 
 .item-name {
-  font-size: 28px;
+  font-size: 26px;
   color: #ffffff;
   font-weight: bold;
   margin-bottom: 6px;
@@ -245,6 +256,9 @@ export default {
   font-size: 24px;
   border: 0px;
   border-radius: 0px;
+}
+
+.item-btn-second {
   margin-top: 6px;
 }
 
@@ -252,48 +266,171 @@ export default {
   position: absolute;
   left: 0px;
   top: 0px;
-  width: 336px;
-  height: 480px;
+  width: 100%;
+  height: 100%;
   background-color: rgba(0, 0, 0, 0.85);
   justify-content: center;
   align-items: center;
+  padding: 16px;
 }
 
 .detail-content {
   width: 280px;
   background-color: #222222;
-  padding: 24px;
+  padding: 22px;
   flex-direction: column;
   align-items: center;
   border: 2px solid rgba(255, 255, 255, 0.4);
 }
 
 .detail-title {
-  font-size: 32px;
+  font-size: 30px;
   color: #ffffff;
   font-weight: bold;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
+  text-align: center;
 }
 
 .detail-desc {
-  font-size: 24px;
+  font-size: 22px;
   color: rgba(255, 255, 255, 0.85);
   margin-bottom: 14px;
   text-align: center;
 }
 
 .detail-value {
-  font-size: 24px;
+  font-size: 22px;
   color: #ffd700;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .detail-btn {
-  width: 160px;
-  height: 54px;
+  width: 156px;
+  height: 52px;
   background-color: #444444;
   color: #ffffff;
-  font-size: 26px;
+  font-size: 24px;
   border: 0px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .title-bar {
+    height: 90px;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 24px 12px 6px 12px;
+  }
+  .back-text {
+    font-size: 16px;
+    padding: 4px 14px;
+    margin-bottom: 4px;
+  }
+  .page-title {
+    font-size: 20px;
+  }
+  .list-pad {
+    padding: 8px 8px 66px 8px;
+  }
+  .item-container {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px;
+    margin-bottom: 8px;
+  }
+  .item-info {
+    margin-right: 0px;
+    margin-bottom: 8px;
+  }
+  .item-name {
+    font-size: 18px;
+    margin-bottom: 4px;
+  }
+  .item-desc {
+    font-size: 15px;
+  }
+  .item-buttons {
+    width: 100%;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .item-btn {
+    flex: 1;
+    height: 38px;
+    font-size: 16px;
+  }
+  .item-btn-second {
+    margin-top: 0px;
+    margin-left: 8px;
+  }
+  .detail-overlay {
+    padding: 8px;
+  }
+  .detail-content {
+    width: 172px;
+    padding: 14px;
+  }
+  .detail-title {
+    font-size: 20px;
+    margin-bottom: 8px;
+  }
+  .detail-desc {
+    font-size: 16px;
+    margin-bottom: 10px;
+  }
+  .detail-value {
+    font-size: 16px;
+    margin-bottom: 12px;
+  }
+  .detail-btn {
+    width: 120px;
+    height: 40px;
+    font-size: 18px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .title-bar {
+    height: 92px;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 18px 80px 8px 80px;
+  }
+  .back-text {
+    font-size: 19px;
+    padding: 4px 16px;
+    margin-bottom: 4px;
+  }
+  .page-title {
+    font-size: 26px;
+  }
+  .list-pad {
+    padding: 10px 54px 92px 54px;
+  }
+  .item-name {
+    font-size: 24px;
+  }
+  .item-desc {
+    font-size: 18px;
+  }
+  .item-buttons {
+    width: 82px;
+  }
+  .item-btn {
+    width: 80px;
+    height: 42px;
+    font-size: 20px;
+  }
+  .detail-content {
+    width: 296px;
+    padding: 20px;
+  }
+  .detail-title {
+    font-size: 26px;
+  }
+  .detail-desc {
+    font-size: 20px;
+  }
 }
 </style>

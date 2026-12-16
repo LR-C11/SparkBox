@@ -1,10 +1,10 @@
 <template>
-  <div class="page" style="flex-direction: column; height: {{hide ? '0px' : 'auto'}}; overflow: {{hide ? 'hidden' : 'visible'}};">
+  <div class="page" style="width: 100%; flex-direction: column; align-items: stretch; height: {{hide ? '0px' : 'auto'}}; overflow: {{hide ? 'hidden' : 'visible'}};">
     <!-- 键盘内容懒建：外 if 保证键盘隐藏时整个子树不进 VDOM（chat/search 首进 1s 卡顿根因：
          旧实现 show 只是不可见，200+ 节点/图片在进页瞬间全部创建），首次弹出才创建，
          之后 keyboardCreated 保活、hide 切换只走内层 show 显隐，不重复重建。 -->
-    <div if="{{!hide || keyboardCreated}}">
-      <div show="{{!hide}}" style="background-color:rgba(6, 6, 8, 0.74);border-radius:26px;border-width:1px;border-color:rgba(255, 255, 255, 0.24);flex-direction: column;" >
+    <div if="{{!hide || keyboardCreated}}" style="width: 100%; flex-direction: column; align-items: stretch;">
+      <div show="{{!hide}}" style="width: 100%; background-color:{{screentype === 'circle' ? 'transparent' : '#050506'}};border-radius:26px;border-width:{{screentype === 'circle' ? '0px' : '1px'}};border-color:#4b4e52;flex-direction: column;align-items: {{screentype === 'circle' ? 'center' : 'stretch'}};" >
       <!-- 拼音小字行：键盘框外上方单独一行，黑底覆盖，仅中/日模式且有 cval 时显示，只展示不可点。
            circle 屏彻底不建此节点（键盘固定 480x321，外置 28px 行会挤压键盘且顶部多一条黑条），
            circle 的拼音改在键盘内部绝对定位显示；if 而非 show：show 隐藏时节点仍在 VDOM，
@@ -21,7 +21,7 @@
           <img src="./assets/full/123.png" style="position: absolute;top:266px;left:119px;width:120px;height:48px;" @click="onBtnClick('switchNum')" show="{{downFlag==='' && !numFlag && lang==='cn'}}" />
           <img src="./assets/full/bigA.png" style="position: absolute;top:266px;left:119px;width:120px;height:48px;" @click="onBtnClick('switchLow')" show="{{downFlag==='' && upperFlag && lang==='en'}}" />
           <img src="./assets/full/A.png" style="position: absolute;top:266px;left:119px;width:120px;height:48px;" @click="onBtnClick('switchUpper')" show="{{downFlag==='' && !upperFlag && lang==='en'}}" />
-          <div style="position: absolute;top:38px;left:78px;width:324px;height:52px;background-color:rgba(12, 12, 14, 0.76);border-radius: 14px;border-width: 2px;border-color: rgba(255, 255, 255, 0.28);" show="{{downFlag===''&& !numFlag}}"></div>
+          <div style="position: absolute;top:38px;left:78px;width:324px;height:52px;background-color:#0c0c0e;border-radius: 14px;border-width: 2px;border-color: #54575c;" show="{{downFlag===''&& !numFlag}}"></div>
           <img show="{{resultRow0.length > 0}}" style="position: absolute;top:43px;left:355px;" src="./assets/full/down.png" @click="onBtnClick('down')" />
           <img src="/components/InputMethod/assets/full/{{lang}}.png" style="position: absolute;top:38px;left:7px;width:67px;height:52px;" @click="onBtnClick('lang')" if="{{downFlag==='' && !numFlag}}" />
           <div style="position: absolute;top:-4px;left:78px;width:324px;" show="{{lang==='cn' && downFlag==='' && !numFlag && cval}}">
@@ -85,7 +85,7 @@
           <img src="./assets/t9/123.png" style="position: absolute;top:99px;left:31px;width: 60px;height: 60px;" @click="onBtnClick('switchNum')" show="{{downFlag==='' && !numFlag && lang==='cn'}}" />
           <img src="./assets/t9/bigA.png" style="position: absolute;top:99px;left:31px;width: 60px;height: 60px;" @click="onBtnClick('switchLow')" show="{{downFlag==='' && !numFlag && upperFlag && lang==='en'}}" />
           <img src="./assets/t9/a.png" style="position: absolute;top:99px;left:31px;width: 60px;height: 60px;" @click="onBtnClick('switchUpper')" show="{{downFlag==='' && !numFlag && !upperFlag && lang==='en'}}" />
-          <div style="position: absolute;top:35px;left:95px;width:290px;height:60px;background-color:rgba(12, 12, 14, 0.76);border-radius: 30px;border-width: 2px;border-color: rgba(255, 255, 255, 0.28);" show="{{downFlag===''&& !numFlag}}"></div>
+          <div style="position: absolute;top:35px;left:95px;width:290px;height:60px;background-color:#0c0c0e;border-radius: 30px;border-width: 2px;border-color: #54575c;" show="{{downFlag===''&& !numFlag}}"></div>
           <img show="{{resultRow0.length > 0}}" style="position: absolute;top:44px;left:338px;" src="./assets/full/down.png" @click="onBtnClick('down')" />
           <img src="/components/InputMethod/assets/t9/{{lang}}.png" style="position: absolute;top:35px;left:31px;width: 60px;height: 60px;" @click="onBtnClick('lang')" if="{{downFlag==='' && !numFlag}}" />
           <div show="{{downFlag==='' && !numFlag}}" style="position: absolute;top:-4px;left:240px;width:145px;height:40px;justify-content:flex-end">
@@ -146,7 +146,7 @@
         </div>
       </div>
       <!-- 方屏67 -->
-      <div if="{{screentype==='rect'}}" style="width: 100%;height: 255px;flex-direction: column">
+      <div if="{{screentype==='rect'}}" style="width: 100%;height: 255px;flex-direction: column;align-items: stretch;">
         <!-- 九键中文 -->
         <div if="{{keyboardtype=='T9' && !numFlag}}" style="position:absolute;top:-11px;width:100%;height:276px;justify-content: center;">
           <div style="top:77px;height:189px;width:100%;align-items: stretch;justify-content: space-between;flex-direction: column;padding:6px 3px">
@@ -197,8 +197,8 @@
         </div>
         <div style="width: 100%; flex-direction: row; justify-content: center; top:6px; padding:0 6px;">
           <img src="./assets/horizontal/cn.png" style="padding: 6px;width: 60px;height: 60px;" @click="onBtnClick('lang')" if="{{downFlag==='' && !numFlag && lang==='cn'}}" />
-          <div if="{{lang === 'cn' && !numFlag}}" style="margin-left: 6px;flex: 1;height: 60px;background-color:rgba(12, 12, 14, 0.76);border-color: rgba(255, 255, 255, 0.28); border-width: 2px; border-radius: 30px;flex-direction: row;align-items:center">
-            <scroll id="cvalWaiting" scroll-x="{{true}}" style="position:absolute;width: 85%;height: 42px;">
+          <div if="{{lang === 'cn' && !numFlag}}" style="margin-left: 6px;flex: 1;min-width: 150px;height: 60px;background-color:#0c0c0e;border-color: #54575c; border-width: 2px; border-radius: 30px;flex-direction: row;align-items:center">
+            <scroll id="cvalWaiting" scroll-x="{{true}}" style="position:absolute;left:0px;top:9px;width: 85%;height: 42px;">
               <div static style="position: absolute;left: 0px;height: 42px;padding-left:20px;padding-right:20px">
                 <text for="{{resultRow0}}" show="{{resultRow0.length > $idx}}" class="calbtn02" style="padding-right:10px" @click="onRsSelect(resultRow0[$idx])">{{resultRow0[$idx]}}</text>
               </div>
@@ -209,13 +209,13 @@
           <img src="./assets/horizontal/en.png" style="padding: 6px;width: 60px;height: 60px;" @click="onBtnClick('lang')" if="{{downFlag==='' && !numFlag && lang==='en'}}" />
           <img src="./assets/horizontal/bigA.png" style="padding: 6px;margin-left: 6px;width:94px;height:60px;" @click="onBtnClick('switchLow')" if="{{downFlag==='' && upperFlag && lang==='en'&& !numFlag}}" />
           <img src="./assets/horizontal/a.png" style="padding: 6px;margin-left: 6px;width:94px;height:60px;" @click="onBtnClick('switchUpper')" if="{{downFlag==='' && !upperFlag && lang==='en'&& !numFlag}}" />
-          <img src="./assets/horizontal/123.png" style="margin-left: 6px;padding: 6px;margin-left: 6px;width: 94px;height: 60px;" @click="onBtnClick('switchNum')" if="{{downFlag==='' && !numFlag && lang==='en'}}" />
+          <img src="./assets/horizontal/123.png" style="margin-left: 6px;padding: 6px;width: 94px;height: 60px;" @click="onBtnClick('switchNum')" if="{{downFlag==='' && !numFlag && lang==='en'}}" />
           <img src="./assets/horizontal/back2.png" style="margin-left: 6px;padding: 6px;width: 159px;height: 60px;" @click="onBtnClick('switchCn')" if="{{numFlag}}" />
           <img if="{{!numFlag}}" src="./assets/horizontal/del.png" style="margin-left: 6px;padding: 6px;width: 60px;height: 60px;" @click="onBtnClick('D')" />
           <img else src="./assets/horizontal/del2.png" style="margin-left: 6px;padding: 6px;" @click="onBtnClick('D')" />
         </div>
         <!-- 这里使用show会导致每次输入都会加载全部候选列表，很卡 -->
-        <div style="position: absolute;left: 0px;top: 0px;width: 100%;height: 252px;background-color: rgba(0, 0, 0, 0.88); justify-content:center; flex-direction:column; align-items:center" if="{{downFlag==='down'}}">
+        <div style="position: absolute;left: 0px;top: 0px;width: 100%;height: 252px;background-color: #060608; justify-content:center; flex-direction:column; align-items:center" if="{{downFlag==='down'}}">
           <div static class="list67">
             <scroll class="expanded-scroll" scroll-y="{{true}}" style="width:100%;height:100%;">
               <div class="expanded-candidates">
@@ -227,7 +227,7 @@
         </div>
       </div>
       <!-- 胶囊屏66 -->
-      <div if="{{screentype==='pill-shaped'}}" style="width: 100%;height: 305px">
+      <div if="{{screentype==='pill-shaped'}}" style="width: 100%;height: 305px;flex-direction: column;">
         <div static style="position:absolute;left:0px;top:34px;width:100%;height:276px;">
           <progress percent="{{30+percent66}}" type="arc" style="start-angle:204deg;total-angle:-48deg;width:188px;height:188px;top:82px;left:2px;position:absolute;color:#ffffff;stroke-width:6px;layer-color:#262626;margin-left: {{(screenWidth - 192)/2}}px;"></progress>
           <scroll id="keyboard66" scroll-x="{{true}}" onscroll="handelScroll" style="padding-left: {{(screenWidth - 192)/2}}px;padding-right: {{(screenWidth - 192)/2}}px;">
@@ -272,7 +272,7 @@
           <img src="./assets/arc/del.png" style="position: absolute;left: 135px;top: 0px;width: 48px;height: 42px;" @click="onBtnClick('D')" />
         </div>
         <!-- 这里使用show会导致每次输入都会加载全部候选列表，很卡 -->
-        <div style="position: absolute;top: 47px;width: 100%;height: 263px;background-color: rgba(0, 0, 0, 0.88);" if="{{downFlag==='down'}}">
+        <div style="position: absolute;top: 47px;width: 100%;height: 263px;background-color: #060608;" if="{{downFlag==='down'}}">
           <div style="position: absolute;left: {{(screenWidth - 192)/2}}px;width: 192px;height: 263px;">
             <scroll scroll-y="{{true}}" class="list66 expanded-scroll">
               <div class="expanded-candidates expanded-candidates66">
@@ -641,7 +641,8 @@ export default {
 	width:100%;
 	position:absolute;
 	left:0;
-	bottom:0
+	bottom:0;
+	align-items:stretch
 }
 .item {
 	height:52px;
@@ -705,27 +706,27 @@ export default {
 	color:#ffffff;
 	font-size:24px;
 	font-weight:bold;
-	background-color:rgba(28, 32, 38, 0.78);
+	background-color:#16191e;
 	border-radius:14px;
 	margin-right:4px;
 	height:52px;
 	width:40px;
 	text-align:center;
 	border-width:2px;
-	border-color:rgba(255, 255, 255, 0.26);
+	border-color:#535659;
 }
 .calbtnt9 {
 	color:#ffffff;
 	font-size:25px;
 	font-weight:bold;
-	background-color:rgba(28, 32, 38, 0.78);
+	background-color:#16191e;
 	border-radius:30px;
 	margin-right:4px;
 	width:94px;
 	height:60px;
 	text-align:center;
 	border-width:2px;
-	border-color:rgba(255, 255, 255, 0.26);
+	border-color:#535659;
 }
 .caltext {
 	text-align:left;
@@ -761,23 +762,23 @@ export default {
 	width:324px;
 	height:160px;
 	flex-direction:column;
-	background-color:rgba(24, 28, 33, 0.9);
+	background-color:#16191e;
 	border-width:2px;
-	border-color:rgba(255, 255, 255, 0.26);
+	border-color:#535659;
 	border-radius:16px
 }
 .calbtn67 {
 	color:#ffffff;
 	font-size:30px;
 	font-weight:bold;
-	background-color:rgba(28, 32, 38, 0.78);
+	background-color:#16191e;
 	margin-right:4px;
 	width:54px;
 	height:54px;
 	border-radius:27px;
 	text-align:center;
 	border-width:2px;
-	border-color:rgba(255, 255, 255, 0.26);
+	border-color:#535659;
 }
 #keyboard67 {
 	position:absolute;
@@ -798,23 +799,23 @@ export default {
 	width:96.4%;
 	height:170px;
 	border-radius:28px;
-	background-color:rgba(24, 28, 33, 0.9);
+	background-color:#16191e;
 	border-width:2px;
-	border-color:rgba(255, 255, 255, 0.26);
+	border-color:#535659;
 	padding:0px 10px;
 }
 .calbtn66 {
 	color:#ffffff;
 	font-size:30px;
 	font-weight:bold;
-	background-color:rgba(28, 32, 38, 0.78);
+	background-color:#16191e;
 	margin-right:3px;
 	width:54px;
 	height:54px;
 	border-radius:27px;
 	text-align:center;
 	border-width:2px;
-	border-color:rgba(255, 255, 255, 0.26);
+	border-color:#535659;
 }
 .list66 {
 	position:absolute;
@@ -823,9 +824,9 @@ export default {
 	width:186px;
 	height:186px;
 	border-radius:28px;
-	background-color:rgba(24, 28, 33, 0.9);
+	background-color:#16191e;
 	border-width:2px;
-	border-color:rgba(255, 255, 255, 0.26);
+	border-color:#535659;
 }
 .waiting-keys {
 	width:36px;

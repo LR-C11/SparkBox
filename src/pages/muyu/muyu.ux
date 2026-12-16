@@ -5,9 +5,10 @@
     <scroll class="scroll-body" scroll-y="true" bounces="true">
       <div class="content-wrap">
         <div class="card col-center muyu-stage" onclick="knockMuyu">
-          <text class="merit-float">{{ muyuFloat }}</text>
+          <text class="merit-float" style="opacity: {{floatAlpha}}; transform: translateY({{floatY}}px);">{{ muyuFloat }}</text>
           <image
-            class="muyu-img {{muyuHit ? 'muyu-hit' : ''}}"
+            class="muyu-img"
+            style="transform: scale({{muyuScale}});"
             src="/common/icons/art_muyu.png"
           ></image>
           <text class="text-lg mt-8">功德 {{ meritCount }}</text>
@@ -42,20 +43,56 @@ export default {
     muyuWordIdx: 0,
     muyuWord: "功德 +1",
     muyuFloat: "",
-    muyuHit: false,
+    floatY: 0,
+    floatAlpha: 0,
+    muyuScale: 1,
     autoMuyu: false
   },
   onInit() {
+    this._dirtySave = false
+    this._saveTimer = null
+    this._animTimer = null
     getJson("muyu_merit", 0, (v) => {
       this.meritCount = Number(v) || 0
     })
   },
   onHide() {
     this.stopAuto()
+    this.stopAnim()
+    this.flushSave()
   },
   onDestroy() {
     this.stopAuto()
+    this.stopAnim()
+    this.flushSave()
     triggerGC()
+  },
+  stopAnim() {
+    if (this._animTimer) {
+      clearInterval(this._animTimer)
+      this._animTimer = null
+    }
+  },
+  scheduleSave() {
+    this._dirtySave = true
+    if (this._saveTimer) clearTimeout(this._saveTimer)
+    this._saveTimer = setTimeout(() => {
+      this._saveTimer = null
+      if (this._dirtySave) {
+        this._dirtySave = false
+        setJson("muyu_merit", this.meritCount)
+      }
+    }, 450)
+  },
+  flushSave() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer)
+      this._saveTimer = null
+    }
+    if (this._dirtySave) {
+      this._dirtySave = false
+      setJson("muyu_merit", this.meritCount)
+    }
   },
   stopAuto() {
     if (this._autoMuyuTimer) {
@@ -67,18 +104,34 @@ export default {
   resetMerit() {
     vibrateShort()
     this.meritCount = 0
+    this._dirtySave = false
     setJson("muyu_merit", 0)
     showToast("功德已归零")
   },
   knockMuyu() {
     vibrateShort()
     this.meritCount++
-    this.muyuHit = true
     this.muyuFloat = this.muyuWord
-    setJson("muyu_merit", this.meritCount)
-    setTimeout(() => {
-      this.muyuHit = false
-    }, 120)
+    this.scheduleSave()
+    this._knockAt = Date.now()
+    if (!this._animTimer) {
+      this._animTimer = setInterval(() => {
+        const dt = Date.now() - this._knockAt
+        if (dt >= 420) {
+          this.muyuScale = 1
+          this.floatY = -18
+          this.floatAlpha = 0
+          this.stopAnim()
+          return
+        }
+        // Smooth 60Hz elastic knock rebound (0..160ms) + floating merit rise (0..420ms)
+        const s = dt < 160 ? 1 - 0.12 * Math.sin((dt / 160) * Math.PI) : 1
+        this.muyuScale = Math.round(s * 100) / 100
+        const p = dt / 420
+        this.floatY = Math.round(-18 * p)
+        this.floatAlpha = Math.round((1 - p * p) * 100) / 100
+      }, 16)
+    }
   },
   cycleMuyuWord() {
     vibrateShort()

@@ -137,6 +137,7 @@ export default {
   },
   onHide() {
     this.stopAutoPage()
+    if (this.reading) this.saveProgress()
     setKeepScreenOn(false)
   },
   onDestroy() {
@@ -323,8 +324,8 @@ export default {
   width: 100%;
   height: 68px;
   border-radius: 34px;
-  background-color: rgba(24, 28, 33, 0.94);
-  border: 2px solid rgba(255, 255, 255, 0.18);
+  background-color: #171a1f;
+  border: 2px solid #404347;
   padding: 0 8px;
   flex-direction: row;
   align-items: center;
@@ -335,9 +336,9 @@ export default {
   width: 48px;
   height: 48px;
   border-radius: 24px;
-  background-color: rgba(34, 38, 44, 0.92);
+  background-color: #1f2328;
   border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: #45484c;
   align-items: center;
   justify-content: center;
   margin: 0 2px;
@@ -351,7 +352,7 @@ export default {
 
 .hud-sub {
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
+  color: #a2a3a5;
 }
 
 @media screen and (shape: pill-shaped) {
@@ -382,11 +383,27 @@ export default {
 
 @media screen and (shape: circle) {
   .reader-inner {
-    padding: 122px 48px 116px 48px;
+    padding: 112px 48px 128px 48px;
   }
   .hud-bottom {
-    bottom: 22px;
-    padding: 0 52px;
+    bottom: 52px;
+    padding: 0 84px;
+  }
+  .hud-bar {
+    height: 52px;
+    border-radius: 26px;
+    padding: 0 6px;
+  }
+  .hud-round {
+    width: 38px;
+    height: 38px;
+    border-radius: 19px;
+  }
+  .hud-prog {
+    font-size: 15px;
+  }
+  .hud-sub {
+    font-size: 12px;
   }
 }
 </style>

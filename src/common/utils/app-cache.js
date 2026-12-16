@@ -1,0 +1,111 @@
+import {DEFAULT_SETTINGS, loadSettings, saveSettings, getJson, recordRecentTool, clearAllStorage} from "./storage"
+
+function norm(raw) {
+  const next = Object.assign({}, DEFAULT_SETTINGS, raw || {})
+  if (!Array.isArray(next.pinnedTools)) next.pinnedTools = DEFAULT_SETTINGS.pinnedTools.slice()
+  if (!Array.isArray(next.hiddenTools)) next.hiddenTools = []
+  return next
+}
+
+function getAppDef(vmOrApp) {
+  if (!vmOrApp || typeof vmOrApp !== "object") return null
+  if (vmOrApp.$app && vmOrApp.$app.$def) return vmOrApp.$app.$def
+  if (vmOrApp._sbCache || typeof vmOrApp.onCreate === "function") return vmOrApp
+  return null
+}
+
+function ensureCache(vmOrApp) {
+  const appDef = getAppDef(vmOrApp)
+  if (!appDef) return null
+  if (!appDef._sbCache || typeof appDef._sbCache !== "object") {
+    appDef._sbCache = {
+      settings: norm(null),
+      recentIds: [],
+      settingsReady: false,
+      recentReady: false
+    }
+  }
+  return appDef._sbCache
+}
+
+export function bindAppCache(appDef) {
+  const cache = ensureCache(appDef)
+  if (!cache) return
+  if (!cache.settingsReady) {
+    loadSettings((cfg) => {
+      cache.settings = norm(cfg)
+      cache.settingsReady = true
+    })
+  }
+  if (!cache.recentReady) {
+    getJson("recent_tools", [], (arr) => {
+      cache.recentIds = Array.isArray(arr) ? arr.slice(0, 12) : []
+      cache.recentReady = true
+    })
+  }
+}
+
+export function getSettingsImmediate(vm) {
+  const cache = ensureCache(vm)
+  if (cache && cache.settings) {
+    return {settings: cache.settings, ready: !!cache.settingsReady}
+  }
+  return {settings: norm(null), ready: false}
+}
+
+export function getRecentImmediate(vm) {
+  const cache = ensureCache(vm)
+  if (cache) {
+    return {recentIds: Array.isArray(cache.recentIds) ? cache.recentIds : [], ready: !!cache.recentReady}
+  }
+  return {recentIds: [], ready: false}
+}
+
+export function loadSettingsCached(cb, vm) {
+  const cache = ensureCache(vm)
+  loadSettings((cfg) => {
+    const merged = norm(cfg)
+    if (cache) {
+      cache.settings = merged
+      cache.settingsReady = true
+    }
+    if (typeof cb === "function") cb(merged)
+  })
+}
+
+export function saveSettingsCached(patch, cb, vm) {
+  const cache = ensureCache(vm)
+  if (cache) {
+    cache.settings = norm(Object.assign({}, cache.settings, patch || {}))
+    cache.settingsReady = true
+  }
+  return saveSettings(patch, cb)
+}
+
+export function recordRecentCached(toolId, cb, vm) {
+  if (!toolId) return
+  const idStr = String(toolId)
+  const cache = ensureCache(vm)
+  if (cache) {
+    if (cache.settings && cache.settings.showRecent === false) {
+      if (typeof cb === "function") cb(false)
+      return
+    }
+    const list = (Array.isArray(cache.recentIds) ? cache.recentIds : []).filter((x) => x && x !== idStr)
+    list.unshift(idStr)
+    cache.recentIds = list.slice(0, 12)
+    cache.recentReady = true
+  }
+  recordRecentTool(idStr, cb)
+}
+
+export function clearAllStorageCached(cb, vm) {
+  const cache = ensureCache(vm)
+  if (cache) {
+    cache.settings = norm(null)
+    cache.recentIds = []
+    cache.settingsReady = true
+    cache.recentReady = true
+  }
+  clearAllStorage(cb)
+}

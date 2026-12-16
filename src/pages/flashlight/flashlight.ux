@@ -4,9 +4,10 @@
       <text class="flash-label" style="color: {{flashTextColor}};">{{ flashName }}</text>
       <text class="flash-sub" style="color: {{flashTextColor}};">点击切换模式 · 右滑退出</text>
     </div>
-    <div class="exit-btn" onclick="exitPage">
-      <image class="ic-22" src="/common/icons/ic_back.png"></image>
-    </div>
+    <stack class="exit-btn" onclick="exitPage">
+      <image class="exit-btn-bg" src="/common/icons/btn_circle_dark.png"></image>
+      <div class="exit-btn-fg"><image class="ic-22" src="/common/icons/ic_back.png"></image></div>
+    </stack>
     <div class="flash-bar">
       <div class="pill-mini" onclick="setFlashPreset(0)"><text class="pill-mini-txt">白光</text></div>
       <div class="pill-mini" onclick="setFlashPreset(1)"><text class="pill-mini-txt">红光</text></div>
@@ -125,12 +126,19 @@ export default {
   position: absolute;
   top: 18px;
   left: 14px;
-  width: 52px;
-  height: 52px;
-  border-radius: 26px;
-  background-color: rgba(16, 16, 20, 0.45);
-  border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.22);
+  width: 56px;
+  height: 56px;
+}
+
+.exit-btn-bg {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+}
+
+.exit-btn-fg {
+  width: 56px;
+  height: 56px;
   align-items: center;
   justify-content: center;
 }
@@ -164,9 +172,19 @@ export default {
 }
 
 @media screen and (shape: circle) {
+  .exit-btn,
+  .exit-btn-bg,
+  .exit-btn-fg {
+    width: 50px;
+    height: 50px;
+  }
+  .exit-btn {
+    top: 56px;
+    left: 90px;
+  }
   .flash-bar {
-    bottom: 56px;
-    padding: 0 48px;
+    bottom: 58px;
+    padding: 0 72px;
   }
 }
 

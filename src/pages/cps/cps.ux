@@ -12,6 +12,9 @@
         <div class="cps-pad {{cpsState === 'running' ? 'cps-active' : ''}}" onclick="hitCps">
           <text class="big-val">{{ cpsClicks }}</text>
           <text class="text-md mt-6">{{ cpsPrompt }}</text>
+          <div if="{{cpsState === 'running'}}" class="bar-track mt-8">
+            <div class="bar-fill" style="width: {{cpsPct}}%; background-color: #ffffff;"></div>
+          </div>
           <text if="{{cpsState === 'done'}}" class="text-sm text-green mt-4">{{ cpsResultText }}</text>
         </div>
 
@@ -34,7 +37,8 @@ export default {
   private: {
     cpsState: "idle",
     cpsClicks: 0,
-    cpsLeft: "5.0",
+    cpsLeft: "5.00",
+    cpsPct: 100,
     cpsBest: "0.0",
     cpsPrompt: "点击此处开始 5 秒冲刺",
     cpsResultText: ""
@@ -68,9 +72,11 @@ export default {
       this.cpsClicks = 1
       this.cpsPrompt = "疯狂点击!"
       this._cpsStart = Date.now()
+      this.cpsPct = 100
       this._cpsTimer = setInterval(() => {
         const rem = Math.max(0, 5000 - (Date.now() - this._cpsStart))
-        this.cpsLeft = (rem / 1000).toFixed(1)
+        this.cpsLeft = (rem / 1000).toFixed(2)
+        this.cpsPct = Math.round((rem / 5000) * 100)
         if (rem <= 0) {
           this.stopTimer()
           this.cpsState = "done"
@@ -84,7 +90,7 @@ export default {
           }
           vibrateLong()
         }
-      }, 100)
+      }, 16)
     } else {
       this.cpsClicks++
     }
@@ -93,7 +99,8 @@ export default {
     this.stopTimer()
     this.cpsState = "idle"
     this.cpsClicks = 0
-    this.cpsLeft = "5.0"
+    this.cpsLeft = "5.00"
+    this.cpsPct = 100
     this.cpsPrompt = "点击此处开始 5 秒冲刺"
     this.cpsResultText = ""
   }
@@ -108,7 +115,7 @@ export default {
   height: 220px;
   border-radius: 36px;
   background-color: #202024;
-  border: 2px solid rgba(255, 255, 255, 0.16);
+  border: 2px solid #3b3f43;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -117,7 +124,7 @@ export default {
 
 .cps-active {
   background-color: #0d6eff;
-  border-color: rgba(255, 255, 255, 0.36);
+  border-color: #6a6c70;
 }
 
 .big-val {

@@ -1,0 +1,825 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <!-- ==================== 1. 静心轨迹主页 ==================== -->
+    <stack if="{{view === 'main'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <stack class="scroll-glow-wrap">
+          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+          <div class="content-wrap">
+            <!-- 状态评分卡 -->
+            <stack class="hero-mood" onclick="openScoreDetail">
+              <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
+              <div class="hero-mood-inner">
+                <div class="row-between">
+                  <text class="text-xs flex-1 mr-6">静心状态评分</text>
+                  <div class="lv-pill lv-{{ scoreLevel }}">
+                    <text class="lv-txt lv-txt-{{ scoreLevel }}">{{ scoreTitle }}</text>
+                  </div>
+                </div>
+                <div class="row mt-6">
+                  <text class="score-big">{{ recordCount > 0 ? score : "--" }}</text>
+                  <text class="score-unit">/100</text>
+                </div>
+                <text class="hero-msg wrap-txt mt-6">{{ scoreMessage }}</text>
+                <div class="bar-track mt-10">
+                  <div class="bar-fill bar-{{ scoreLevel }}" style="width: {{scoreBarPct}}%;"></div>
+                </div>
+                <div class="row-between mt-8">
+                  <text class="text-xs">{{ recordCount }} 条轨迹</text>
+                  <text class="hero-link">分析与减压 ></text>
+                </div>
+              </div>
+            </stack>
+
+            <!-- 一键记录主按钮 -->
+            <div class="btn-zen mt-4 mb-8" onclick="openAddView">
+              <text class="btn-text wrap-txt">+ 记录此刻心情</text>
+            </div>
+
+            <!-- 近3日报告入口 -->
+            <div class="card-row" onclick="openReportView">
+              <div class="col flex-1 mr-8">
+                <text class="text-md wrap-txt">近 3 日情绪报告</text>
+                <text class="text-xs wrap-txt mt-4">查看过去 3 天起伏与扫码导出</text>
+              </div>
+              <image class="ic-22 no-shrink" src="/common/icons/ic_chevron.png"></image>
+            </div>
+
+            <!-- 心情轨迹列表 -->
+            <text class="mood-sec-lbl">心情轨迹 ({{ recordCount }})</text>
+
+            <div if="{{recordRows.length === 0}}" class="card col-center">
+              <text class="text-md wrap-txt text-center mt-4">还没有心情记录</text>
+              <text class="text-xs wrap-txt text-center mt-6">点上方「记录此刻心情」，或让 AI 助手帮你记录今日情绪</text>
+            </div>
+
+            <div
+              for="{{item in recordRows}}"
+              tid="id"
+              class="mood-card"
+              onclick="openRecordDetail(item.id)"
+            >
+              <div class="row-between">
+                <div class="row flex-1 mr-6">
+                  <div class="pol-dot pol-{{ item.polarity }}"></div>
+                  <div class="rec-tag">
+                    <text class="rec-tag-txt">{{ item.recordLabel }}</text>
+                  </div>
+                </div>
+                <text class="mood-sc mood-sc-{{ item.polarity }} no-shrink">{{ item.score }}分</text>
+              </div>
+              <text class="mood-time wrap-txt mt-6">{{ item.shortTime }}</text>
+              <text class="mood-types wrap-txt mt-6">{{ item.type }}</text>
+              <text if="{{item.text}}" class="mood-desc wrap-txt mt-4">{{ item.text }}</text>
+            </div>
+          </div>
+        </stack>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="静心轨迹" right-icon="plus" right-type="success" onrightclick="openAddView"></sb-header>
+    </stack>
+
+    <!-- ==================== 2. 添加心情视图 ==================== -->
+    <stack if="{{view === 'add'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <stack class="scroll-glow-wrap">
+          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+          <div class="content-wrap">
+            <text class="mood-sec-lbl">记录类型</text>
+            <div class="row-between mb-6">
+              <div
+                class="seg-btn flex-1 mr-6 {{draftRecordType === 'current' ? 'seg-btn-on' : ''}}"
+                onclick="setDraftRecordType('current')"
+              >
+                <text class="seg-txt wrap-txt text-center">当前心情</text>
+                <text class="seg-sub wrap-txt text-center">{{ draftTimeShort }}</text>
+              </div>
+              <div
+                class="seg-btn flex-1 {{draftRecordType === 'daily' ? 'seg-btn-on' : ''}}"
+                onclick="setDraftRecordType('daily')"
+              >
+                <text class="seg-txt wrap-txt text-center">今日整体</text>
+                <text class="seg-sub wrap-txt text-center">全天总结</text>
+              </div>
+            </div>
+
+            <text class="mood-sec-lbl">选择心情（可多选 · 已选 {{ selectedMoodCount }}）</text>
+            <div class="row-wrap">
+              <div
+                for="{{m in moodChipList}}"
+                tid="name"
+                class="m-chip {{m.selected ? 'm-chip-' + m.group : ''}}"
+                onclick="toggleMoodChip(m.name)"
+              >
+                <text class="m-chip-txt {{m.selected ? 'm-chip-txt-on' : ''}}">{{ m.name }}</text>
+              </div>
+            </div>
+
+            <div if="{{customMoods.length > 0}}" class="row-wrap mt-6">
+              <div
+                for="{{cm in customMoods}}"
+                class="m-chip m-chip-custom"
+                onclick="removeCustomMood(cm)"
+              >
+                <text class="m-chip-txt m-chip-txt-on">{{ cm }} x</text>
+              </div>
+            </div>
+
+            <div class="btn-sm full-w mt-6 mb-4" onclick="openCustomMoodIme">
+              <text class="btn-sm-text wrap-txt">+ 自定义心情</text>
+            </div>
+
+            <text class="mood-sec-lbl">心情描述（选填 · 已选 {{ selectedTextCount }}）</text>
+            <div class="col-full">
+              <div
+                for="{{t in textChipList}}"
+                tid="text"
+                class="t-chip {{t.selected ? 't-chip-on' : ''}}"
+                onclick="toggleTextChip(t.text)"
+              >
+                <text class="t-chip-txt {{t.selected ? 't-chip-txt-on' : ''}}">{{ t.text }}</text>
+              </div>
+            </div>
+
+            <div if="{{customTexts.length > 0}}" class="col-full mt-4">
+              <div
+                for="{{ct in customTexts}}"
+                class="t-chip t-chip-on"
+                onclick="removeCustomText(ct)"
+              >
+                <text class="t-chip-txt t-chip-txt-on">{{ ct }} (点击移除)</text>
+              </div>
+            </div>
+
+            <div class="btn-sm full-w mt-6 mb-8" onclick="openCustomTextIme">
+              <text class="btn-sm-text wrap-txt">+ 自定义描述</text>
+            </div>
+
+            <div class="btn-zen mt-4" onclick="saveNewMood">
+              <text class="btn-text wrap-txt">保存心情记录</text>
+            </div>
+            <div class="btn-secondary mt-8" onclick="backToMain">
+              <text class="btn-text wrap-txt">取消返回</text>
+            </div>
+          </div>
+        </stack>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header
+        title="记录心情"
+        custom-back="{{true}}"
+        right-icon="check"
+        right-type="success"
+        onbackclick="backToMain"
+        onrightclick="saveNewMood"
+      ></sb-header>
+    </stack>
+
+    <!-- ==================== 3. 单条心情详情 ==================== -->
+    <stack if="{{view === 'detail'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <stack class="scroll-glow-wrap">
+          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+          <div class="content-wrap">
+            <div class="card">
+              <div class="row-between">
+                <div class="rec-tag">
+                  <text class="rec-tag-txt">{{ activeDetail.recordLabel }}</text>
+                </div>
+                <text class="mood-sc mood-sc-{{ activeDetail.polarity }} no-shrink">{{ activeDetail.score }} 分</text>
+              </div>
+              <text class="text-xs wrap-txt mt-8">{{ activeDetail.time }}</text>
+            </div>
+
+            <text class="mood-sec-lbl">心情标签</text>
+            <div class="card">
+              <div class="row-wrap">
+                <div for="{{tp in activeDetail.types}}" class="m-chip m-chip-{{ activeDetail.polarity }}">
+                  <text class="m-chip-txt m-chip-txt-on">{{ tp }}</text>
+                </div>
+              </div>
+            </div>
+
+            <text class="mood-sec-lbl">心情描述</text>
+            <div class="card">
+              <text if="{{activeDetail.texts.length === 0}}" class="text-xs wrap-txt">未填写文字描述</text>
+              <div for="{{tx in activeDetail.texts}}" class="desc-pill mb-6">
+                <text class="body-txt">{{ tx }}</text>
+              </div>
+            </div>
+
+            <div if="{{!confirmDel}}" class="btn-danger mt-8" onclick="askDeleteRecord">
+              <text class="btn-text wrap-txt">删除这条记录</text>
+            </div>
+
+            <div if="{{confirmDel}}" class="card mt-8">
+              <text class="text-md wrap-txt text-center">确认删除这条心情记录？</text>
+              <div class="row-between mt-10">
+                <div class="btn-secondary flex-1 mr-6" onclick="cancelDeleteRecord">
+                  <text class="btn-text">取消</text>
+                </div>
+                <div class="btn-danger flex-1" onclick="confirmDeleteRecord">
+                  <text class="btn-text">删除</text>
+                </div>
+              </div>
+            </div>
+          </div>
+        </stack>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header
+        title="心情详情"
+        custom-back="{{true}}"
+        right-icon="trash"
+        right-type="danger"
+        onbackclick="backToMain"
+        onrightclick="askDeleteRecord"
+      ></sb-header>
+    </stack>
+
+    <!-- ==================== 4. 评分详情与减压建议 ==================== -->
+    <stack if="{{view === 'score'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <stack class="scroll-glow-wrap">
+          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+          <div class="content-wrap">
+            <stack class="hero-mood">
+              <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
+              <div class="hero-mood-inner">
+                <div class="row-between">
+                  <text class="text-xs flex-1 mr-6">综合情绪评分</text>
+                  <div class="lv-pill lv-{{ scoreLevel }}">
+                    <text class="lv-txt lv-txt-{{ scoreLevel }}">{{ scoreTitle }}</text>
+                  </div>
+                </div>
+                <div class="row mt-6">
+                  <text class="score-big">{{ recordCount > 0 ? score : "--" }}</text>
+                  <text class="score-unit">/100</text>
+                </div>
+                <text class="text-xs wrap-txt mt-4">区间：{{ scoreRange }}</text>
+                <text class="hero-msg wrap-txt mt-6">{{ scoreMessage }}</text>
+                <text class="body-sub wrap-txt mt-6">建议：{{ scoreSuggestion }}</text>
+              </div>
+            </stack>
+
+            <div class="card-row mt-4" onclick="openBreatheTool">
+              <div class="col flex-1 mr-8">
+                <text class="text-md wrap-txt">快速减压：呼吸引导</text>
+                <text class="text-xs wrap-txt mt-4">进入 4-7-8 / 箱式呼吸放松 3 分钟</text>
+              </div>
+              <image class="ic-22 no-shrink" src="/common/icons/ic_chevron.png"></image>
+            </div>
+
+            <text class="mood-sec-lbl">个性化减压方法</text>
+            <div for="{{m in reliefList}}" tid="title" class="card">
+              <text class="card-title text-green">{{ m.title }}</text>
+              <text class="body-txt mt-6">{{ m.desc }}</text>
+            </div>
+
+            <text class="mood-sec-lbl">情绪原因分析</text>
+            <div for="{{c in causeList}}" tid="title" class="card">
+              <text class="card-title text-blue">{{ c.title }}</text>
+              <text class="body-txt mt-6">{{ c.desc }}</text>
+            </div>
+
+            <text class="mood-sec-lbl">温馨提示</text>
+            <div class="card">
+              <text class="body-sub">本评分与分析仅作日常情绪自我觉察参考，不能替代专业医疗诊断。若持续低落或感到难以承受，请及时向亲友或专业医生寻求帮助。</text>
+            </div>
+          </div>
+        </stack>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="状态分析" custom-back="{{true}}" onbackclick="backToMain"></sb-header>
+    </stack>
+
+    <!-- ==================== 5. 近3日情绪报告 ==================== -->
+    <stack if="{{view === 'report'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <stack class="scroll-glow-wrap">
+          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+          <div class="content-wrap">
+            <div class="card">
+              <text class="text-xs wrap-txt">统计范围</text>
+              <text class="card-title mt-4">{{ reportRangeText }}</text>
+              <div class="row-between mt-10">
+                <div for="{{d in reportDays}}" tid="fullDate" class="day-mini flex-1">
+                  <text class="day-mini-dt">{{ d.shortDate }}</text>
+                  <text class="day-mini-sc">{{ d.count > 0 ? d.avgScore + "分" : "--" }}</text>
+                  <text class="day-mini-cnt">{{ d.count }}条</text>
+                </div>
+              </div>
+            </div>
+
+            <div for="{{d in reportDays}}" tid="fullDate" class="col-full">
+              <div class="row-between mt-8 mb-4">
+                <text class="section-label-inline flex-1 mr-6">{{ d.displayDate }}</text>
+                <text class="text-xs no-shrink">{{ d.count }} 条</text>
+              </div>
+              <div if="{{d.records.length === 0}}" class="card">
+                <text class="text-xs wrap-txt text-center">当天没有心情记录</text>
+              </div>
+              <div for="{{r in d.records}}" tid="id" class="mood-card">
+                <div class="row-between">
+                  <div class="row flex-1 mr-6">
+                    <div class="pol-dot pol-{{ r.polarity }}"></div>
+                    <div class="rec-tag">
+                      <text class="rec-tag-txt">{{ r.recordType === 'daily' ? '今日整体' : '当前心情' }}</text>
+                    </div>
+                  </div>
+                  <text class="mood-sc mood-sc-{{ r.polarity }} no-shrink">{{ r.score }}分</text>
+                </div>
+                <text class="mood-time wrap-txt mt-6">{{ r.time }}</text>
+                <text class="mood-types wrap-txt mt-6">{{ r.type }}</text>
+                <text if="{{r.text}}" class="mood-desc wrap-txt mt-4">{{ r.text }}</text>
+              </div>
+            </div>
+
+            <div class="btn-zen mt-8" onclick="openQrExport('detailed')">
+              <text class="btn-text wrap-txt">详细报告扫码导出</text>
+            </div>
+            <div class="btn-secondary mt-8" onclick="openQrExport('compact')">
+              <text class="btn-text wrap-txt">精简码扫码导出</text>
+            </div>
+          </div>
+        </stack>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="近3日报告" custom-back="{{true}}" onbackclick="backToMain"></sb-header>
+    </stack>
+
+    <!-- ==================== 6. 二维码导出视图 ==================== -->
+    <stack if="{{view === 'qr'}}" class="page-stack">
+      <scroll class="scroll-body" scroll-y="true" bounces="true">
+        <stack class="scroll-glow-wrap">
+          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+          <div class="content-wrap col-center">
+            <div class="qr-card mt-8">
+              <qrcode value="{{qrValue}}" style="width: {{qrSize}}px; height: {{qrSize}}px; color: #000000; background-color: #ffffff;"></qrcode>
+            </div>
+            <text class="text-md wrap-txt mt-12 text-center">{{ qrMode === 'compact' ? '精简情绪编码' : '近3日详细情绪报告' }}</text>
+            <text class="body-sub wrap-txt mt-4 text-center">手机扫码即可复制保存，屏幕已自动提亮</text>
+            <div class="btn-secondary mt-12 full-w" onclick="backToReport">
+              <text class="btn-text wrap-txt">返回报告</text>
+            </div>
+          </div>
+        </stack>
+      </scroll>
+      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+      <sb-header title="扫码导出" custom-back="{{true}}" onbackclick="backToReport"></sb-header>
+    </stack>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson, setJson} from "../../common/utils/storage"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {
+  vibrateShort,
+  showToast,
+  boostScreenBrightness,
+  restoreScreenBrightness,
+  triggerGC
+} from "../../common/utils/hardware"
+import {
+  MOOD_STORAGE_KEY,
+  MAX_MOOD_RECORDS,
+  MOOD_TYPES,
+  MOOD_PRESET_TEXTS,
+  formatMoodTime,
+  formatMoodShortTime,
+  normalizeMoodRecord,
+  getMoodPolarity,
+  scoreSingleMood,
+  evaluateMoodState,
+  generateReliefMethods,
+  generateCauseAnalysis,
+  buildRecentMoodReport,
+  buildDetailedExportText,
+  buildCompactExportCode
+} from "../../common/engines/mood"
+
+export default {
+  private: {
+    view: "main", // main | add | detail | score | report | qr
+    records: [],
+    recordRows: [],
+    recordCount: 0,
+    score: 0,
+    scoreBarPct: 0,
+    scoreLevel: "empty",
+    scoreTitle: "暂无评分",
+    scoreMessage: "记录你的第一条心情，开启静心轨迹",
+    scoreRange: "0-100分",
+    scoreSuggestion: "点击下方按钮记录此刻心情",
+    reliefList: [],
+    causeList: [],
+    reportRangeText: "",
+    reportDays: [],
+    qrMode: "detailed",
+    qrValue: "",
+    qrSize: 220,
+    draftRecordType: "current",
+    draftTimeShort: "",
+    moodChipList: [],
+    textChipList: [],
+    customMoods: [],
+    customTexts: [],
+    selectedMoodCount: 0,
+    selectedTextCount: 0,
+    activeDetail: {
+      id: "",
+      recordLabel: "当前心情",
+      time: "",
+      types: [],
+      texts: [],
+      score: 50,
+      polarity: "neu"
+    },
+    confirmDel: false
+  },
+  onInit() {
+    this._selectedMoods = {}
+    this._selectedTexts = {}
+    this._lastReport = null
+    this.qrSize = getDeviceProfile().qrSize
+    initDeviceProfile((prof) => {
+      if (prof && prof.qrSize) this.qrSize = prof.qrSize
+    })
+    this.syncChips()
+    this.loadRecords()
+  },
+  onShow() {
+    this.loadRecords()
+    consumeGlassIme("mood_custom_type", (txt) => {
+      const clean = String(txt || "").trim().slice(0, 14)
+      if (clean && this.customMoods.indexOf(clean) < 0 && this.customMoods.length < 4) {
+        this.customMoods = this.customMoods.concat([clean])
+        this.recountDraft()
+        showToast("已添加心情: " + clean)
+      }
+    })
+    consumeGlassIme("mood_custom_text", (txt) => {
+      const clean = String(txt || "").trim().slice(0, 36)
+      if (clean && this.customTexts.indexOf(clean) < 0 && this.customTexts.length < 4) {
+        this.customTexts = this.customTexts.concat([clean])
+        this.recountDraft()
+        showToast("已添加描述")
+      }
+    })
+  },
+  onHide() {
+    if (this.view === "qr") restoreScreenBrightness()
+  },
+  onDestroy() {
+    restoreScreenBrightness()
+    triggerGC()
+  },
+  onBackPress() {
+    if (this.view === "main") return false
+    if (this.view === "qr") this.setView("report")
+    else this.setView("main")
+    return true
+  },
+  setView(v) {
+    if (this.view === "qr" && v !== "qr") restoreScreenBrightness()
+    this.view = v
+    this.confirmDel = false
+  },
+  loadRecords() {
+    getJson(MOOD_STORAGE_KEY, [], (raw) => {
+      const arr = Array.isArray(raw) ? raw : []
+      const clean = []
+      for (let i = 0; i < arr.length && clean.length < MAX_MOOD_RECORDS; i++) {
+        const rec = normalizeMoodRecord(arr[i])
+        if (rec) clean.push(rec)
+      }
+      this.records = clean
+      this.rebuildState()
+    })
+  },
+  rebuildState() {
+    const list = this.records || []
+    this.recordCount = list.length
+    const st = evaluateMoodState(list)
+    this.score = st.score
+    this.scoreBarPct = list.length > 0 ? Math.max(4, Math.min(100, st.score)) : 0
+    this.scoreLevel = st.level
+    this.scoreTitle = st.title
+    this.scoreMessage = st.message
+    this.scoreRange = st.range
+    this.scoreSuggestion = st.suggestion
+    this.recordRows = list.map((r) => ({
+      id: r.id,
+      recordLabel: r.recordType === "daily" ? "今日整体" : "当前心情",
+      type: r.type,
+      text: r.text,
+      shortTime: formatMoodShortTime(r.time),
+      score: scoreSingleMood(r),
+      polarity: getMoodPolarity(r)
+    }))
+    if (this.view === "score") this.refreshAnalysis()
+    if (this.view === "report") this.refreshReport()
+  },
+  refreshAnalysis() {
+    this.reliefList = generateReliefMethods(this.records)
+    this.causeList = generateCauseAnalysis(this.records, this.score)
+  },
+  refreshReport() {
+    const rep = buildRecentMoodReport(this.records, 3, Date.now())
+    this._lastReport = rep
+    this.reportRangeText = rep.dateRangeText
+    this.reportDays = rep.days
+  },
+  openScoreDetail() {
+    vibrateShort()
+    this.refreshAnalysis()
+    this.setView("score")
+  },
+  openReportView() {
+    vibrateShort()
+    this.refreshReport()
+    this.setView("report")
+  },
+  openBreatheTool() {
+    vibrateShort()
+    router.push({uri: "/pages/breathe", params: {}})
+  },
+  openQrExport(mode) {
+    vibrateShort()
+    const m = mode === "compact" ? "compact" : "detailed"
+    const rep = this._lastReport || buildRecentMoodReport(this.records, 3, Date.now())
+    this.qrMode = m
+    this.qrValue = m === "compact" ? buildCompactExportCode(rep) : buildDetailedExportText(rep)
+    this.setView("qr")
+    boostScreenBrightness(true, 220)
+  },
+  backToReport() {
+    vibrateShort()
+    this.setView("report")
+  },
+  backToMain() {
+    vibrateShort()
+    this.setView("main")
+  },
+  openAddView() {
+    vibrateShort()
+    this._selectedMoods = {}
+    this._selectedTexts = {}
+    this.customMoods = []
+    this.customTexts = []
+    this.draftRecordType = "current"
+    this.draftTimeShort = formatMoodShortTime(formatMoodTime(Date.now()))
+    this.syncChips()
+    this.setView("add")
+  },
+  setDraftRecordType(t) {
+    vibrateShort()
+    this.draftRecordType = t === "daily" ? "daily" : "current"
+  },
+  syncChips() {
+    this.moodChipList = MOOD_TYPES.map((m) => ({
+      name: m.name,
+      group: m.group,
+      selected: !!this._selectedMoods[m.name]
+    }))
+    this.textChipList = MOOD_PRESET_TEXTS.map((t) => ({
+      text: t.text,
+      selected: !!this._selectedTexts[t.text]
+    }))
+    this.recountDraft()
+  },
+  recountDraft() {
+    let mc = this.customMoods.length
+    for (let i = 0; i < MOOD_TYPES.length; i++) if (this._selectedMoods[MOOD_TYPES[i].name]) mc++
+    let tc = this.customTexts.length
+    for (let i = 0; i < MOOD_PRESET_TEXTS.length; i++) if (this._selectedTexts[MOOD_PRESET_TEXTS[i].text]) tc++
+    this.selectedMoodCount = mc
+    this.selectedTextCount = tc
+  },
+  toggleMoodChip(name) {
+    vibrateShort()
+    if (this._selectedMoods[name]) delete this._selectedMoods[name]
+    else this._selectedMoods[name] = 1
+    this.syncChips()
+  },
+  toggleTextChip(txt) {
+    vibrateShort()
+    if (this._selectedTexts[txt]) delete this._selectedTexts[txt]
+    else this._selectedTexts[txt] = 1
+    this.syncChips()
+  },
+  removeCustomMood(cm) {
+    vibrateShort()
+    this.customMoods = this.customMoods.filter((x) => x !== cm)
+    this.recountDraft()
+  },
+  removeCustomText(ct) {
+    vibrateShort()
+    this.customTexts = this.customTexts.filter((x) => x !== ct)
+    this.recountDraft()
+  },
+  openCustomMoodIme() {
+    vibrateShort()
+    openGlassIme({target: "mood_custom_type", placeholder: "输入自定义心情...", sendLabel: "添加"})
+  },
+  openCustomTextIme() {
+    vibrateShort()
+    openGlassIme({target: "mood_custom_text", placeholder: "写一句此刻感受...", sendLabel: "添加"})
+  },
+  saveNewMood() {
+    const types = []
+    for (let i = 0; i < MOOD_TYPES.length; i++) {
+      if (this._selectedMoods[MOOD_TYPES[i].name]) types.push(MOOD_TYPES[i].name)
+    }
+    for (let i = 0; i < this.customMoods.length; i++) {
+      if (types.indexOf(this.customMoods[i]) < 0) types.push(this.customMoods[i])
+    }
+    if (!types.length) {
+      showToast("请先选择至少一种心情")
+      return
+    }
+    const texts = []
+    for (let i = 0; i < MOOD_PRESET_TEXTS.length; i++) {
+      if (this._selectedTexts[MOOD_PRESET_TEXTS[i].text]) texts.push(MOOD_PRESET_TEXTS[i].text)
+    }
+    for (let i = 0; i < this.customTexts.length; i++) {
+      if (texts.indexOf(this.customTexts[i]) < 0) texts.push(this.customTexts[i])
+    }
+    vibrateShort()
+    const now = Date.now()
+    const rec = normalizeMoodRecord(
+      {
+        id: "m_" + now + "_" + Math.floor(Math.random() * 99),
+        recordType: this.draftRecordType,
+        types,
+        texts,
+        time: formatMoodTime(now),
+        ts: now
+      },
+      now
+    )
+    const next = [rec].concat(this.records || []).slice(0, MAX_MOOD_RECORDS)
+    this.records = next
+    setJson(MOOD_STORAGE_KEY, next, () => {
+      this.rebuildState()
+      this.setView("main")
+      showToast("已记录心情")
+    })
+  },
+  openRecordDetail(id) {
+    vibrateShort()
+    const list = this.records || []
+    let hit = null
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) {
+        hit = list[i]
+        break
+      }
+    }
+    if (!hit) return
+    this.activeDetail = {
+      id: hit.id,
+      recordLabel: hit.recordType === "daily" ? "今日整体心情" : "当前心情",
+      time: hit.time,
+      types: hit.types || [],
+      texts: hit.texts || [],
+      score: scoreSingleMood(hit),
+      polarity: getMoodPolarity(hit)
+    }
+    this.setView("detail")
+  },
+  askDeleteRecord() {
+    vibrateShort()
+    this.confirmDel = true
+  },
+  cancelDeleteRecord() {
+    vibrateShort()
+    this.confirmDel = false
+  },
+  confirmDeleteRecord() {
+    vibrateShort()
+    const id = this.activeDetail && this.activeDetail.id
+    const next = (this.records || []).filter((r) => r && r.id !== id)
+    this.records = next
+    setJson(MOOD_STORAGE_KEY, next, () => {
+      this.rebuildState()
+      this.setView("main")
+      showToast("已删除该条心情")
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.wrap-txt { width: 100%; }
+.no-shrink { flex-shrink: 0; }
+.full-w { width: 100%; }
+.text-green { color: #6ee7b7; }
+.ml-6 { margin-left: 6px; }
+.mood-sec-lbl { width: 100%; font-size: 20px; color: #8a8e94; line-height: 26px; padding: 0 10px; margin: 12px 0 8px 0; }
+.card-title { width: 100%; font-size: 24px; font-weight: bold; color: #ffffff; line-height: 31px; }
+.body-txt { width: 100%; font-size: 20px; color: #c7cdd4; line-height: 28px; }
+.body-sub { width: 100%; font-size: 18px; color: #96a0aa; line-height: 25px; }
+.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
+.hero-mood { width: 100%; flex-shrink: 0; border-radius: 28px; background-color: #0b171b; border-width: 1px; border-color: #294945; margin-bottom: 10px; }
+.hero-mood-inner { width: 100%; flex-direction: column; padding: 18px 18px 16px 18px; }
+.score-big { font-size: 52px; font-weight: bold; color: #ffffff; line-height: 56px; }
+.score-unit { font-size: 20px; color: #88a39f; margin-left: 6px; margin-top: 22px; }
+.hero-msg { font-size: 20px; color: #d7e8e3; line-height: 28px; }
+.hero-link { font-size: 17px; color: #6ee7b7; font-weight: bold; flex-shrink: 0; }
+.lv-pill { height: 34px; border-radius: 17px; padding: 0 12px; align-items: center; justify-content: center; border-width: 1px; flex-shrink: 0; }
+.lv-great,.lv-good { background-color: #083424; border-color: #2c8a69; }
+.lv-mid { background-color: #352708; border-color: #8f6d1e; }
+.lv-low { background-color: #3a1f0b; border-color: #9b5a25; }
+.lv-warn { background-color: #3b1316; border-color: #9e3d42; }
+.lv-empty { background-color: #1c2228; border-color: #3e464f; }
+.lv-txt { font-size: 17px; font-weight: bold; }
+.lv-txt-great,.lv-txt-good { color: #6ee7b7; }
+.lv-txt-mid { color: #fcd34d; }
+.lv-txt-low { color: #fdba74; }
+.lv-txt-warn { color: #fca5a5; }
+.lv-txt-empty { color: #a1a8b0; }
+.bar-track { width: 100%; height: 10px; border-radius: 5px; background-color: #1e292d; }
+.bar-fill { height: 10px; border-radius: 5px; }
+.bar-great,.bar-good { background-color: #34d399; }
+.bar-mid { background-color: #fbbf24; }
+.bar-low { background-color: #fb923c; }
+.bar-warn { background-color: #f87171; }
+.bar-empty { background-color: #4b5563; }
+.btn-zen { width: 100%; min-height: 64px; flex-shrink: 0; border-radius: 32px; background-color: #0f6e50; border-width: 1px; border-color: #3cb38a; justify-content: center; align-items: center; padding: 12px 18px; }
+.mood-card { width: 100%; flex-shrink: 0; flex-direction: column; border-radius: 24px; background-color: #14181d; border-width: 1px; border-color: #30363d; padding: 14px 16px; margin-bottom: 10px; }
+.pol-dot { width: 10px; height: 10px; border-radius: 5px; margin-right: 8px; flex-shrink: 0; }
+.pol-pos { background-color: #34d399; }
+.pol-neu { background-color: #38bdf8; }
+.pol-neg { background-color: #fb923c; }
+.rec-tag { height: 30px; border-radius: 15px; background-color: #21272e; border-width: 1px; border-color: #39414a; padding: 0 10px; align-items: center; justify-content: center; flex-shrink: 0; }
+.rec-tag-txt { font-size: 15px; color: #c2c8cf; }
+.mood-time { font-size: 16px; color: #8b929a; line-height: 22px; }
+.mood-sc { font-size: 18px; font-weight: bold; }
+.mood-sc-pos { color: #34d399; }
+.mood-sc-neu { color: #38bdf8; }
+.mood-sc-neg { color: #fb923c; }
+.mood-types { font-size: 23px; font-weight: bold; color: #ffffff; line-height: 30px; }
+.mood-desc { font-size: 18px; color: #adb3ba; line-height: 25px; }
+.seg-btn { min-height: 76px; border-radius: 22px; background-color: #15191e; border-width: 1px; border-color: #323840; flex-direction: column; align-items: center; justify-content: center; padding: 8px 8px; }
+.seg-btn-on { background-color: #0b2d26; border-color: #34d399; }
+.seg-txt { font-size: 20px; font-weight: bold; color: #ffffff; line-height: 26px; }
+.seg-sub { font-size: 14px; color: #93a19e; line-height: 20px; margin-top: 2px; }
+.m-chip { min-height: 46px; max-width: 100%; border-radius: 23px; background-color: #171b21; border-width: 1px; border-color: #363c44; padding: 8px 14px; margin-right: 8px; margin-bottom: 8px; align-items: center; justify-content: center; }
+.m-chip-pos { background-color: #093426; border-color: #34d399; }
+.m-chip-neu { background-color: #0b2a47; border-color: #38bdf8; }
+.m-chip-neg { background-color: #3c1e12; border-color: #fb923c; }
+.m-chip-custom { background-color: #24193f; border-color: #a78bfa; }
+.m-chip-txt { font-size: 19px; color: #d1d5db; line-height: 25px; }
+.m-chip-txt-on { color: #ffffff; font-weight: bold; }
+.t-chip { width: 100%; min-height: 48px; flex-shrink: 0; border-radius: 18px; background-color: #15191f; border-width: 1px; border-color: #323840; padding: 10px 14px; margin-bottom: 8px; flex-direction: row; align-items: center; justify-content: flex-start; }
+.t-chip-on { background-color: #0c2c42; border-color: #38bdf8; }
+.t-chip-txt { width: 100%; font-size: 18px; color: #c7cdd4; line-height: 25px; }
+.t-chip-txt-on { color: #ffffff; font-weight: bold; }
+.desc-pill { width: 100%; flex-shrink: 0; border-radius: 16px; background-color: #1d2228; border-width: 1px; border-color: #323942; padding: 10px 14px; }
+.day-mini { flex-direction: column; align-items: center; justify-content: center; border-radius: 16px; background-color: #1b2128; border-width: 1px; border-color: #303943; padding: 8px 4px; margin: 0 3px; }
+.day-mini-dt { font-size: 14px; color: #9ba3ac; }
+.day-mini-sc { font-size: 19px; font-weight: bold; color: #6ee7b7; margin-top: 2px; }
+.day-mini-cnt { font-size: 13px; color: #7d858e; margin-top: 2px; }
+.section-label-inline { font-size: 18px; font-weight: bold; color: #d6dce2; line-height: 24px; }
+.qr-card { padding: 16px; border-radius: 22px; background-color: #ffffff; align-items: center; justify-content: center; }
+
+@media screen and (shape: pill-shaped) {
+  .mood-sec-lbl { font-size: 14px; line-height: 19px; padding: 0 6px; }
+  .card-title { font-size: 17px; line-height: 23px; }
+  .body-txt { font-size: 15px; line-height: 21px; }
+  .body-sub { font-size: 13px; line-height: 18px; }
+  .hero-mood { border-radius: 20px; }
+  .hero-mood-inner { padding: 12px 12px 12px 12px; }
+  .score-big { font-size: 38px; line-height: 42px; }
+  .score-unit { font-size: 15px; margin-top: 14px; }
+  .hero-msg { font-size: 15px; line-height: 21px; }
+  .hero-link { font-size: 13px; }
+  .lv-pill { height: 26px; border-radius: 13px; padding: 0 8px; }
+  .lv-txt { font-size: 13px; }
+  .btn-zen { min-height: 50px; border-radius: 25px; padding: 8px 12px; }
+  .mood-card { border-radius: 18px; padding: 10px 10px; }
+  .mood-types { font-size: 17px; line-height: 23px; }
+  .mood-desc,.mood-sc { font-size: 14px; line-height: 20px; }
+  .mood-time,.rec-tag-txt { font-size: 12px; line-height: 17px; }
+  .rec-tag { height: 24px; border-radius: 12px; padding: 0 7px; }
+  .seg-btn { min-height: 58px; border-radius: 16px; padding: 6px 4px; }
+  .seg-txt { font-size: 15px; line-height: 20px; }
+  .seg-sub { font-size: 11px; line-height: 16px; }
+  .m-chip { min-height: 34px; border-radius: 17px; padding: 6px 10px; margin-right: 5px; margin-bottom: 6px; }
+  .m-chip-txt { font-size: 14px; line-height: 19px; }
+  .t-chip { min-height: 36px; border-radius: 14px; padding: 8px 10px; margin-bottom: 6px; }
+  .t-chip-txt { font-size: 14px; line-height: 20px; }
+  .day-mini-dt,.day-mini-cnt { font-size: 11px; }
+  .day-mini-sc { font-size: 14px; }
+  .section-label-inline { font-size: 14px; line-height: 19px; }
+  .qr-card { padding: 10px; border-radius: 16px; }
+}
+</style>

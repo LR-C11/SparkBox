@@ -16,8 +16,8 @@
 
       <div class="sb-hdr-side sb-hdr-right">
         <stack
-          if="{{(rightIcon || rightText) && !(isCircle && rightIcon === 'settings')}}"
-          class="sb-circle-btn {{rightIcon === 'settings' ? 'sb-settings-btn' : ''}}"
+          if="{{(rightIcon || rightText) && !(isCircle && (rightIcon === 'settings' || hideRightOnCircle))}}"
+          class="sb-circle-btn {{rightIcon === 'settings' || hideRightOnCircle ? 'sb-circle-hide' : ''}}"
           onclick="handleRight"
         >
           <image class="sb-btn-bg" src="/common/icons/btn_circle_{{rightType === 'primary' ? 'blue' : rightType === 'danger' ? 'red' : rightType === 'success' ? 'green' : 'dark'}}.png"></image>
@@ -34,7 +34,7 @@
 <script>
 import router from "@system.router"
 import {formatClock, getDeviceProfile, initDeviceProfile} from "../common/utils/device"
-import {vibrateShort} from "../common/utils/hardware"
+import {vibrateShort} from "../common/utils/hw-core"
 
 export default {
   props: {
@@ -43,7 +43,8 @@ export default {
     rightIcon: {default: ""},
     rightText: {default: ""},
     rightType: {default: "default"},
-    customBack: {default: false}
+    customBack: {default: false},
+    hideRightOnCircle: {default: false}
   },
   data: {
     clock: "00:00",
@@ -51,12 +52,17 @@ export default {
   },
   onInit() {
     this.clock = formatClock()
-    this.isCircle = getDeviceProfile().shape === "circle"
-    initDeviceProfile((prof) => {
-      this.isCircle = !!(prof && prof.shape === "circle")
-    })
+    const prof = getDeviceProfile()
+    this.isCircle = prof.shape === "circle"
+    if (!prof.ready) {
+      initDeviceProfile((realProf) => {
+        const nextC = !!(realProf && realProf.shape === "circle")
+        if (this.isCircle !== nextC) this.isCircle = nextC
+      })
+    }
     this._clockTimer = setInterval(() => {
-      this.clock = formatClock()
+      const next = formatClock()
+      if (next !== this.clock) this.clock = next
     }, 15000)
   },
   onDestroy() {
@@ -92,21 +98,22 @@ export default {
 .sb-hdr-fade {
   width: 100%;
   height: 106px;
-  object-fit: fill;
+  object-fit: cover;
 }
 
 .sb-hdr-row {
   width: 100%;
-  height: 100%;
-  padding: 12px 10px 0 10px;
+  height: 106px;
+  padding: 6px 10px 0 10px;
   flex-direction: row;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
 }
 
 .sb-hdr-side {
   width: 78px;
   height: 78px;
+  margin-top: 10px;
   align-items: center;
   justify-content: center;
 }
@@ -119,14 +126,14 @@ export default {
   flex: 1;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 0 4px;
+  justify-content: flex-start;
+  padding: 4px 4px 0 4px;
 }
 
 .sb-hdr-clock {
   font-size: 22px;
   font-weight: bold;
-  color: rgba(255, 255, 255, 0.62);
+  color: #9ea2a8;
   text-align: center;
 }
 
@@ -135,6 +142,7 @@ export default {
   font-weight: bold;
   color: #ffffff;
   text-align: center;
+  margin-top: 2px;
   lines: 1;
   text-overflow: ellipsis;
 }
@@ -145,13 +153,14 @@ export default {
 }
 
 .sb-btn-bg {
-  width: 100%;
-  height: 100%;
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
 }
 
 .sb-btn-fg {
-  width: 100%;
-  height: 100%;
+  width: 76px;
+  height: 76px;
   align-items: center;
   justify-content: center;
 }
@@ -169,20 +178,25 @@ export default {
 }
 
 @media screen and (shape: pill-shaped) {
-  .sb-hdr-float {
-    height: 98px;
-  }
-  .sb-hdr-fade {
+  .sb-hdr-float,
+  .sb-hdr-fade,
+  .sb-hdr-row {
     height: 98px;
   }
   .sb-hdr-row {
-    padding: 26px 10px 0 10px;
+    padding: 12px 10px 0 10px;
+  }
+  .sb-hdr-mid {
+    padding: 2px 4px 0 4px;
   }
   .sb-hdr-side {
     width: 48px;
     height: 48px;
+    margin-top: 24px;
   }
-  .sb-circle-btn {
+  .sb-circle-btn,
+  .sb-btn-bg,
+  .sb-btn-fg {
     width: 46px;
     height: 46px;
   }
@@ -202,35 +216,38 @@ export default {
 }
 
 @media screen and (shape: circle) {
-  .sb-hdr-float {
-    height: 128px;
-  }
-  .sb-hdr-fade {
-    height: 128px;
+  .sb-hdr-float,
+  .sb-hdr-fade,
+  .sb-hdr-row {
+    height: 108px;
   }
   .sb-hdr-row {
-    padding: 46px 72px 0 72px;
+    padding: 8px 94px 0 94px;
+  }
+  .sb-hdr-mid {
+    padding: 2px 4px 0 4px;
   }
   .sb-hdr-side {
-    width: 66px;
-    height: 66px;
+    width: 52px;
+    height: 52px;
+    margin-top: 38px;
   }
-  .sb-back-btn {
+  .sb-back-btn,
+  .sb-circle-hide {
     display: none;
   }
-  .sb-settings-btn {
-    display: none;
-  }
-  .sb-circle-btn {
-    width: 64px;
-    height: 64px;
+  .sb-circle-btn,
+  .sb-btn-bg,
+  .sb-btn-fg {
+    width: 50px;
+    height: 50px;
   }
   .sb-ic {
-    width: 32px;
-    height: 32px;
+    width: 24px;
+    height: 24px;
   }
   .sb-circle-txt {
-    font-size: 20px;
+    font-size: 17px;
   }
   .sb-hdr-clock {
     font-size: 22px;

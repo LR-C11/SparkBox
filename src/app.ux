@@ -1,18 +1,24 @@
 <script>
 import {initDeviceProfile} from "./common/utils/device"
-import {initInterconnect, registerEbookHandler} from "./common/utils/interconnect"
+import {initInterconnect, registerEbookHandler, subscribeSyncState} from "./common/utils/interconnect"
 import {handleEbookMessage} from "./common/utils/ebook-sync"
-import {loadSettings} from "./common/utils/storage"
+import {bindAppCache} from "./common/utils/app-cache"
 import {createDefaultImaballData} from "./common/imaball/game-save"
 
 export default {
   imaball: createDefaultImaballData(),
+  _sbCache: null,
+  _sbSyncConnected: false,
   onCreate() {
     this.imaball = createDefaultImaballData()
+    this._sbSyncConnected = false
+    bindAppCache(this)
     initDeviceProfile()
-    loadSettings()
     registerEbookHandler(handleEbookMessage)
     initInterconnect()
+    subscribeSyncState((st) => {
+      this._sbSyncConnected = !!(st && st.connected)
+    })
   },
   onError(err) {
     console.warn("SuperBox caught runtime error:", err && err.message ? err.message : String(err))

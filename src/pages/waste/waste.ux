@@ -11,6 +11,7 @@
           <div
             class="chip {{wasteCat === c.id ? 'chip-active' : ''}}"
             for="{{c in wasteCats}}"
+            tid="id"
             onclick="setWasteCat(c.id)"
           >
             <text class="chip-text">{{ c.name }}</text>
@@ -36,7 +37,7 @@
           <text class="text-sm text-amber">投放贴士：{{ wasteTip }}</text>
         </div>
 
-        <div class="card-row" for="{{item in visibleWaste}}">
+        <div class="card-row" for="{{item in visibleWaste}}" tid="name">
           <text class="text-md flex-1">{{ item.name }}</text>
           <div class="waste-tag" style="background-color: {{item.color}};">
             <text class="waste-tag-txt">{{ item.catName }}</text>

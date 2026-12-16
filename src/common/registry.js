@@ -8,7 +8,7 @@ export const CATEGORIES = [
     id: "info",
     name: "资讯与查询",
     shortName: "资讯",
-    desc: "万年历、垃圾分类、亲戚、时区",
+    desc: "词典背词、万年历、垃圾分类、时区",
     icon: "/common/icons/cat_info.png",
     color: "#0d6eff"
   },
@@ -16,7 +16,7 @@ export const CATEGORIES = [
     id: "schedule",
     name: "日程与记录",
     shortName: "日程",
-    desc: "笔记本、阅读、打卡、番茄钟",
+    desc: "笔记本、静心轨迹、阅读、打卡",
     icon: "/common/icons/cat_schedule.png",
     color: "#19ce79"
   },
@@ -40,6 +40,7 @@ export const CATEGORIES = [
 
 export const TOOLS = [
   // ==================== 1. 资讯与查询 (12) ====================
+  {id: "vocab", category: "info", name: "词典与背词", desc: "BandLingo Neo 6.5万词典与背词", icon: "/common/icons/t_book.png", page: "/pages/vocab", params: {}},
   {id: "quote", category: "info", name: "每日一言", desc: "精选金句与诗词收藏", icon: "/common/icons/t_book.png", page: "/pages/quote", params: {}},
   {id: "knowledge", category: "info", name: "每日新知", desc: "科学人文每日冷知识", icon: "/common/icons/t_bulb.png", page: "/pages/knowledge", params: {}},
   {id: "history", category: "info", name: "史载今日", desc: "366天历史大事件", icon: "/common/icons/t_clock.png", page: "/pages/history", params: {}},
@@ -49,11 +50,11 @@ export const TOOLS = [
   {id: "timezone", category: "info", name: "时区换算", desc: "全球60+城市实时对照", icon: "/common/icons/t_globe.png", page: "/pages/timezone", params: {}},
   {id: "food", category: "info", name: "今日饮食", desc: "三餐夜宵随机决定", icon: "/common/icons/t_food.png", page: "/pages/food", params: {}},
   {id: "horoscope", category: "info", name: "星座运势", desc: "十二星座每日幸运指数", icon: "/common/icons/t_star.png", page: "/pages/horoscope", params: {}},
-  {id: "vocab", category: "info", name: "词卡与闪卡", desc: "英语词库与自定义考点导入", icon: "/common/icons/t_book.png", page: "/pages/vocab", params: {}},
   {id: "livefeed", category: "info", name: "实时资讯", desc: "AstroBox同步天气新闻股市", icon: "/common/icons/cat_sync.png", page: "/pages/live-feed", params: {}},
   {id: "reference", category: "info", name: "元素与急救", desc: "118元素周期表与应急速查", icon: "/common/icons/t_cpu.png", page: "/pages/reference", params: {}},
 
-  // ==================== 2. 日程与记录 (11) ====================
+  // ==================== 2. 日程与记录 (16) ====================
+  {id: "mood", category: "schedule", name: "静心轨迹", desc: "心情评分、近3日报告与减压分析", icon: "/common/icons/t_mood.png", page: "/pages/mood", params: {}},
   {id: "notes", category: "schedule", name: "笔记本", desc: "便签编辑、扫码分享、同步", icon: "/common/icons/t_note.png", page: "/pages/notes", params: {}},
   {id: "reader", category: "schedule", name: "歌词与阅读", desc: "全屏文本工具栏与传文", icon: "/common/icons/t_music.png", page: "/pages/reader", params: {}},
   {id: "ebook", category: "schedule", name: "电子书", desc: "手机导入TXT/EPUB章节阅读", icon: "/common/icons/t_book.png", page: "/pages/ebook", params: {}},

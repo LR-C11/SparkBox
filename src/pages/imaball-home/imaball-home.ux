@@ -1,15 +1,27 @@
 <template>
   <div class="index-page" @swipe="onSwipe">
-    <image class="bg-img" src="/common/imaball/bg.png"></image>
-    <text class="exit-btn" @click="exitToCollab">返回</text>
-    <text class="coins-text">金币: {{ coins }}</text>
+    <div class="bg-wrap">
+      <image class="bg-img" src="/common/imaball/bg.png"></image>
+    </div>
 
-    <text class="start-btn" value="开始游戏" @click="startGame"></text>
-    <text class="equipment-btn" value="临阵装备箱" @click="openEquipmentBox"></text>
-    <text class="upgrade-btn" value="角色升级" @click="openUpgrade"></text>
-    <text class="warehouse-btn" value="仓库" @click="openWarehouse"></text>
-    <text class="shop-btn" value="商店" @click="openShop"></text>
-    <text class="about" value="关于" @click="openAbout"></text>
+    <div class="home-overlay">
+      <div class="top-bar">
+        <text class="exit-btn" @click="exitToCollab">返回</text>
+      </div>
+
+      <text class="coins-text">金币: {{ coins }}</text>
+
+      <div class="menu-area">
+        <text class="menu-btn menu-btn-light" @click="startGame">开始游戏</text>
+        <text class="menu-btn" @click="openEquipmentBox">临阵装备箱</text>
+        <text class="menu-btn" @click="openUpgrade">角色升级</text>
+        <div class="sub-row">
+          <text class="sub-btn" @click="openWarehouse">仓库</text>
+          <text class="sub-btn" @click="openShop">商店</text>
+          <text class="sub-btn" @click="openAbout">关于</text>
+        </div>
+      </div>
+    </div>
 
     <div class="modal-overlay" if="{{ showResumeDialog }}">
       <div class="modal-box">
@@ -197,107 +209,98 @@ export default {
 <style>
 .index-page {
   position: relative;
-  width: 336px;
-  height: 480px;
+  width: 100%;
+  height: 100%;
   background-color: #000000;
+  flex-direction: column;
 }
 
-.bg-img {
+.bg-wrap {
   position: absolute;
   left: 0px;
   top: 0px;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.bg-img {
   width: 336px;
   height: 480px;
+  object-fit: contain;
+}
+
+.home-overlay {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.top-bar {
+  width: 100%;
+  padding: 14px 16px 0 16px;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
 }
 
 .exit-btn {
-  position: absolute;
-  left: 18px;
-  top: 16px;
-  width: 78px;
-  height: 42px;
-  line-height: 42px;
+  width: 72px;
+  height: 36px;
+  line-height: 36px;
   text-align: center;
-  font-size: 24px;
-  color: rgba(255, 255, 255, 0.85);
-  background-color: rgba(0, 0, 0, 0.45);
+  font-size: 22px;
+  color: rgba(255, 255, 255, 0.88);
+  background-color: rgba(0, 0, 0, 0.5);
   border-radius: 16px;
 }
 
 .coins-text {
-  position: absolute;
-  left: 0px;
-  top: 150px;
-  width: 336px;
+  width: 100%;
+  margin-top: 96px;
   text-align: center;
   height: 44px;
-  font-size: 33px;
+  font-size: 32px;
   font-weight: 500;
   color: #ffffff;
 }
 
-.start-btn {
-  position: absolute;
-  left: 25px;
-  top: 236px;
-  width: 176px;
-  height: 58px;
-  font-size: 44px;
+.menu-area {
+  width: 336px;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 0 25px 24px 25px;
+}
+
+.menu-btn {
+  height: 54px;
+  line-height: 54px;
+  font-size: 42px;
+  font-weight: 300;
+  color: #ffffff;
+}
+
+.menu-btn-light {
   font-weight: 100;
-  color: #ffffff;
 }
 
-.equipment-btn {
-  position: absolute;
-  left: 25px;
-  top: 289px;
-  width: 220px;
-  height: 58px;
-  font-size: 44px;
-  font-weight: 300;
-  color: #ffffff;
+.sub-row {
+  width: 100%;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
 }
 
-.upgrade-btn {
-  position: absolute;
-  left: 25px;
-  top: 342px;
-  width: 176px;
-  height: 58px;
-  font-size: 44px;
-  font-weight: 300;
-  color: #ffffff;
-}
-
-.warehouse-btn {
-  position: absolute;
-  left: 25px;
-  top: 392px;
-  width: 88px;
-  height: 58px;
-  font-size: 44px;
-  font-weight: 300;
-  color: #ffffff;
-}
-
-.shop-btn {
-  position: absolute;
-  left: 124px;
-  top: 392px;
-  width: 88px;
-  height: 58px;
-  font-size: 44px;
-  font-weight: 300;
-  color: #ffffff;
-}
-
-.about {
-  position: absolute;
-  left: 222px;
-  top: 392px;
-  width: 88px;
-  height: 58px;
-  font-size: 44px;
+.sub-btn {
+  height: 54px;
+  line-height: 54px;
+  font-size: 42px;
   font-weight: 300;
   color: #ffffff;
 }
@@ -306,24 +309,26 @@ export default {
   position: absolute;
   left: 0px;
   top: 0px;
-  width: 336px;
-  height: 480px;
-  background-color: rgba(0, 0, 0, 0.7);
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.78);
   flex-direction: column;
   justify-content: center;
   align-items: center;
+  padding: 20px;
 }
 
 .modal-box {
+  width: 100%;
   flex-direction: column;
   align-items: center;
 }
 
 .modal-title {
-  font-size: 44px;
+  font-size: 38px;
   color: #ffffff;
   font-weight: bold;
-  margin-bottom: 40px;
+  margin-bottom: 36px;
   text-align: center;
   width: 280px;
 }
@@ -336,7 +341,7 @@ export default {
 
 .modal-btn-half {
   width: 120px;
-  height: 64px;
+  height: 62px;
   background-color: #333333;
   color: #ffffff;
   font-size: 28px;
@@ -347,5 +352,130 @@ export default {
 
 .confirm-btn {
   background-color: #8b0000;
+}
+
+@media screen and (shape: pill-shaped) {
+  .bg-wrap {
+    justify-content: flex-start;
+    align-items: center;
+    padding-top: 28px;
+  }
+  .bg-img {
+    width: 192px;
+    height: 274px;
+    object-fit: contain;
+  }
+  .top-bar {
+    padding: 26px 0 0 0;
+    justify-content: center;
+  }
+  .exit-btn {
+    width: 78px;
+    height: 34px;
+    line-height: 34px;
+    font-size: 18px;
+  }
+  .coins-text {
+    margin-top: 64px;
+    height: 30px;
+    font-size: 20px;
+  }
+  .menu-area {
+    width: 100%;
+    align-items: center;
+    padding: 0 14px 58px 14px;
+  }
+  .menu-btn {
+    height: 42px;
+    line-height: 42px;
+    font-size: 26px;
+    text-align: center;
+  }
+  .sub-row {
+    width: 100%;
+    margin-top: 6px;
+    padding: 0 2px;
+  }
+  .sub-btn {
+    height: 40px;
+    line-height: 40px;
+    font-size: 20px;
+  }
+  .modal-overlay {
+    padding: 12px;
+  }
+  .modal-title {
+    width: 164px;
+    font-size: 22px;
+    margin-bottom: 22px;
+  }
+  .modal-btns {
+    width: 164px;
+  }
+  .modal-btn-half {
+    width: 74px;
+    height: 46px;
+    font-size: 18px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .bg-wrap {
+    justify-content: center;
+    align-items: center;
+  }
+  .bg-img {
+    width: 326px;
+    height: 466px;
+    object-fit: contain;
+  }
+  .top-bar {
+    padding: 22px 0 0 0;
+    justify-content: center;
+  }
+  .exit-btn {
+    width: 90px;
+    height: 36px;
+    line-height: 36px;
+    font-size: 20px;
+  }
+  .coins-text {
+    margin-top: 88px;
+    height: 36px;
+    font-size: 28px;
+  }
+  .menu-area {
+    width: 100%;
+    align-items: center;
+    padding: 0 78px 66px 78px;
+  }
+  .menu-btn {
+    height: 46px;
+    line-height: 46px;
+    font-size: 34px;
+    text-align: center;
+  }
+  .sub-row {
+    width: 240px;
+    margin-top: 8px;
+  }
+  .sub-btn {
+    height: 44px;
+    line-height: 44px;
+    font-size: 30px;
+  }
+  .modal-title {
+    width: 290px;
+    font-size: 30px;
+    margin-bottom: 28px;
+  }
+  .modal-btns {
+    width: 260px;
+  }
+  .modal-btn-half {
+    width: 114px;
+    height: 54px;
+    font-size: 24px;
+  }
 }
 </style>
