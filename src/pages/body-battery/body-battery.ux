@@ -1,0 +1,454 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+
+    <scroll class="scroll-clear" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- 主电量总览卡 -->
+        <div class="bb-hero">
+          <div class="row-between full-w">
+            <text class="bb-kicker">本地健康摘要</text>
+            <div class="bb-pill" style="background-color: {{pillBg}}; border-color: {{levelColor}};">
+              <text class="bb-pill-txt" style="color: {{levelColor}};">{{ levelLabel }}</text>
+            </div>
+          </div>
+
+          <div class="bb-score-row mt-6">
+            <text class="bb-score" style="color: {{levelColor}};">{{ score }}</text>
+            <text class="bb-unit">/ 100</text>
+          </div>
+
+          <div class="bar-track mt-8">
+            <div class="bar-fill" style="width: {{score}}%; background-color: {{levelColor}};"></div>
+          </div>
+
+          <text class="bb-awake mt-8">{{ awakeText }}</text>
+          <text class="bb-summary mt-4">{{ summary }}</text>
+        </div>
+
+        <!-- 快捷操作条 -->
+        <div class="row-between full-w mb-8">
+          <div class="btn-sm flex-1 mr-6" onclick="jumpTo('/pages/mood')">
+            <text class="btn-sm-text">记心情</text>
+          </div>
+          <div class="btn-sm flex-1 mr-6" onclick="jumpTo('/pages/water')">
+            <text class="btn-sm-text">记喝水</text>
+          </div>
+          <div class="btn-sm flex-1" onclick="jumpTo('/pages/caffeine')">
+            <text class="btn-sm-text">咖啡因</text>
+          </div>
+        </div>
+
+        <!-- 电量构成因子 -->
+        <text class="section-label">电量构成因子（点击直达）</text>
+        <div
+          class="bb-factor"
+          for="{{f in factors}}"
+          tid="id"
+          onclick="jumpTo(f.page)"
+        >
+          <div class="row-between full-w">
+            <text class="bb-f-name flex-1">{{ f.name }}</text>
+            <text class="bb-f-delta {{f.status === 'good' ? 'text-green' : f.status === 'warn' ? 'text-amber' : 'text-blue'}}">
+              {{ f.deltaText }}
+            </text>
+          </div>
+          <text class="bb-f-val mt-4">{{ f.valueText }}</text>
+          <text class="bb-f-desc mt-4">{{ f.detail }}</text>
+        </div>
+
+        <!-- 今日状态建议 -->
+        <text class="section-label">今日回血建议</text>
+        <div class="bb-card">
+          <div class="bb-tip-row" for="{{t in tips}}">
+            <div class="bb-tip-dot"></div>
+            <text class="bb-tip-txt flex-1">{{ t }}</text>
+          </div>
+        </div>
+
+        <!-- 近 7 日首次使用节律 -->
+        <div if="{{trend7d.length > 0}}" class="col-full">
+          <text class="section-label">近 7 日首用节律</text>
+          <div class="bb-card">
+            <div class="bb-trend-row" for="{{item in trend7d}}" tid="d">
+              <text class="bb-tr-date">{{ item.d }}</text>
+              <text class="bb-tr-hm {{item.late ? 'text-amber' : 'text-green'}}">首用 {{ item.hm }}</text>
+              <text class="bb-tr-cnt">{{ item.opens }}次</text>
+            </div>
+          </div>
+        </div>
+
+        <text class="bb-note mt-6">基于本地心情、饮水时间、每日首用、咖啡因与放松记录估算，仅供参考，不构成医疗诊断。</text>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="身体电量" right-icon="refresh" onrightclick="reloadAll(true)"></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getJson} from "../../common/utils/storage"
+import {loadSettingsCached} from "../../common/utils/app-cache"
+import {touchDailyFirstOpen} from "../../common/utils/daily-activity"
+import {
+  DAILY_ACTIVITY_KEY,
+  BREATHE_STATS_KEY,
+  evaluateBodyBattery
+} from "../../common/engines/body-battery"
+import {MOOD_STORAGE_KEY} from "../../common/engines/mood"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+
+function pillBgFor(level) {
+  if (level === "peak") return "#092b1d"
+  if (level === "good") return "#0c2240"
+  if (level === "low") return "#332108"
+  if (level === "rest") return "#381014"
+  return "#132638"
+}
+
+export default {
+  private: {
+    score: 80,
+    level: "peak",
+    levelLabel: "评估中",
+    levelColor: "#19ce79",
+    pillBg: "#092b1d",
+    awakeText: "正在汇总本地记录...",
+    summary: "读取心情、饮水、作息与咖啡因数据中",
+    factors: [],
+    tips: [],
+    trend7d: []
+  },
+  onInit() {
+    this._loadSeq = 0
+    const appDef = this.$app && this.$app.$def ? this.$app.$def : null
+    touchDailyFirstOpen(appDef, () => {
+      this.reloadAll(false)
+    })
+  },
+  onShow() {
+    this.reloadAll(false)
+  },
+  onDestroy() {
+    this._loadSeq++
+    triggerGC()
+  },
+  reloadAll(manual) {
+    if (manual) vibrateShort()
+    const seq = ++this._loadSeq
+    const bag = {
+      dailyActivity: [],
+      moodRecords: [],
+      waterLog: null,
+      waterGoal: 2000,
+      caffeineLog: [],
+      caffeinePrefs: null,
+      breatheStats: null,
+      habits: [],
+      pomoStats: null
+    }
+    let pending = 8
+    const doneOne = () => {
+      pending--
+      if (pending > 0 || seq !== this._loadSeq) return
+      const res = evaluateBodyBattery(bag, Date.now())
+      this.score = res.score
+      this.level = res.level
+      this.levelLabel = res.levelLabel
+      this.levelColor = res.levelColor
+      this.pillBg = pillBgFor(res.level)
+      this.awakeText = res.awakeText
+      this.summary = res.summary
+      this.factors = res.factors
+      this.tips = res.tips
+      this.trend7d = res.trend7d
+      if (manual) showToast("身体电量已刷新")
+    }
+
+    loadSettingsCached((cfg) => {
+      bag.waterGoal = Number(cfg && cfg.waterGoal) || 2000
+      doneOne()
+    }, this)
+
+    getJson(DAILY_ACTIVITY_KEY, [], (v) => {
+      bag.dailyActivity = Array.isArray(v) ? v : []
+      doneOne()
+    })
+    getJson(MOOD_STORAGE_KEY, [], (v) => {
+      bag.moodRecords = Array.isArray(v) ? v : []
+      doneOne()
+    })
+    getJson("water_log", null, (v) => {
+      bag.waterLog = v
+      doneOne()
+    })
+    getJson("caffeine_log", [], (v) => {
+      bag.caffeineLog = Array.isArray(v) ? v : []
+      doneOne()
+    })
+    getJson("caffeine_prefs", null, (v) => {
+      bag.caffeinePrefs = v
+      doneOne()
+    })
+    getJson(BREATHE_STATS_KEY, null, (v) => {
+      bag.breatheStats = v
+      doneOne()
+    })
+    getJson("habits", [], (v) => {
+      bag.habits = Array.isArray(v) ? v : []
+      getJson("pomo_stats", null, (p) => {
+        bag.pomoStats = p
+        doneOne()
+      })
+    })
+  },
+  jumpTo(uri) {
+    vibrateShort()
+    if (!uri) return
+    router.push({uri: String(uri), params: {}})
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.scroll-clear {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+}
+
+.full-w {
+  width: 100%;
+}
+
+.bb-hero {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  background-color: #101826;
+  border-width: 2px;
+  border-color: #34445c;
+  border-radius: 32px;
+  padding: 18px 20px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.bb-kicker {
+  font-size: 19px;
+  color: #9bb4d4;
+}
+
+.bb-pill {
+  height: 34px;
+  border-radius: 17px;
+  border-width: 1px;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+}
+
+.bb-pill-txt {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.bb-score-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: flex-end;
+}
+
+.bb-score {
+  font-size: 62px;
+  font-weight: bold;
+}
+
+.bb-unit {
+  font-size: 22px;
+  color: #8f9399;
+  margin-left: 8px;
+  margin-bottom: 10px;
+}
+
+.bb-awake {
+  width: 100%;
+  font-size: 20px;
+  font-weight: bold;
+  color: #d6e4f5;
+}
+
+.bb-summary {
+  width: 100%;
+  font-size: 19px;
+  color: #a6adb8;
+  line-height: 27px;
+}
+
+.bb-factor {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  background-color: #161a1f;
+  border-width: 2px;
+  border-color: #303640;
+  border-radius: 28px;
+  padding: 14px 16px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.bb-f-name {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.bb-f-delta {
+  font-size: 22px;
+  font-weight: bold;
+  margin-left: 8px;
+}
+
+.bb-f-val {
+  width: 100%;
+  font-size: 19px;
+  color: #7dd3fc;
+}
+
+.bb-f-desc {
+  width: 100%;
+  font-size: 18px;
+  color: #b7bdc6;
+  line-height: 26px;
+}
+
+.bb-card {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  background-color: #161a1f;
+  border-width: 2px;
+  border-color: #303640;
+  border-radius: 28px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.bb-tip-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+
+.bb-tip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background-color: #19ce79;
+  margin-top: 10px;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+
+.bb-tip-txt {
+  font-size: 19px;
+  color: #dbe0e8;
+  line-height: 27px;
+}
+
+.bb-trend-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.bb-tr-date {
+  font-size: 19px;
+  color: #c8cdd6;
+}
+
+.bb-tr-hm {
+  font-size: 19px;
+  font-weight: bold;
+}
+
+.bb-tr-cnt {
+  font-size: 18px;
+  color: #8f9399;
+}
+
+.bb-note {
+  width: 100%;
+  font-size: 16px;
+  color: #787e87;
+  text-align: center;
+  line-height: 23px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .bb-hero {
+    border-radius: 24px;
+    padding: 12px 12px;
+  }
+  .bb-kicker,
+  .bb-awake,
+  .bb-summary,
+  .bb-f-val,
+  .bb-tip-txt,
+  .bb-tr-date,
+  .bb-tr-hm {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .bb-score {
+    font-size: 42px;
+  }
+  .bb-unit {
+    font-size: 15px;
+    margin-bottom: 6px;
+  }
+  .bb-pill {
+    height: 26px;
+    padding: 0 8px;
+  }
+  .bb-pill-txt {
+    font-size: 13px;
+  }
+  .bb-factor,
+  .bb-card {
+    border-radius: 22px;
+    padding: 10px 12px;
+  }
+  .bb-f-name,
+  .bb-f-delta {
+    font-size: 16px;
+  }
+  .bb-f-desc,
+  .bb-tr-cnt {
+    font-size: 13px;
+    line-height: 19px;
+  }
+  .bb-note {
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .content-wrap {
+    padding: 112px 44px 110px 44px;
+  }
+}
+</style>

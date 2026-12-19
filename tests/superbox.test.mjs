@@ -434,7 +434,7 @@ await test("Vela component & layout safety: plain data Object on components, no 
   const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   assert.equal(WATCH_PKG_NAME, manifest.package, "AstroBox WATCH_PKG_NAME must match src/manifest.json package")
   const manifestRoutes = Object.keys(manifest.router.pages)
-  assert.equal(manifestRoutes.length, 90, `Expected 90 independent routes, got ${manifestRoutes.length}`)
+  assert.equal(manifestRoutes.length, 94, `Expected 94 independent routes, got ${manifestRoutes.length}`)
   for (const [route, cfg] of Object.entries(manifest.router.pages)) {
     assert.ok(cfg.component, `Missing component for ${route}`)
     assert.notEqual(cfg.component, "index", `Semantic naming violated: ${route} uses index.ux`)
@@ -443,8 +443,8 @@ await test("Vela component & layout safety: plain data Object on components, no 
   }
 })
 
-// 11. Compiled 90-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
-await test("Compiled Vela runtime smoke test: 90 independent pages (<80KB each) + calculator & collab interaction", () => {
+// 11. Compiled 94-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
+await test("Compiled Vela runtime smoke test: 94 independent pages (<80KB each) + calculator & collab interaction", () => {
   if (!fs.existsSync(path.join("build", "manifest.json"))) return
   const manifest = JSON.parse(fs.readFileSync(path.join("build", "manifest.json"), "utf8"))
   const mockRequire = () => ({
@@ -559,7 +559,9 @@ await test("Compiled Vela runtime smoke test: 90 independent pages (<80KB each) 
     {label: "ai-input", route: "pages/ai-input", params: {}},
     {label: "ai-settings", route: "pages/ai-settings", params: {}},
     {label: "ai-audit", route: "pages/ai-audit", params: {}},
-    {label: "vocab-study", route: "pages/vocab-study", params: {mode: "study"}}
+    {label: "vocab-study", route: "pages/vocab-study", params: {mode: "study"}},
+    {label: "pight-game", route: "pages/pight-game", params: {}},
+    {label: "pight-guide", route: "pages/pight-guide", params: {}}
   ]
   let m
   const seenToolRoutes = new Set()
@@ -571,7 +573,7 @@ await test("Compiled Vela runtime smoke test: 90 independent pages (<80KB each) 
     seenToolRoutes.add(route)
     targets.push({label: m[1], route, params})
   }
-  assert.equal(targets.length, 90, `Expected 90 total targets (5 shell + 69 tools + 12 collab/imaball + 3 ai subpages + 1 vocab-study), got ${targets.length}`)
+  assert.equal(targets.length, 94, `Expected 94 total targets (5 shell + 71 tools + 12 collab/imaball + 3 ai subpages + 1 vocab-study + 2 pight subpages), got ${targets.length}`)
 
   const oversized = []
   let jscModeCount = 0
@@ -652,10 +654,10 @@ await test("Compiled Vela runtime smoke test: 90 independent pages (<80KB each) 
     if (typeof def.onDestroy === "function") def.onDestroy.call(vm)
   }
   if (jscModeCount > 0) {
-    assert.equal(jscModeCount, 90, `Expected all 90 pages compiled to .jsc, got ${jscModeCount}`)
+    assert.equal(jscModeCount, 94, `Expected all 94 pages compiled to .jsc, got ${jscModeCount}`)
     assert.ok(fs.existsSync(path.join("build", "app.jsc")), "Missing compiled build/app.jsc")
   } else {
-    assert.equal(jsModeCount, 90, `Expected all 90 pages compiled to .js, got ${jsModeCount}`)
+    assert.equal(jsModeCount, 94, `Expected all 94 pages compiled to .js, got ${jsModeCount}`)
   }
   assert.equal(oversized.length, 0, "Oversized page bundles (>80KB, OOM risk!):\n" + oversized.join("\n"))
 })
@@ -1034,16 +1036,19 @@ await test("Onboarding guide, User Agreement & Privacy Policy mandatory clauses 
   const sSrc = fs.readFileSync(path.join("src", "pages", "settings", "settings.ux"), "utf8")
   const stSrc = fs.readFileSync(path.join("src", "common", "utils", "storage.js"), "utf8")
 
-  // Shared policy version bumped to >= 2 so existing v1.0 users must re-consent
-  assert.ok(POLICY_VERSION >= 2, `Expected POLICY_VERSION >= 2 for updated policy re-consent, got ${POLICY_VERSION}`)
-  assert.equal(POLICY_VER_TEXT, "v1.1")
+  // Shared policy version bumped to >= 3 so existing v1.0/v1.1 users must re-consent
+  assert.ok(POLICY_VERSION >= 3, `Expected POLICY_VERSION >= 3 for updated policy re-consent, got ${POLICY_VERSION}`)
+  assert.equal(POLICY_VER_TEXT, "v1.2")
   assert.equal(POLICY_UPDATED_DATE, "2026-12-19")
 
-  // Storage & Home first-launch + policy-update redirect gate
+  // Storage & Home first-launch + policy-update redirect gate + triple-layer persistence
+  const psSrc = fs.readFileSync(path.join("src", "common", "utils", "policy-store.js"), "utf8")
   assert.ok(stSrc.includes("onboardingVer: 0"), "DEFAULT_SETTINGS must define onboardingVer: 0")
+  assert.ok(stSrc.includes('"pight"') && stSrc.includes('"ebook"'), "DEFAULT_SETTINGS.pinnedTools must include pight and ebook")
+  assert.ok(psSrc.includes("ACK_KV_KEY") && psSrc.includes("ACK_FILE_URI") && psSrc.includes("Math.max(kvVer, fileVer, cfgVer)"), "policy-store must persist across KV + file + settings")
   assert.ok(
-    hSrc.includes("POLICY_VERSION") && hSrc.includes("/pages/welcome") && hSrc.includes('mode: "update"'),
-    "home.ux must redirect both first-launch and outdated-policy users to /pages/welcome"
+    hSrc.includes("POLICY_VERSION") && hSrc.includes("/pages/welcome") && hSrc.includes('mode: "update"') && hSrc.includes("readPolicyAck"),
+    "home.ux must check triple-layer readPolicyAck and redirect both first-launch and outdated-policy users"
   )
 
   // Settings browse links (both main list & about subview)
@@ -1068,6 +1073,9 @@ await test("Onboarding guide, User Agreement & Privacy Policy mandatory clauses 
     "Rubbish_Z",
     "imaball",
     "静心轨迹",
+    "身体电量",
+    "每日首次使用时间",
+    "推方块",
     "不能代替任何医疗产品",
     "不构成任何投资或理财建议",
     "硬件损坏",
@@ -1092,6 +1100,81 @@ await test("Onboarding guide, User Agreement & Privacy Policy mandatory clauses 
   for (const c of requiredClauses) {
     assert.ok(wSrc.includes(c), `welcome.ux missing mandatory clause: ${c}`)
   }
+})
+
+// 25. Pight (推方块) Integration, Muyu Rebound Fix & Body Battery Health Summary Engine Gate
+await test("Pight 100-level puzzle engine, Muyu pixel rebound fix & Body Battery health summary engine", async () => {
+  // 1. Pight 100 levels + physics engine solve Level 1 in 1 tap
+  const {LEVEL_COUNT, getLevelById} = await import("../src/common/pight/levels.js")
+  const {initAutoChainSync, applyTapSync} = await import("../src/common/pight/engine.js")
+  assert.equal(LEVEL_COUNT, 100, "Pight must include all 100 levels")
+  const lv1 = getLevelById(1)
+  assert.equal(lv1.id, 1)
+  const st1 = initAutoChainSync(lv1)
+  const res1 = applyTapSync(st1, 0, 0)
+  assert.ok(res1.valid && res1.nextState.won && res1.nextState.lit, "Tapping piston at (0,0) must solve Pight Level 1")
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "game_pight.png")), "Missing game_pight.png")
+  assert.ok(fs.existsSync(path.join("src", "common", "pight", "sprites", "light_on.png")), "Missing Pight sprites")
+
+  // 2. Muyu uses Vela-safe pixel width/height rebound instead of transform: scale()
+  const muyuSrc = fs.readFileSync(path.join("src", "pages", "muyu", "muyu.ux"), "utf8")
+  assert.equal(muyuSrc.includes("transform: scale"), false, "muyu.ux must not use Vela-buggy transform: scale()")
+  assert.ok(muyuSrc.includes("muyuPx") && muyuSrc.includes("this.muyuPx = basePx"), "muyu.ux must rebound to basePx")
+
+  // 3. Body Battery health summary engine scoring & reactivity
+  const {recordDailyOpenEntry, evaluateBodyBattery, localDateKey} = await import("../src/common/engines/body-battery.js")
+  const nowGood = new Date(2026, 11, 19, 14, 0, 0).getTime()
+  const wakeEarly = new Date(2026, 11, 19, 7, 30, 0).getTime()
+  const actGood = recordDailyOpenEntry([], wakeEarly)
+  assert.equal(actGood.length, 1)
+  const actGood2 = recordDailyOpenEntry(actGood, nowGood)
+  assert.equal(actGood2[0].firstTs, wakeEarly, "Earliest daily first-open timestamp must be preserved")
+  assert.equal(actGood2[0].opens, 2)
+
+  const bbHigh = evaluateBodyBattery(
+    {
+      dailyActivity: actGood2,
+      moodRecords: [{types: ["开心", "平静"], texts: ["充满活力"], ts: nowGood - 3600000}],
+      waterGoal: 2000,
+      waterLog: {
+        date: localDateKey(nowGood),
+        ml: 1400,
+        logs: [
+          {ts: wakeEarly + 1800000, ml: 350},
+          {ts: wakeEarly + 9000000, ml: 500},
+          {ts: nowGood - 1800000, ml: 550}
+        ]
+      },
+      caffeineLog: [{id: "c1", name: "拿铁", mg: 100, ts: wakeEarly + 5400000}],
+      breatheStats: {date: localDateKey(nowGood), cycles: 4},
+      habits: [{id: "h1", lastDate: localDateKey(nowGood)}],
+      pomoStats: {date: localDateKey(nowGood), count: 2}
+    },
+    nowGood
+  )
+  assert.ok(bbHigh.score >= 80 && bbHigh.level === "peak", `Expected peak Body Battery >= 80, got ${bbHigh.score}`)
+  assert.equal(bbHigh.factors.length, 5)
+
+  // Late-night熬夜 + exhausted mood + dehydrated + high evening caffeine -> low/rest Body Battery
+  const nowBad = new Date(2026, 11, 19, 23, 30, 0).getTime()
+  const wakeLateNight = new Date(2026, 11, 19, 2, 15, 0).getTime()
+  const bbLow = evaluateBodyBattery(
+    {
+      dailyActivity: [{d: localDateKey(nowBad), firstTs: wakeLateNight, lastTs: nowBad, opens: 5}],
+      moodRecords: [{types: ["疲惫", "焦虑"], texts: ["很累想休息"], ts: nowBad - 1800000}],
+      waterGoal: 2000,
+      waterLog: {date: localDateKey(nowBad), ml: 200, logs: [{ts: wakeLateNight + 3600000, ml: 200}]},
+      caffeineLog: [
+        {id: "c1", name: "大杯美式", mg: 220, ts: nowBad - 3600000},
+        {id: "c2", name: "能量饮料", mg: 220, ts: nowBad - 1800000}
+      ],
+      pomoStats: {date: localDateKey(nowBad), count: 7}
+    },
+    nowBad
+  )
+  assert.ok(bbLow.score <= 25 && (bbLow.level === "low" || bbLow.level === "rest"), `Expected depleted Body Battery <= 25, got ${bbLow.score}`)
+  assert.ok(bbLow.tips.length >= 2, "Depleted Body Battery must provide actionable tips")
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "t_battery.png")), "Missing t_battery.png")
 })
 
 console.log(`\nALL ${passed} TESTS PASSED!`)

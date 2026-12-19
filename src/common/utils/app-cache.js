@@ -33,14 +33,20 @@ export function bindAppCache(appDef) {
   if (!cache) return
   if (!cache.settingsReady) {
     loadSettings((cfg) => {
-      cache.settings = norm(cfg)
+      if (!cache.settingsDirty) {
+        cache.settings = norm(cfg)
+      } else {
+        cache.settings = norm(Object.assign({}, cfg || {}, cache.settings || {}))
+      }
       cache.settingsReady = true
     })
   }
   if (!cache.recentReady) {
     getJson("recent_tools", [], (arr) => {
-      cache.recentIds = Array.isArray(arr) ? arr.slice(0, 12) : []
-      cache.recentReady = true
+      if (!cache.recentReady) {
+        cache.recentIds = Array.isArray(arr) ? arr.slice(0, 12) : []
+        cache.recentReady = true
+      }
     })
   }
 }
@@ -78,6 +84,7 @@ export function saveSettingsCached(patch, cb, vm) {
   if (cache) {
     cache.settings = norm(Object.assign({}, cache.settings, patch || {}))
     cache.settingsReady = true
+    cache.settingsDirty = true
   }
   return saveSettings(patch, cb)
 }
@@ -105,7 +112,10 @@ export function clearAllStorageCached(cb, vm) {
     cache.settings = norm(null)
     cache.recentIds = []
     cache.settingsReady = true
+    cache.settingsDirty = false
     cache.recentReady = true
   }
+  const appDef = getAppDef(vm)
+  if (appDef) appDef._sbPolicyAckVer = 0
   clearAllStorage(cb)
 }

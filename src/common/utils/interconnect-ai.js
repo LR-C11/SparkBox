@@ -49,7 +49,7 @@ function emitEvent(ev) { for (let i = 0; i < listeners.length; i++) try { listen
 
 function helloFields() {
   const p = getDeviceProfile()
-  let ver = "1.0.56", verCode = 156
+  let ver = "1.0.58", verCode = 158
   try { const i = app && app.getInfo && app.getInfo(); if (i) { ver = String(i.versionName || ver); verCode = Number(i.versionCode) || verCode } } catch (e) {}
   return {app: "SparkBox", ver, verCode, cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee,ai,ai_agent", model: p && p.info ? p.info.model : "Vela", shape: p ? p.shape : "rect", width: p ? p.width : 0, height: p ? p.height : 0}
 }

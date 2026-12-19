@@ -42,6 +42,8 @@
 
 <script>
 import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {getJson, setJson} from "../../common/utils/storage"
+import {formatDateStr} from "../../common/engines/lunar"
 import {vibrateShort, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
 
 export default {
@@ -69,6 +71,12 @@ export default {
     const prof = getDeviceProfile()
     setBounds(prof)
     if (!prof.ready) initDeviceProfile(setBounds)
+    const now = new Date()
+    this._todayKey = formatDateStr(now.getFullYear(), now.getMonth() + 1, now.getDate())
+    this._savedCyclesToday = 0
+    getJson("breathe_stats", {date: "", cycles: 0}, (st) => {
+      this._savedCyclesToday = st && st.date === this._todayKey ? Math.max(0, Number(st.cycles) || 0) : 0
+    })
   },
   onHide() {
     this.stopTimer()
@@ -134,7 +142,11 @@ export default {
       const durMs = ph.sec * 1000
       if (elapsed >= durMs) {
         this._bPhaseIdx = (this._bPhaseIdx + 1) % phases.length
-        if (this._bPhaseIdx === 0) this.breatheCycles++
+        if (this._bPhaseIdx === 0) {
+          this.breatheCycles++
+          this._savedCyclesToday = (this._savedCyclesToday || 0) + 1
+          setJson("breathe_stats", {date: this._todayKey, cycles: this._savedCyclesToday, lastTs: now})
+        }
         ph = phases[this._bPhaseIdx]
         this._bPhaseStart = now
         elapsed = 0

@@ -24,7 +24,7 @@
         <!-- ==================== 第 1 页：欢迎来到 SparkBox ==================== -->
         <div if="{{step === 1}}" class="step-col">
           <div class="w-hero">
-            <image class="w-logo" src="/common/icons/sq_app_logo.png"></image>
+            <image class="w-logo" src="/common/logo.png"></image>
             <text class="w-hero-title mt-8">欢迎使用 SparkBox</text>
             <text class="w-hero-sub mt-4">方寸之间 · 小米手环/手表全能工具箱</text>
           </div>
@@ -40,9 +40,9 @@
           <div class="w-card">
             <div class="row-start full-w">
               <image class="w-ic" src="/common/icons/cat_schedule.png"></image>
-              <text class="w-card-title flex-1">日程与记录（16 项）</text>
+              <text class="w-card-title flex-1">日程与记录（17 项）</text>
             </div>
-            <text class="w-body mt-6">静心轨迹、笔记本、电子书（TXT/EPUB 断点续读）、课程表、待办清单、日常打卡、番茄钟、饮水记录、呼吸引导等。</text>
+            <text class="w-body mt-6">身体电量、静心轨迹、笔记本、电子书（TXT/EPUB 断点续读）、课程表、待办清单、日常打卡、番茄钟、饮水记录、呼吸引导等。</text>
           </div>
 
           <div class="w-card">
@@ -56,9 +56,9 @@
           <div class="w-card">
             <div class="row-start full-w">
               <image class="w-ic" src="/common/icons/cat_fun.png"></image>
-              <text class="w-card-title flex-1">趣味与联动（21 项）</text>
+              <text class="w-card-title flex-1">趣味与联动（22 项）</text>
             </div>
-            <text class="w-body mt-6">魔方计时、赛博木鱼、答案之书、体感游戏、2048/扫雷/贪吃蛇等休闲小游戏，以及 FATEX 联动专区游戏 imaball。</text>
+            <text class="w-body mt-6">推方块（100关解谜）、魔方计时、赛博木鱼、答案之书、体感游戏、2048/扫雷/贪吃蛇等休闲小游戏，以及 FATEX 联动专区游戏 imaball。</text>
           </div>
 
           <div class="btn-primary full-w mt-8" onclick="goStep(2)">
@@ -110,12 +110,12 @@
 
           <div if="{{isUpdate}}" class="w-card w-card-blue">
             <text class="w-hi-blue">协议条款已更新，请重新阅读并同意</text>
-            <text class="w-body mt-6">我们已完善了协议中的免费声明、联动专区、AI Skills、敏感内容免责及权限说明。请先浏览更新后的《用户协议》与《隐私政策》并重新勾选同意后继续使用。</text>
+            <text class="w-body mt-6">我们已完善了协议中的身体电量健康摘要、推方块游戏、免费声明、联动专区、AI Skills、敏感内容免责及权限说明。请先浏览更新后的《用户协议》与《隐私政策》并重新勾选同意后继续使用。</text>
           </div>
 
           <div class="w-card w-card-amber">
-            <text class="w-hi-amber">【注意】静心轨迹与健康功能非医疗产品</text>
-            <text class="w-body mt-6">应用内的「静心轨迹」（心情评分、情绪记录、原因分析与减压建议），以及「咖啡因代谢」「饮水记录」「呼吸引导」「间歇训练」「急救速查」等功能，仅用于个人日常心情、生活习惯记录与科普参考，绝不构成任何医疗建议、心理诊断、治疗方案或紧急救援依据，不能代替任何医疗产品、医疗器械或专业医生。如出现持续情绪低落、焦虑、身体不适或紧急情况，请立即停止依赖本应用并尽快前往正规医院或拨打专业急救电话。</text>
+            <text class="w-hi-amber">【注意】静心轨迹、身体电量与健康功能非医疗产品</text>
+            <text class="w-body mt-6">应用内的「静心轨迹」（心情评分、情绪记录、原因分析与减压建议）、「身体电量」（依据本地心情、饮水时间、每日首次使用时间、咖啡因代谢与呼吸打卡等估算的健康摘要），以及「咖啡因代谢」「饮水记录」「呼吸引导」「间歇训练」「急救速查」等功能，仅用于个人日常心情、生活节律记录与科普参考，绝不构成任何医疗建议、心理诊断、生理指标监测、治疗方案或紧急救援依据，不能代替任何医疗产品、医疗器械或专业医生。如出现持续情绪低落、焦虑、身体不适或紧急情况，请立即停止依赖本应用并尽快前往正规医院或拨打专业急救电话。</text>
           </div>
 
           <div class="w-card">
@@ -161,7 +161,7 @@
             <text class="w-hi-red">6. 合法合规、自导入版权、敏感信息与备份责任</text>
             <text class="w-body mt-6">禁止利用本应用（含 AI 助手、便签、跑马灯、快捷生码、远程翻页等）生成、存储或传播违法违规、侵权、涉诈或危害他人设备与网络的内容。你通过 AstroBox 插件或本地自行导入的电子书（TXT/EPUB/DOCX）、歌词、词卡与便签等内容的合法来源与著作权责任均由你自行承担。</text>
             <text class="w-body mt-6">敏感内容外泄免责：请勿在本应用内（含便签、待办、票夹、快捷生码、电子书、AI 对话、AI Skills、动态口令 TOTP 或备份文件等任何模块）随意录入或存放银行卡号、支付密码、账号密码、身份证件号、私钥等高度敏感内容。因在本应用内添加、存储、展示、扫码分享、导出或发送敏感内容，或因设备丢失、借出、旁人窥屏等原因导致资料、隐私或任何账号外泄的，开发者不负任何责任。</text>
-            <text class="w-body mt-6">本应用所有数据均存放于设备本地，因设备重置、系统升级、硬件损坏、卸载重装、误清空数据或未及时备份导致的便签、电子书、词库进度、游戏存档或动态口令（TOTP）密钥丢失，开发者不承担恢复或赔偿责任；请务必另行妥善备份 TOTP 恢复码与重要资料。</text>
+            <text class="w-body mt-6">本应用所有数据均存放于设备本地，因设备重置、系统升级、硬件损坏、卸载重装、误清空数据或未及时备份导致的便签、电子书、词库进度、身体电量与日常记录、推方块/联动游戏存档或动态口令（TOTP）密钥丢失，开发者不承担恢复或赔偿责任；请务必另行妥善备份 TOTP 恢复码与重要资料。</text>
           </div>
 
           <div class="w-card">
@@ -199,7 +199,7 @@
 
           <div class="w-card w-card-green">
             <text class="w-hi-green">请您熟知</text>
-            <text class="w-body mt-6">本应用没有开发者自建业务服务器，不设账号系统，不植入任何第三方统计、广告或行为追踪 SDK。我们不会收集、不会上传你的健康数据、心情记录（静心轨迹）、笔记、待办、日程、电子书、词库进度、动态口令（TOTP）或游戏存档等任何个人内容到我们的服务器——所有内容均仅存放于你的手环/手表本地。</text>
+            <text class="w-body mt-6">本应用没有开发者自建业务服务器，不设账号系统，不植入任何第三方统计、广告或行为追踪 SDK。我们不会收集、不会上传你的健康数据、身体电量摘要、每日首次使用时间、心情记录（静心轨迹）、饮水时间、咖啡因与呼吸记录、笔记、待办、日程、电子书、词库进度、动态口令（TOTP）或推方块/小游戏存档等任何个人内容到我们的服务器——所有内容均仅存放于你的手环/手表本地。</text>
           </div>
 
           <div class="w-card w-card-blue">
@@ -224,7 +224,7 @@
 
           <div class="w-card">
             <text class="w-sec-title">4. 手表系统权限与传感器说明</text>
-            <text class="w-body mt-6">本地存储与文件读写：用于保存本地记录（含你主动填写的出生年月、饮水目标、心情与便签等）、读取离线词典与导入的电子书。</text>
+            <text class="w-body mt-6">本地存储与文件读写：用于保存本地记录（含你主动填写的出生年月、饮水目标与喝水时间、心情记录、咖啡因、呼吸轮次、每日首次打开时间、推方块关卡进度及便签等）、纯本地计算「身体电量」健康摘要、读取离线词典与导入的电子书；每日首次打开时间仅在你主动启动本应用时记入本地近 7 日节律，绝不后台静默采集或上传。</text>
             <text class="w-body mt-6">设备信息、电量、系统区域与蓝牙互联：仅用于手环/方表/圆表界面自适应、系统信息显示、你授权时的 AI 电量查询，以及与你自有设备上的 AstroBox 插件建立本地握手，绝不上传至开发者服务器。</text>
             <text class="w-body mt-6">传感器（加速度/陀螺仪/罗盘/气压）：仅在打开水平仪罗盘、答案之书、体感游戏时实时在本地运算，退出页面立即释放，绝不后台采集或上传。</text>
             <text class="w-body mt-6">屏幕亮度/常亮与震动：仅用于手电、亮码、电子书阅读与操作反馈，离开页面自动恢复。</text>
@@ -325,9 +325,9 @@
 <script>
 import app from "@system.app"
 import router from "@system.router"
-import {saveSettingsCached} from "../../common/utils/app-cache"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
 import {POLICY_VERSION, POLICY_VER_TEXT, POLICY_UPDATED_DATE} from "../../common/utils/policy"
+import {savePolicyAck} from "../../common/utils/policy-store"
 
 export default {
   protected: {
@@ -349,6 +349,7 @@ export default {
   onInit() {
     this._entering = false
     this._goHomeLock = false
+    this._agreedSaved = false
     const m = String(this.mode || "")
     if (m === "terms") {
       this.isBrowse = true
@@ -390,6 +391,10 @@ export default {
   },
   onBackPress() {
     if (!this.isBrowse) {
+      if (this.step === 5 && this._agreedSaved) {
+        this.enterHome()
+        return true
+      }
       if (this.isUpdate) {
         if (this.step > 3) {
           this.applyStep(3)
@@ -463,10 +468,11 @@ export default {
     }
     if (this._entering) return
     this._entering = true
-    saveSettingsCached(
-      {onboardingVer: POLICY_VERSION},
+    savePolicyAck(
+      POLICY_VERSION,
       () => {
         this._entering = false
+        this._agreedSaved = true
         if (this.isUpdate) {
           this.enterHome()
         } else {
@@ -494,8 +500,9 @@ export default {
       showToast("不同意协议无法使用本应用")
     }
     this.agreed = false
+    this._agreedSaved = false
     const fallbackVer = this.isUpdate ? Math.max(0, Math.min(POLICY_VERSION - 1, Number(this.prevVer) || 0)) : 0
-    saveSettingsCached({onboardingVer: fallbackVer}, doExit, this)
+    savePolicyAck(fallbackVer, doExit, this)
   }
 }
 </script>

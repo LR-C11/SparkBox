@@ -124,12 +124,15 @@ import {solarToLunar, getWeekdayText} from "../../common/engines/lunar"
 import {getJson} from "../../common/utils/storage"
 import {
   loadSettingsCached,
+  saveSettingsCached,
   getSettingsImmediate,
   getRecentImmediate,
   recordRecentCached
 } from "../../common/utils/app-cache"
 import {vibrateShort} from "../../common/utils/hw-core"
 import {POLICY_VERSION} from "../../common/utils/policy"
+import {getPolicyAckImmediate, readPolicyAck} from "../../common/utils/policy-store"
+import {touchDailyFirstOpen} from "../../common/utils/daily-activity"
 
 export default {
   private: {
@@ -159,20 +162,33 @@ export default {
   onShow() {
     this.refreshDate()
     this.syncConnectionBadge()
+    const appDef = this.$app && this.$app.$def ? this.$app.$def : null
+    touchDailyFirstOpen(appDef)
 
+    const immAck = getPolicyAckImmediate(this)
+    if (immAck >= POLICY_VERSION) {
+      this.syncHomeData()
+      return
+    }
+    readPolicyAck((ver) => {
+      if (this.checkOnboardingVer(ver)) return
+      this.syncHomeData()
+    }, this)
+  },
+  syncHomeData() {
     const s = getSettingsImmediate(this)
     const r = getRecentImmediate(this)
     if (s.ready) {
-      if (this.checkOnboarding(s.settings)) return
-      this.applySettingsDiff(s.settings)
+      const cfg = this.migrateDefaultPinsOnce(s.settings)
+      this.applySettingsDiff(cfg)
       if (r.ready) {
-        this.applyRecentDiff(s.settings, r.recentIds)
-      } else if (s.settings.showRecent !== false) {
-        this.loadRecentAsync(s.settings)
+        this.applyRecentDiff(cfg, r.recentIds)
+      } else if (cfg.showRecent !== false) {
+        this.loadRecentAsync(cfg)
       }
     } else {
-      loadSettingsCached((cfg) => {
-        if (this.checkOnboarding(cfg)) return
+      loadSettingsCached((rawCfg) => {
+        const cfg = this.migrateDefaultPinsOnce(rawCfg)
         this.applySettingsDiff(cfg)
         const rNow = getRecentImmediate(this)
         if (rNow.ready) {
@@ -183,14 +199,30 @@ export default {
       }, this)
     }
   },
-  checkOnboarding(cfg) {
+  migrateDefaultPinsOnce(cfg) {
+    if (!cfg || Number(cfg.pinMigrationVer || 0) >= 1) return cfg
+    const hidden = Array.isArray(cfg.hiddenTools) ? cfg.hiddenTools : []
+    const cur = Array.isArray(cfg.pinnedTools) ? cfg.pinnedTools.slice() : []
+    const want = ["ebook", "pight"]
+    let changed = false
+    for (let i = 0; i < want.length; i++) {
+      if (cur.indexOf(want[i]) < 0 && hidden.indexOf(want[i]) < 0) {
+        cur.unshift(want[i])
+        changed = true
+      }
+    }
+    const patch = changed ? {pinnedTools: cur, pinMigrationVer: 1} : {pinMigrationVer: 1}
+    saveSettingsCached(patch, null, this)
+    return Object.assign({}, cfg, patch)
+  },
+  checkOnboardingVer(ver) {
     if (this._welcomeRedirected) return true
-    const ver = Number((cfg && cfg.onboardingVer) || 0)
-    if (ver < POLICY_VERSION) {
+    const v = Number(ver) || 0
+    if (v < POLICY_VERSION) {
       this._welcomeRedirected = true
       router.replace({
         uri: "/pages/welcome",
-        params: ver > 0 ? {mode: "update", prevVer: String(ver)} : {}
+        params: v > 0 ? {mode: "update", prevVer: String(v)} : {}
       })
       return true
     }

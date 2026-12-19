@@ -1,0 +1,373 @@
+<template>
+  <stack class="root" style="width: {{screenW}}px; height: {{screenH}}px;">
+    <!-- 星空微光层 -->
+    <div class="layer" style="width: {{screenW}}px; height: {{screenH}}px;">
+      <div
+        for="{{stars}}"
+        tid="id"
+        class="star"
+        style="left: {{$item.x}}px; top: {{$item.y}}px; width: {{$item.s}}px; height: {{$item.s}}px; opacity: {{$item.o}};"
+      ></div>
+    </div>
+
+    <!-- 自适应虚线外框 -->
+    <div
+      class="frame"
+      style="left: {{frame.x}}px; top: {{frame.y}}px; width: {{frame.w}}px; height: {{frame.h}}px; border-radius: {{frame.borderRadius}}px; border-width: {{frame.borderWidth}}px;"
+    ></div>
+
+    <!-- 顶部返回按钮 -->
+    <div
+      class="back-pill"
+      style="left: {{backPill.x}}px; top: {{backPill.y}}px; width: {{backPill.w}}px; height: {{backPill.h}}px; border-radius: {{backPill.r}}px;"
+      @click="onBack"
+    >
+      <text class="back-pill-txt" style="font-size: {{backPill.font}}px;">返回</text>
+    </div>
+
+    <!-- 主视觉头图（柔光圆环衬托） -->
+    <div
+      class="hero-row"
+      style="left: {{hl.heroRow.x}}px; top: {{hl.heroRow.y}}px; width: {{hl.heroRow.w}}px; height: {{hl.heroRow.h}}px; border-radius: {{hl.heroRingRadius}}px;"
+    >
+      <image
+        src="/common/icons/game_pight.png"
+        style="width: {{hl.heroIconSize}}px; height: {{hl.heroIconSize}}px;"
+      />
+    </div>
+
+    <!-- 应用主标题 -->
+    <div
+      class="text-row"
+      style="left: {{hl.titleBox.x}}px; top: {{hl.titleBox.y}}px; width: {{hl.titleBox.w}}px;"
+    >
+      <text class="app-title" style="font-size: {{hl.titleBox.fontSize}}px;">推方块</text>
+    </div>
+
+    <!-- 主按钮：开始游戏 / 继续第X关 -->
+    <div
+      class="btn-box btn-start"
+      style="left: {{hl.startBtn.x}}px; top: {{hl.startBtn.y}}px; width: {{hl.startBtn.w}}px; height: {{hl.startBtn.h}}px;"
+      @click="onStartGame"
+    >
+      <text class="btn-text-white" style="font-size: {{hl.startBtn.fontSize}}px;">{{startLabel}}</text>
+    </div>
+
+    <!-- 次按钮：玩法讲解 -->
+    <div
+      class="btn-box btn-guide"
+      style="left: {{hl.guideBtn.x}}px; top: {{hl.guideBtn.y}}px; width: {{hl.guideBtn.w}}px; height: {{hl.guideBtn.h}}px;"
+      @click="onOpenGuide"
+    >
+      <text class="btn-text-white" style="font-size: {{hl.guideBtn.fontSize}}px;">玩法讲解</text>
+    </div>
+
+    <!-- 次按钮：选择关卡 -->
+    <div
+      class="btn-box btn-select"
+      style="left: {{hl.selectBtn.x}}px; top: {{hl.selectBtn.y}}px; width: {{hl.selectBtn.w}}px; height: {{hl.selectBtn.h}}px;"
+      @click="onSelectLevels"
+    >
+      <text class="btn-text-dark" style="font-size: {{hl.selectBtn.fontSize}}px;">选择关卡</text>
+    </div>
+  </stack>
+</template>
+
+<script>
+import device from "@system.device"
+import router from "@system.router"
+import storage from "@system.storage"
+import {LEVEL_COUNT} from "../../common/pight/levels"
+import {computeHomeLayout} from "../../common/pight/layout"
+import {
+  STORAGE_KEY_LEVEL,
+  STORAGE_KEY_CLEARED,
+  parseClearedMap,
+  resolveResumeLevel,
+  countClearedLevels
+} from "../../common/pight/progress"
+import {vibrateShort, triggerGC} from "../../common/utils/hw-core"
+
+const STAR_SEEDS = [
+  [0.08, 0.14, 2, 0.45],
+  [0.19, 0.27, 3, 0.35],
+  [0.31, 0.11, 2, 0.5],
+  [0.44, 0.22, 2, 0.3],
+  [0.62, 0.13, 3, 0.45],
+  [0.78, 0.19, 2, 0.4],
+  [0.89, 0.29, 3, 0.35],
+  [0.12, 0.48, 2, 0.4],
+  [0.26, 0.61, 3, 0.3],
+  [0.38, 0.78, 2, 0.45],
+  [0.54, 0.85, 3, 0.4],
+  [0.71, 0.72, 2, 0.35],
+  [0.86, 0.62, 2, 0.5],
+  [0.92, 0.81, 3, 0.35],
+  [0.15, 0.83, 2, 0.45],
+  [0.65, 0.41, 2, 0.3],
+  [0.48, 0.49, 2, 0.25],
+  [0.81, 0.43, 3, 0.35]
+]
+
+export default {
+  private: {
+    screenW: 466,
+    screenH: 466,
+    screenShape: "circle",
+    frame: {x: 8, y: 8, w: 450, h: 450, borderRadius: 225, borderWidth: 3},
+    backPill: {x: 193, y: 28, w: 80, h: 34, r: 17, font: 16},
+    stars: [],
+    hl: {
+      showSideIcons: false,
+      heroIconSize: 74,
+      sideIconSize: 0,
+      heroRingRadius: 42,
+      heroRow: {x: 191, y: 104, w: 84, h: 84},
+      titleBox: {x: 84, y: 198, w: 298, fontSize: 33},
+      startBtn: {x: 105, y: 250, w: 256, h: 52, fontSize: 22},
+      guideBtn: {x: 105, y: 316, w: 121, h: 46, fontSize: 18},
+      selectBtn: {x: 240, y: 316, w: 121, h: 46, fontSize: 18}
+    },
+    startLabel: "开始游戏"
+  },
+
+  onInit() {
+    this.applyLayout()
+    this.loadDeviceInfo()
+  },
+
+  onShow() {
+    this.loadProgress()
+  },
+
+  onDestroy() {
+    triggerGC()
+  },
+
+  initStars() {
+    const list = []
+    for (let i = 0; i < STAR_SEEDS.length; i++) {
+      const s = STAR_SEEDS[i]
+      list.push({
+        id: "hs" + i,
+        x: Math.round(s[0] * this.screenW),
+        y: Math.round(s[1] * this.screenH),
+        s: s[2],
+        o: s[3]
+      })
+    }
+    this.stars = list
+  },
+
+  loadDeviceInfo() {
+    try {
+      device.getInfo({
+        success: (ret) => {
+          if (ret && ret.screenWidth > 0 && ret.screenHeight > 0) {
+            this.screenW = ret.screenWidth
+            this.screenH = ret.screenHeight
+          }
+          if (ret && ret.screenShape) {
+            this.screenShape = ret.screenShape
+          }
+          this.applyLayout()
+        },
+        fail: () => {
+          this.applyLayout()
+        }
+      })
+    } catch (e) {
+      this.applyLayout()
+    }
+  },
+
+  applyLayout() {
+    const layout = computeHomeLayout(this.screenW, this.screenH, this.screenShape)
+    this.hl = layout
+    this.frame = layout.frame
+    const isPill = layout.mode === "pill"
+    const bw = isPill ? 68 : 84
+    const bh = isPill ? 30 : 34
+    const by = Math.max(18, Math.min(isPill ? 28 : 30, layout.heroRow.y - bh - 12))
+    this.backPill = {
+      x: Math.round((this.screenW - bw) / 2),
+      y: by,
+      w: bw,
+      h: bh,
+      r: Math.floor(bh / 2),
+      font: isPill ? 14 : 16
+    }
+    this.initStars()
+  },
+
+  loadProgress() {
+    let done = 0
+    let savedLevel = 1
+    let clearedMap = {}
+
+    const updateTexts = () => {
+      done += 1
+      if (done < 2) return
+      const curLevel = resolveResumeLevel(savedLevel, clearedMap, LEVEL_COUNT)
+      const clearedCount = countClearedLevels(clearedMap, LEVEL_COUNT)
+      if (clearedCount > 0) {
+        this.startLabel = "继续第 " + curLevel + " 关"
+      } else {
+        this.startLabel = "开始游戏"
+      }
+    }
+
+    try {
+      storage.get({
+        key: STORAGE_KEY_LEVEL,
+        success: (val) => {
+          const n = parseInt(val, 10)
+          if (!isNaN(n) && n >= 1 && n <= LEVEL_COUNT) {
+            savedLevel = n
+          }
+          updateTexts()
+        },
+        fail: () => updateTexts()
+      })
+    } catch (e) {
+      updateTexts()
+    }
+
+    try {
+      storage.get({
+        key: STORAGE_KEY_CLEARED,
+        success: (val) => {
+          clearedMap = parseClearedMap(val, LEVEL_COUNT)
+          updateTexts()
+        },
+        fail: () => updateTexts()
+      })
+    } catch (e) {
+      updateTexts()
+    }
+  },
+
+  onBack() {
+    vibrateShort()
+    router.back()
+  },
+
+  onStartGame() {
+    vibrateShort()
+    router.push({uri: "/pages/pight-game"})
+  },
+
+  onOpenGuide() {
+    vibrateShort()
+    router.push({uri: "/pages/pight-guide"})
+  },
+
+  onSelectLevels() {
+    vibrateShort()
+    router.push({
+      uri: "/pages/pight-game",
+      params: {initMenu: "true"}
+    })
+  }
+}
+</script>
+
+<style>
+.root {
+  position: relative;
+  background-color: #3a2c4f;
+}
+
+.layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.star {
+  position: absolute;
+  background-color: #ffffff;
+  border-radius: 2px;
+}
+
+.frame {
+  position: absolute;
+  border-color: #59447a;
+  border-style: dashed;
+}
+
+.back-pill {
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  background-color: #291f39;
+  border-color: #77609c;
+  border-style: solid;
+  border-width: 2px;
+}
+
+.back-pill-txt {
+  font-weight: bold;
+  color: #e6dcf5;
+  text-align: center;
+}
+
+.hero-row {
+  position: absolute;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  background-color: #4f3e5f;
+  border-color: #9e8a6b;
+  border-style: solid;
+  border-width: 2px;
+}
+
+.text-row {
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-title {
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.btn-box {
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+  border-style: solid;
+  border-width: 3px;
+}
+
+.btn-start {
+  background-color: #47b854;
+  border-color: #298234;
+}
+
+.btn-guide {
+  background-color: #4c72f0;
+  border-color: #2d4bb5;
+}
+
+.btn-select {
+  background-color: #f5b041;
+  border-color: #b87618;
+}
+
+.btn-text-white {
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.btn-text-dark {
+  font-weight: bold;
+  color: #1e1e24;
+  text-align: center;
+}
+</style>
