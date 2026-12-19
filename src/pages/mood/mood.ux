@@ -455,21 +455,36 @@ export default {
   },
   onShow() {
     this.loadRecords()
+    if (this.view === "qr") boostScreenBrightness(true, 220)
     consumeGlassIme("mood_custom_type", (txt) => {
       const clean = String(txt || "").trim().slice(0, 14)
-      if (clean && this.customMoods.indexOf(clean) < 0 && this.customMoods.length < 4) {
-        this.customMoods = this.customMoods.concat([clean])
-        this.recountDraft()
-        showToast("已添加心情: " + clean)
+      if (!clean) return
+      if (this.customMoods.indexOf(clean) >= 0 || this._selectedMoods[clean]) {
+        showToast("该心情已存在")
+        return
       }
+      if (this.selectedMoodCount >= 6 || this.customMoods.length >= 4) {
+        showToast("最多选择 6 项心情")
+        return
+      }
+      this.customMoods = this.customMoods.concat([clean])
+      this.recountDraft()
+      showToast("已添加心情: " + clean)
     })
     consumeGlassIme("mood_custom_text", (txt) => {
       const clean = String(txt || "").trim().slice(0, 36)
-      if (clean && this.customTexts.indexOf(clean) < 0 && this.customTexts.length < 4) {
-        this.customTexts = this.customTexts.concat([clean])
-        this.recountDraft()
-        showToast("已添加描述")
+      if (!clean) return
+      if (this.customTexts.indexOf(clean) >= 0 || this._selectedTexts[clean]) {
+        showToast("该描述已存在")
+        return
       }
+      if (this.selectedTextCount >= 6 || this.customTexts.length >= 4) {
+        showToast("最多选择 6 条描述")
+        return
+      }
+      this.customTexts = this.customTexts.concat([clean])
+      this.recountDraft()
+      showToast("已添加描述")
     })
   },
   onHide() {
@@ -568,6 +583,7 @@ export default {
   },
   openAddView() {
     vibrateShort()
+    this._saving = false
     this._selectedMoods = {}
     this._selectedTexts = {}
     this.customMoods = []
@@ -594,23 +610,59 @@ export default {
     this.recountDraft()
   },
   recountDraft() {
-    let mc = this.customMoods.length
-    for (let i = 0; i < MOOD_TYPES.length; i++) if (this._selectedMoods[MOOD_TYPES[i].name]) mc++
-    let tc = this.customTexts.length
-    for (let i = 0; i < MOOD_PRESET_TEXTS.length; i++) if (this._selectedTexts[MOOD_PRESET_TEXTS[i].text]) tc++
+    const mSeen = Object.create(null)
+    let mc = 0
+    for (let i = 0; i < MOOD_TYPES.length; i++) {
+      if (this._selectedMoods[MOOD_TYPES[i].name]) {
+        mSeen[MOOD_TYPES[i].name] = 1
+        mc++
+      }
+    }
+    for (let i = 0; i < this.customMoods.length; i++) {
+      if (!mSeen[this.customMoods[i]]) {
+        mSeen[this.customMoods[i]] = 1
+        mc++
+      }
+    }
+    const tSeen = Object.create(null)
+    let tc = 0
+    for (let i = 0; i < MOOD_PRESET_TEXTS.length; i++) {
+      if (this._selectedTexts[MOOD_PRESET_TEXTS[i].text]) {
+        tSeen[MOOD_PRESET_TEXTS[i].text] = 1
+        tc++
+      }
+    }
+    for (let i = 0; i < this.customTexts.length; i++) {
+      if (!tSeen[this.customTexts[i]]) {
+        tSeen[this.customTexts[i]] = 1
+        tc++
+      }
+    }
     this.selectedMoodCount = mc
     this.selectedTextCount = tc
   },
   toggleMoodChip(name) {
     vibrateShort()
     if (this._selectedMoods[name]) delete this._selectedMoods[name]
-    else this._selectedMoods[name] = 1
+    else {
+      if (this.selectedMoodCount >= 6) {
+        showToast("最多选择 6 项心情")
+        return
+      }
+      this._selectedMoods[name] = 1
+    }
     this.syncChips()
   },
   toggleTextChip(txt) {
     vibrateShort()
     if (this._selectedTexts[txt]) delete this._selectedTexts[txt]
-    else this._selectedTexts[txt] = 1
+    else {
+      if (this.selectedTextCount >= 6) {
+        showToast("最多选择 6 条描述")
+        return
+      }
+      this._selectedTexts[txt] = 1
+    }
     this.syncChips()
   },
   removeCustomMood(cm) {
@@ -625,13 +677,22 @@ export default {
   },
   openCustomMoodIme() {
     vibrateShort()
+    if (this.selectedMoodCount >= 6 || this.customMoods.length >= 4) {
+      showToast("已达心情上限")
+      return
+    }
     openGlassIme({target: "mood_custom_type", placeholder: "输入自定义心情...", sendLabel: "添加"})
   },
   openCustomTextIme() {
     vibrateShort()
+    if (this.selectedTextCount >= 6 || this.customTexts.length >= 4) {
+      showToast("已达描述上限")
+      return
+    }
     openGlassIme({target: "mood_custom_text", placeholder: "写一句此刻感受...", sendLabel: "添加"})
   },
   saveNewMood() {
+    if (this._saving) return
     const types = []
     for (let i = 0; i < MOOD_TYPES.length; i++) {
       if (this._selectedMoods[MOOD_TYPES[i].name]) types.push(MOOD_TYPES[i].name)
@@ -651,6 +712,7 @@ export default {
       if (texts.indexOf(this.customTexts[i]) < 0) texts.push(this.customTexts[i])
     }
     vibrateShort()
+    this._saving = true
     const now = Date.now()
     const rec = normalizeMoodRecord(
       {
@@ -666,6 +728,7 @@ export default {
     const next = [rec].concat(this.records || []).slice(0, MAX_MOOD_RECORDS)
     this.records = next
     setJson(MOOD_STORAGE_KEY, next, () => {
+      this._saving = false
       this.rebuildState()
       this.setView("main")
       showToast("已记录心情")

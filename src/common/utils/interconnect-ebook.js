@@ -82,8 +82,8 @@ function setUi(phase, label, sub, prog, item) {
 
 function helloFields() {
   const p = getDeviceProfile()
-  let ver = "1.0.46"
-  let verCode = 146
+  let ver = "1.0.56"
+  let verCode = 156
   try {
     const info = app && typeof app.getInfo === "function" ? app.getInfo() : null
     if (info) {
@@ -92,7 +92,7 @@ function helloFields() {
     }
   } catch (e) {}
   return {
-    app: "SuperBox",
+    app: "SparkBox",
     ver,
     verCode,
     cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee",

@@ -470,9 +470,11 @@ export default {
   },
   toggleWebSearch() {
     vibrateShort()
+    if (!this._cfg) return
     this.webSearch = !this.webSearch
-    const ad = ((this._cfg && this._cfg.agentDenied) || []).filter((x) => x !== "web_search")
+    const ad = (this._cfg.agentDenied || []).filter((x) => x !== "web_search")
     if (!this.webSearch) ad.push("web_search")
+    this._cfg.agentDenied = ad
     saveAiConfig({webSearch: this.webSearch, agentDenied: ad}, (ok, norm) => {
       if (norm) this.applyConfig(norm)
       showToast(this.webSearch ? "已开启联网搜索" : "已关闭联网搜索")
@@ -480,9 +482,11 @@ export default {
   },
   toggleAgent() {
     vibrateShort()
+    if (!this._cfg) return
     this.agentEnabled = !this.agentEnabled
-    const ad = ((this._cfg && this._cfg.agentDenied) || []).filter((x) => x !== "master")
+    const ad = (this._cfg.agentDenied || []).filter((x) => x !== "master")
     if (!this.agentEnabled) ad.push("master")
+    this._cfg.agentDenied = ad
     saveAiConfig({agentEnabled: this.agentEnabled, agentDenied: ad}, (ok, norm) => {
       if (norm) this.applyConfig(norm)
       showToast(this.agentEnabled ? "已开启 Agent 执行模式" : "已关闭 Agent 本地操作")

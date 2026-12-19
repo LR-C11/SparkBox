@@ -6,7 +6,7 @@ export const MAX_AI_SKILLS = 5
 export const MAX_SKILL_CHARS = 1250
 export const DEFAULT_AI_CONFIG = {
   connMode: "plugin", activeId: "", providers: [],
-  systemPrompt: "你是小米穿戴设备上的 SparkBox AI 助手，请用简洁清晰的中文回答，避免冗长排版。",
+  systemPrompt: "你是SparkBox腕上AI助手，请用简洁中文回答。",
   memoryEnabled: true, autoMemory: true, webSearch: true, agentEnabled: true, agentDenied: [], kbType: "QWERTY"
 }
 
@@ -50,11 +50,13 @@ export function getActiveProvider(cfg) {
   if (!cfg || !Array.isArray(cfg.providers) || !cfg.providers.length) return null
   return cfg.providers.find((p) => p.id === cfg.activeId) || cfg.providers[0]
 }
+let _cq = [], _cb = 0
+function qCfg(fn) { _cq.push(fn); if (!_cb) { const r = () => { if (!_cq.length) return (_cb = 0); _cb = 1; _cq.shift()(r) }; r() } }
 export function loadAiConfig(cb) { getJson("ai_config", null, (r) => cb && cb(normalizeAiConfig(r))) }
-export function saveAiConfig(patch, cb) { loadAiConfig((cur) => { const m = normalizeAiConfig(Object.assign({}, cur, patch || {})); setJson("ai_config", m, (ok) => cb && cb(ok, m)) }) }
+export function saveAiConfig(patch, cb) { qCfg((n) => loadAiConfig((c) => { const m = normalizeAiConfig(Object.assign({}, c, patch)); setJson("ai_config", m, (ok) => { n(); cb && cb(ok, m) }) })) }
 
 export function mergeSyncedAiConfig(inc, cb) {
-  loadAiConfig((cur) => {
+  qCfg((nxt) => loadAiConfig((cur) => {
     inc = inc && typeof inc === "object" ? inc : {}
     let providers = cur.providers
     if (Array.isArray(inc.providers)) {
@@ -69,21 +71,24 @@ export function mergeSyncedAiConfig(inc, cb) {
         providers = out
       }
     }
+    const uW = inc.webSearch !== undefined, uA = inc.agentEnabled !== undefined, ws = uW ? inc.webSearch !== false : cur.webSearch, ag = uA ? inc.agentEnabled !== false : cur.agentEnabled
+    const ad = (cur.agentDenied || []).filter((x) => (!uW || x !== "web_search") && (!uA || x !== "master"))
+    if (uW && !ws) ad.push("web_search")
+    if (uA && !ag) ad.push("master")
     const next = normalizeAiConfig(Object.assign({}, cur, {
       connMode: inc.connMode || cur.connMode || "plugin",
       autoMemory: inc.autoMemory !== undefined ? inc.autoMemory !== false : cur.autoMemory,
-      webSearch: inc.webSearch !== undefined ? inc.webSearch !== false : cur.webSearch,
-      agentEnabled: inc.agentEnabled !== undefined ? inc.agentEnabled !== false : cur.agentEnabled,
+      webSearch: ws, agentEnabled: ag, agentDenied: ad,
       activeId: inc.activeId || cur.activeId, providers, systemPrompt: inc.systemPrompt || cur.systemPrompt
     }))
-    setJson("ai_config", next, (ok) => cb && cb(ok, next))
-  })
+    setJson("ai_config", next, (ok) => { nxt(); cb && cb(ok, next) })
+  }))
 }
 
 export function normalizeAiSkills(raw) {
   const src = raw && typeof raw === "object" ? raw : {}
   const list = Array.isArray(raw) ? raw : Array.isArray(src.items) ? src.items : Array.isArray(src.skills) ? src.skills : []
-  const items = [], seen = {}
+  const items = [], seen = Object.create(null)
   for (let i = 0; i < list.length && items.length < MAX_AI_SKILLS; i++) {
     const s = list[i]
     if (!s || typeof s !== "object") continue
@@ -104,10 +109,11 @@ export function mergeSyncedAiSkills(inc, cb) {
   const norm = normalizeAiSkills(inc)
   if ((inc && inc.mode === "replace") || !norm.items.length) return setJson("ai_skills", norm, (ok) => cb && cb(!!ok, norm))
   loadAiSkills((cur) => {
-    const items = []
+    const items = [], incIds = Object.create(null)
+    norm.items.forEach((s) => { incIds[s.id] = 1 })
     norm.items.concat(cur.items).forEach((s) => { if (items.length < MAX_AI_SKILLS && !items.some((x) => x.id === s.id || x.name === s.name)) items.push(s) })
-    const activeIds = norm.activeIds.concat(cur.activeIds).filter((id, i, a) => id && a.indexOf(id) === i && items.some((x) => x.id === id)).slice(0, MAX_AI_SKILLS)
-    const next = normalizeAiSkills({activeIds, items, updatedAt: Date.now()})
+    const oldKeep = cur.activeIds.filter((id) => !incIds[id])
+    const next = normalizeAiSkills({activeIds: norm.activeIds.concat(oldKeep), items, updatedAt: Date.now()})
     setJson("ai_skills", next, (ok) => cb && cb(!!ok, next))
   })
 }
@@ -139,13 +145,13 @@ export function loadAiSessions(cb) { getJson("ai_sessions", [], (r) => cb && cb(
 export function saveAiSessions(list, cb) { setJson("ai_sessions", Array.isArray(list) ? list.slice(0, 10) : [], cb) }
 
 const MAX_MEM = 24
-const UNIQ_P = "用户名字：|年龄：|生日：|所在城市：|身份：".split("|")
-const CORE_P = "用户名字：|回复偏好：|身份：|所在城市：|近期目标：".split("|")
-const BAD_LOC = "这里|那里|家里|学校|公司|宿舍|手机|手表".split("|")
+const UNIQ_P = "用户名字：|年龄：|生日：|所在城市：|身份："
+const CORE_P = "用户名字：|回复偏好：|身份：|所在城市：|近期目标："
+const BAD_LOC = "这里|那里|家里|学校|公司|宿舍|手机|手表"
 
 export function normalizeMemoryList(raw) {
   const src = Array.isArray(raw) ? raw : raw && Array.isArray(raw.items) ? raw.items : []
-  const out = [], seen = {}
+  const out = [], seen = Object.create(null)
   for (let i = 0; i < src.length && out.length < MAX_MEM; i++) {
     const s = String(typeof src[i] === "string" ? src[i] : (src[i] && (src[i].text || src[i].content)) || "").replace(/[\r\n]+/g, " ").trim().slice(0, 60)
     const k = s.toLowerCase()
@@ -175,9 +181,9 @@ export function mergeSyncedAiMemory(inc, cb) {
   loadAiMemory((cur) => saveAiMemory(mergeMemoryList(cur, norm).list, cb))
 }
 
-function hasAny(s, w) { for (let i = 0; i < w.length; i++) if (s.indexOf(w[i]) >= 0) return true; return false }
-function matchPref(s, w) { for (let i = 0; i < w.length; i++) if (s.indexOf(w[i]) === 0) return w[i]; return "" }
-function matchEnd(s, w) { for (let i = 0; i < w.length; i++) if (s.endsWith(w[i])) return w[i]; return "" }
+const hasAny = (s, w) => w.split("|").some((x) => s.indexOf(x) >= 0)
+const matchPref = (s, w) => w.split("|").find((x) => s.indexOf(x) === 0) || ""
+const matchEnd = (s, w) => w.split("|").find((x) => s.endsWith(x)) || ""
 
 const MEM_P = [
   "以后请叫我|以后叫我|称呼我|叫我|我叫|我的名字是|my name is |call me >用户名字：>什么|谁|哪个",
@@ -192,36 +198,35 @@ const MEM_P = [
 export function extractMemoryItems(userText) {
   const raw = String(userText || "").trim()
   if (raw.length < 2 || raw.length > 260) return []
-  const out = [], clauses = raw.split(/[。！!\n；;，,]+/)
-  const remP = "请记住|帮我记住|记住|记一下|记下来".split("|"), cityE = "工作|上学|读书|生活|定居".split("|")
+  const out = [], clauses = raw.split(/[。！!\n；;，,]+/), remP = "请记住|帮我记住|记住|记一下|记下来", cityE = "工作|上学|读书|生活|定居"
   for (let i = 0; i < clauses.length && out.length < 3; i++) {
     const c = clauses[i].trim()
     if (c.length < 2 || c.length > 80) continue
     let v = "", rp = matchPref(c, remP)
     if (rp) v = c.slice(rp.length).replace(/^[：:\s]+/, "").trim()
-    else if (!/[?？]/.test(c) && !hasAny(c, ["请问", "帮我查", "搜索", "查一下"]) && !matchEnd(c, "吗|么|是不是|什么|怎么|为什么|多少|哪个|哪里|谁|能否".split("|"))) {
+    else if (!/[?？]/.test(c) && !hasAny(c, "请问|帮我查|搜索|查一下") && !matchEnd(c, "吗|么|是不是|什么|怎么|为什么|多少|哪个|哪里|谁|能否")) {
       const mAge = c.match(/^我?今年(\d{1,3})岁$/)
       if (mAge) v = "年龄：" + mAge[1] + "岁"
       else if (/^我?在/.test(c) && matchEnd(c, cityE)) {
         const end = matchEnd(c, cityE), ct = c.slice(c[0] === "我" ? 2 : 1, -end.length)
         if (ct.length >= 2 && ct.length <= 6 && !hasAny(ct, BAD_LOC)) v = "所在城市：" + ct
-      } else if (/^我是.{2,5}人$/.test(c) && !hasAny(c.slice(2, -1), "什么|哪里|哪个|好|坏|新|老".split("|"))) v = "所在城市：" + c.slice(2, -1)
+      } else if (/^我是.{2,5}人$/.test(c) && !hasAny(c.slice(2, -1), "什么|哪里|哪个|好|坏|新|老")) v = "所在城市：" + c.slice(2, -1)
       if (!v) {
         const cl = c.toLowerCase()
         for (let r = 0; r < MEM_P.length; r++) {
           const sp = MEM_P[r].split(">")
           if (sp[3] && !c.endsWith(sp[3])) continue
-          const pf = matchPref(cl, sp[0].split("|"))
+          const pf = matchPref(cl, sp[0])
           if (!pf) continue
           let val = c.slice(pf.length, sp[3] ? -sp[3].length : c.length).replace(/[，,。.!！?？\s]+$/g, "").trim()
           if (sp[1] === "所在城市：") { const e = matchEnd(val, cityE); if (e) val = val.slice(0, -e.length); if (hasAny(val, BAD_LOC)) continue }
-          if (val && val.length <= 22 && (!sp[2] || !matchPref(val, sp[2].split("|")))) { v = sp[1] + val; break }
+          if (val && val.length <= 22 && (!sp[2] || !matchPref(val, sp[2]))) { v = sp[1] + val; break }
         }
       }
       if (!v) {
-        const rpf = matchPref(c, "我是一名|我是一个|我在读|我从事|我做|我是".split("|")), spf = !rpf && matchPref(c, "以后请|以后都|以后|回复时|回答时".split("|"))
-        if (rpf) { const t = c.slice(rpf.length).trim(); if (t.length >= 2 && t.length <= 16 && hasAny(t.toLowerCase(), "学生|高中|大学|研究|博士|本科|程序|开发|工程|设计|老师|教师|医生|律师|产品|运营|画师|考研|上班|创业|博主".split("|"))) v = "身份：" + t }
-        else if (spf) { const t = c.slice(spf.length).trim(); if (t.length >= 2 && t.length <= 22 && hasAny(t, "简短|简洁|详细|中文|英文|分点|直接|别用|不要|多用|温柔|毒舌|专业|幽默|口语".split("|"))) v = "回复偏好：" + t }
+        const rpf = matchPref(c, "我是一名|我是一个|我在读|我从事|我做|我是"), spf = !rpf && matchPref(c, "以后请|以后都|以后|回复时|回答时")
+        if (rpf) { const t = c.slice(rpf.length).trim(); if (t.length >= 2 && t.length <= 16 && hasAny(t.toLowerCase(), "学生|高中|大学|研究|博士|本科|程序|开发|工程|设计|老师|教师|医生|律师|产品|运营|画师|考研|上班|创业|博主")) v = "身份：" + t }
+        else if (spf) { const t = c.slice(spf.length).trim(); if (t.length >= 2 && t.length <= 22 && hasAny(t, "简短|简洁|详细|中文|英文|分点|直接|别用|不要|多用|温柔|毒舌|专业|幽默|口语")) v = "回复偏好：" + t }
       }
     }
     const clean = v.trim().slice(0, 60)
@@ -230,10 +235,10 @@ export function extractMemoryItems(userText) {
   return out
 }
 
-const GREET_S = "你好|您好|早安|晚安|嗨|哈喽|hello|hi|在吗".split("|")
-const RECALL_A = "记得|回忆|忘了吗|了解我|关于我|我是谁|我叫什么|我几岁".split("|")
-const PAST_R = "上次|之前|刚才|前面|接着|继续|聊过|说过|昨天|上个对话".split("|")
-const PERS_C = "我|咱|帮我|给我|推荐|规划|安排|适合|怎么办|陪我|聊聊".split("|")
+const GREET_S = "|你好|您好|早安|晚安|嗨|哈喽|hello|hi|在吗|"
+const RECALL_A = "记得|回忆|忘了吗|了解我|关于我|我是谁|我叫什么|我几岁"
+const PAST_R = "上次|之前|刚才|前面|接着|继续|聊过|说过|昨天|上个对话"
+const PERS_C = "我|咱|帮我|给我|推荐|规划|安排|适合|怎么办|陪我|聊聊"
 const MEM_D = [
   "吃|喝|菜|饭|咖啡|奶茶|茶|火锅|外卖|零食|过敏|忌口>忌口|不喜欢|过敏|吃|喝|咖啡|奶茶|茶|菜|饭",
   "天气|下雨|气温|穿衣|本地|附近|旅游|交通>所在城市：|住在|生活|工作",
@@ -255,26 +260,18 @@ function overlapScore(q, text) {
 export function selectRelevantMemories(userText, memoryList, isNew) {
   const list = Array.isArray(memoryList) ? memoryList : [], q = String(userText || "").trim()
   if (!list.length || !q) return []
-  const out = []
-  if (GREET_S.indexOf(q.toLowerCase().replace(/[!！~～。.\s]/g, "")) >= 0) {
-    for (let i = 0; i < list.length && out.length < 4; i++) if (matchPref(list[i], CORE_P)) out.push(list[i])
+  const out = [], add = (x) => { if (x && out.indexOf(x) < 0) out.push(x) }
+  if (GREET_S.indexOf("|" + q.toLowerCase().replace(/[!！~～。.\s]/g, "") + "|") >= 0) {
+    list.forEach((m) => { if (out.length < 4 && matchPref(m, CORE_P)) out.push(m) })
     return out
   }
   if (hasAny(q, RECALL_A)) return list.slice(0, 10)
-  if (isNew || hasAny(q, PERS_C) || hasAny(q, PAST_R)) {
-    for (let i = 0; i < list.length && out.length < 4; i++) if (matchPref(String(list[i] || ""), CORE_P) && out.indexOf(list[i]) < 0) out.push(list[i])
-  }
+  if (isNew || hasAny(q, PERS_C) || hasAny(q, PAST_R)) list.forEach((m) => { if (out.length < 4 && matchPref(String(m || ""), CORE_P)) add(m) })
   for (let i = 0; i < list.length && out.length < 8; i++) {
-    const m = String(list[i] || "")
-    let hit = false
-    for (let d = 0; d < MEM_D.length; d++) { const dm = MEM_D[d].split(">"); if (hasAny(q, dm[0].split("|")) && hasAny(m, dm[1].split("|"))) { hit = true; break } }
-    if (!hit) {
-      const sep = Math.max(m.indexOf("："), m.indexOf(":"))
-      if (overlapScore(q, sep > 0 && sep <= 8 ? m.slice(sep + 1) : m) > 0) hit = true
-    }
-    if (hit && out.indexOf(m) < 0) out.push(m)
+    const m = String(list[i] || ""), sep = Math.max(m.indexOf("："), m.indexOf(":"))
+    if (MEM_D.some((d) => { const dm = d.split(">"); return hasAny(q, dm[0]) && hasAny(m, dm[1]) }) || overlapScore(q, sep > 0 && sep <= 8 ? m.slice(sep + 1) : m) > 0) add(m)
   }
-  return !out.length && hasAny(q, ["适合我", "按我的", "帮我推荐", "给我推荐"]) ? list.slice(0, 5) : out
+  return !out.length && hasAny(q, "适合我|按我的|帮我推荐|给我推荐") ? list.slice(0, 5) : out
 }
 
 export function buildSessionSummary(msgs, title) {

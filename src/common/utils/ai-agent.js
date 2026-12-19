@@ -15,7 +15,7 @@ function opPerm(op) {
 }
 
 const str = (v, n, d) => String(v || d || "").trim().slice(0, n)
-const clamp = (v, a, b, d) => Math.max(a, Math.min(b, Math.round(Number(v) || d)))
+const clamp = (v, a, b, d) => { const n = v === "" || v === null || v === undefined ? NaN : Number(v); return Math.max(a, Math.min(b, Math.round(Number.isFinite(n) ? n : d))) }
 const p2 = (n) => (n < 10 ? "0" + n : "" + n)
 function fmtDay(ms, tm) {
   const d = new Date(ms)
@@ -121,34 +121,21 @@ export function collectWatchContext(dOrCb, mCb) {
 
   function fin() {
     if (--left > 0) return
+    const tk = (a, n, fn) => { const r = []; if (Array.isArray(a)) for (let i = 0; i < a.length && r.length < n; i++) { const v = a[i] && fn(a[i]); if (v) r.push(v) } return r }
     if (ok.water_log) ctx.water = bag.water_log && bag.water_log.date === td ? Number(bag.water_log.ml) || 0 : 0
     if (ok.caffeine_log) { const cf = cafStats(Array.isArray(bag.caffeine_log) ? bag.caffeine_log : [], Date.now()); if (cf[0] || cf[1]) ctx.caf = cf[0] + "mg残留/" + cf[1] + "mg今日" }
     if (ok.todos) {
-      const tds = Array.isArray(bag.todos) ? bag.todos : [], o = []
-      for (let i = 0; i < tds.length; i++) if (tds[i] && !tds[i].done) o.push(str(tds[i].text, 16))
+      const tds = Array.isArray(bag.todos) ? bag.todos : [], o = tk(tds, 40, (x) => !x.done && str(x.text, 16))
       ctx.todoOpen = o.length; if (tds.length) ctx.todos = o.slice(0, 6).join(",") || "(全完)"
     }
-    if (ok.habits && Array.isArray(bag.habits) && bag.habits.length) {
-      const hs = []; for (let i = 0; i < bag.habits.length && i < 5; i++) hs.push((bag.habits[i].lastDate === td ? "[v]" : "[ ]") + str(bag.habits[i].name, 10))
-      ctx.habits = hs.join(",")
-    }
-    if (ok.notes && Array.isArray(bag.notes) && bag.notes.length) {
-      const ns = []; for (let i = 0; i < bag.notes.length && i < 4; i++) ns.push(str(bag.notes[i].title || bag.notes[i].content, 14))
-      ctx.notes = ns.join(",")
-    }
+    if (ok.habits) { const hs = tk(bag.habits, 5, (h) => (h.lastDate === td ? "[v]" : "[ ]") + str(h.name, 10)); if (hs.length) ctx.habits = hs.join(",") }
+    if (ok.notes) { const ns = tk(bag.notes, 4, (n) => str(n.title || n.content, 14)); if (ns.length) ctx.notes = ns.join(",") }
     if (ok.mood_records && Array.isArray(bag.mood_records) && bag.mood_records.length) {
-      const ms = bag.mood_records, top = []
-      for (let i = 0; i < ms.length && i < 3; i++) if (ms[i] && ms[i].type) top.push(String(ms[i].time || "").slice(5, 16) + "[" + str(ms[i].type, 10) + "]" + (ms[i].text ? str(ms[i].text, 10) : ""))
+      const ms = bag.mood_records, top = tk(ms, 3, (m) => m.type && String(m.time || "").slice(5, 16) + "[" + str(m.type, 10) + "]" + (m.text ? str(m.text, 10) : ""))
       ctx.mood = "评分" + moodAvg(ms) + "|共" + ms.length + "条|" + top.join(";")
     }
-    if (ok.targets && Array.isArray(bag.targets) && bag.targets.length) {
-      const ts = []; for (let i = 0; i < bag.targets.length && i < 4; i++) ts.push(str(bag.targets[i].name, 10) + "(" + (bag.targets[i].date || "") + ")")
-      ctx.targets = ts.join(",")
-    }
-    if (ok.passbox && Array.isArray(bag.passbox)) {
-      const ps = []; for (let i = 0; i < bag.passbox.length && ps.length < 3; i++) { const x = bag.passbox[i]; if (x && !x.done) ps.push((x.place || "") + ":" + (x.code || "")) }
-      if (ps.length) ctx.pass = ps.join(",")
-    }
+    if (ok.targets) { const ts = tk(bag.targets, 4, (t) => str(t.name, 10) + "(" + (t.date || "") + ")"); if (ts.length) ctx.targets = ts.join(",") }
+    if (ok.passbox) { const ps = tk(bag.passbox, 3, (x) => !x.done && (x.place || "") + ":" + (x.code || "")); if (ps.length) ctx.pass = ps.join(",") }
     cb && cb(ctx)
   }
 
@@ -157,18 +144,19 @@ export function collectWatchContext(dOrCb, mCb) {
   for (let i = 0; i < keys.length; i++) { const k = keys[i]; getJson(k, null, function (v) { bag[k] = v; fin() }) }
 }
 
-export function buildDirectAgentHint(c, d) {
+export function buildDirectAgentHint(c, d, canMem) {
   c = c || {}
-  const p = [], m = [["bat","电量"],["caf","咖啡:"],["todos","待办:"],["habits","打卡:"],["notes","笔记:"],["mood","静心:"],["targets","倒数:"],["pass","票夹:"]]
+  const p = []
   if (c.water !== undefined) p.push("饮水" + c.water + "/" + (c.wGoal || 2000) + "ml")
-  for (let i = 0; i < m.length; i++) if (c[m[i][0]]) p.push(m[i][1] + c[m[i][0]])
-  return (p.length ? "\n【状态】" + p.join("|") : "") + (Array.isArray(d) && d.length ? "\n【禁用】" + d.join(",") : "") + '\n【Agent】附[[ACT:{"op":"..."}]]执行:add_todo,done_todo,del_todo,add_note,log_mood,log_water,log_caffeine,checkin_habit,add_habit,add_target,add_passbox,open_tool,vibrate;记记忆附[[MEM:内容]]。'
+  "bat|电量,caf|咖啡:,todos|待办:,habits|打卡:,notes|笔记:,mood|静心:,targets|倒数:,pass|票夹:".split(",").forEach((x) => { const kv = x.split("|"); if (c[kv[0]]) p.push(kv[1] + c[kv[0]]) })
+  const ops = OP_PM.replace(/:[^|]+/g, "").slice(1, -1).replace(/\|/g, ",")
+  return (p.length ? "\n【状态】" + p.join("|") : "") + (Array.isArray(d) && d.length ? "\n【禁用】" + d.join(",") : "") + '\n【Agent】附[[ACT:{"op":"..."}]]执行:' + ops + (canMem === false ? "。" : ";记记忆附[[MEM:内容]]。")
 }
 
 export function extractInlineActions(text) {
   const actions = []
   const content = String(text || "")
-    .replace(/\[\[ACT[:：]\s*(\{[^\]\n]{4,240}\})\s*\]\]/g, function (_, g1) {
+    .replace(/\[\[ACT[:：]\s*(\{[^\n]{4,240}?\})\s*\]\]/g, function (_, g1) {
       try {
         const o = JSON.parse(g1)
         if (o && o.op && actions.length < 6) actions.push(o)
@@ -181,39 +169,26 @@ export function extractInlineActions(text) {
 }
 
 function runOne(act, done) {
-  const op = str(act && act.op, 20)
-  const now = Date.now()
-  const td = fmtDay(now)
-  const rnd = Math.floor(Math.random() * 99)
+  const op = str(act && act.op, 20), now = Date.now(), td = fmtDay(now), rnd = Math.floor(Math.random() * 99)
+  const okD = (m, n, t) => done(m, t || null, "ok", "ok", n || ""), skD = (r) => done("", null, "skip", r || "invalid")
 
   if (op === "open_tool") {
     const t = act.uri && act.name ? {id: act.tool || "", name: String(act.name), uri: String(act.uri)} : resolveWatchTool(act.tool || act.name)
-    return done(t ? "打开工具: " + t.name : "未找到工具", t, t ? "ok" : "fail", t ? "ok" : "not_found", t ? t.name : "")
+    return t ? okD("打开工具: " + t.name, t.name, t) : done("未找到工具", null, "fail", "not_found")
   }
-  if (op === "vibrate") {
-    act.mode === "long" ? vibrateLong(true) : vibrateShort(true)
-    return done("触发震动", null, "ok", "ok", act.mode === "long" ? "长震" : "短震")
-  }
-  if (op === "set_haptic") {
-    const on = act.on !== false && act.value !== "off" && act.value !== false
-    return saveSettings({haptic: on}, function () { done(on ? "开启震动" : "关闭震动", null, "ok", "ok", on ? "开启" : "关闭") })
-  }
-  if (op === "set_water_goal") {
-    const ml = clamp(act.ml || act.value, 500, 5000, 2000)
-    return saveSettings({waterGoal: ml}, function () { done("饮水目标 " + ml + "ml", null, "ok", "ok", ml + "ml") })
-  }
+  if (op === "vibrate") { const lg = act.mode === "long"; lg ? vibrateLong(true) : vibrateShort(true); return okD("触发震动", lg ? "长震" : "短震") }
+  if (op === "set_haptic") { const on = act.on !== false && act.value !== "off" && act.value !== false; return saveSettings({haptic: on}, () => okD(on ? "开启震动" : "关闭震动", on ? "开启" : "关闭")) }
+  if (op === "set_water_goal") { const ml = clamp(act.ml || act.value, 500, 5000, 2000); return saveSettings({waterGoal: ml}, () => okD("饮水目标 " + ml + "ml", ml + "ml")) }
   if (op === "log_water") {
     const ml = clamp(act.ml, 0, 2000, 250)
-    return getJson("water_log", {date: "", ml: 0}, function (w) {
-      const nx = act.ml === 0 ? 0 : (w && w.date === td ? Number(w.ml) || 0 : 0) + ml
-      setJson("water_log", {date: td, ml: nx}, function () {
-        done(act.ml === 0 ? "饮水归零" : "饮水 +" + ml + "ml (今日" + nx + "ml)", null, "ok", "ok", act.ml === 0 ? "归零" : "+" + ml + "ml")
-      })
+    return getJson("water_log", {date: "", ml: 0}, (w) => {
+      const nx = ml === 0 ? 0 : (w && w.date === td ? Number(w.ml) || 0 : 0) + ml
+      setJson("water_log", {date: td, ml: nx}, () => okD(ml === 0 ? "饮水归零" : "饮水 +" + ml + "ml (今日" + nx + "ml)", ml === 0 ? "归零" : "+" + ml + "ml"))
     })
   }
 
   const km = {add_todo:["todos",40],done_todo:["todos",40],del_todo:["todos",40],add_note:["notes",30],log_mood:["mood_records",60],log_caffeine:["caffeine_log",40],checkin_habit:["habits",16],add_habit:["habits",16],add_target:["targets",20],add_passbox:["passbox",30]}
-  if (!km[op]) return done("", null, "skip", "unsupported")
+  if (!km[op]) return skD("unsupported")
   const [key, maxLen] = km[op], defVal = key === "habits" ? [{id: "h1", name: "早起喝温水", streak: 0, total: 0, lastDate: ""}] : []
 
   getJson(key, defVal, function (raw) {
@@ -221,13 +196,12 @@ function runOne(act, done) {
 
     if (op === "add_todo") {
       const t = str(act.text || act.title, 48)
-      if (!t) return done("", null, "skip", "invalid")
-      let dup = 0; for (let i = 0; i < l.length; i++) if (l[i] && !l[i].done && l[i].text === t) dup = 1
-      if (!dup) l.unshift({id: "td_" + now + "_" + rnd, text: t, done: false})
+      if (!t) return skD()
+      if (!l.some((x) => x && !x.done && x.text === t)) l.unshift({id: "td_" + now + "_" + rnd, text: t, done: false})
       msg = "添加待办: " + t; note = t.slice(0, 20)
     } else if (op === "done_todo" || op === "del_todo") {
       const q = str(act.text, 48).toLowerCase()
-      if (!q) return done("", null, "skip", "invalid")
+      if (!q) return skD()
       let hit = "", nl = []
       for (let i = 0; i < l.length; i++) {
         const x = l[i]
@@ -245,22 +219,25 @@ function runOne(act, done) {
       l.unshift({id: "n_" + now + "_" + rnd, title: t, content: c || t, updatedAt: now})
       msg = "保存笔记: " + t; note = t.slice(0, 18)
     } else if (op === "log_mood") {
-      const sp = function (v, n) { const a = Array.isArray(v) ? v : String(v || "").split(/[、,，;；\s]+/), o = []; for (let i = 0; i < a.length && o.length < 4; i++) { const z = str(a[i], n); if (z && o.indexOf(z) < 0) o.push(z) } return o }
-      const types = sp(act.moods || act.types || act.type, 12)
-      if (!types.length) return done("", null, "skip", "invalid")
-      const texts = sp(act.texts || act.text || act.desc, 36), tp = types.join("、")
+      const sp = (v, n, rx) => { const a = Array.isArray(v) ? v : String(v || "").split(rx), o = []; for (let i = 0; i < a.length && o.length < 4; i++) { const z = str(a[i], n); if (z && o.indexOf(z) < 0) o.push(z) } return o }
+      const types = sp(act.moods || act.types || act.type, 12, /[、,，;；\s]+/)
+      if (!types.length) return skD()
+      const texts = sp(act.texts || act.text || act.desc, 36, /[、,，;；|\n]+/), tp = types.join("、")
       l.unshift({id: "m_" + now + "_" + rnd, recordType: (act.recordType || act.record_type) === "daily" ? "daily" : "current", types, type: tp, texts, text: texts.join("、"), time: fmtDay(now, 1), ts: now})
       msg = "记录心情: " + tp + " (评分" + moodAvg(l) + ")"; note = tp.slice(0, 18)
     } else if (op === "log_caffeine") {
-      const nm = str(act.name, 16, "咖啡"), mg = clamp(act.mg, 5, 400, 95), ago = clamp(act.ago || act.minutes_ago, 0, 720, 0), nl = []
-      for (let i = 0; i < l.length; i++) if (l[i] && typeof l[i].ts === "number" && now - l[i].ts <= 172800000) nl.push(l[i])
-      nl.unshift({id: "cf_" + now + "_" + rnd, name: nm, mg, ts: now - ago * 60000})
-      l = nl; msg = "记录" + nm + " +" + mg + "mg (体内" + cafStats(l, now)[0] + "mg)"; note = nm + " " + mg + "mg"
+      const nm = str(act.name, 16, "咖啡"), mg = clamp(act.mg, 5, 400, 95), ago = clamp(act.ago || act.minutes_ago, 0, 720, 0)
+      l = l.filter((e) => e && typeof e.ts === "number" && now - e.ts <= 172800000)
+      l.unshift({id: "cf_" + now + "_" + rnd, name: nm, mg, ts: now - ago * 60000})
+      msg = "记录" + nm + " +" + mg + "mg (体内" + cafStats(l, now)[0] + "mg)"; note = nm + " " + mg + "mg"
     } else if (op === "checkin_habit" || op === "add_habit") {
       const nm = str(act.name, 16)
-      if (!nm) return done("", null, "skip", "invalid")
-      let f = null; for (let i = 0; i < l.length; i++) if (l[i] && (l[i].name.indexOf(nm) >= 0 || nm.indexOf(l[i].name) >= 0)) { f = l[i]; break }
-      if (!f) { f = {id: "h_" + now, name: nm, streak: 0, total: 0, lastDate: "", prevDate: "", prevStreak: 0}; l.push(f) }
+      if (!nm) return skD()
+      let f = l.find((x) => { const hn = str(x && x.name, 20); return hn && (hn.indexOf(nm) >= 0 || nm.indexOf(hn) >= 0) })
+      if (!f) {
+        if (op === "add_habit" && l.length >= maxLen) return done("习惯已达上限", null, "fail", "limit")
+        f = {id: "h_" + now, name: nm, streak: 0, total: 0, lastDate: "", prevDate: "", prevStreak: 0}; l.unshift(f)
+      }
       if (op === "checkin_habit" && f.lastDate !== td) {
         f.prevDate = f.lastDate || ""; f.prevStreak = Number(f.streak) || 0
         f.streak = f.lastDate === fmtDay(now - 86400000) ? f.prevStreak + 1 : 1
@@ -274,12 +251,12 @@ function runOne(act, done) {
       msg = "添加倒数日: " + nm + "(" + dt + ")"; note = nm + " " + dt
     } else if (op === "add_passbox") {
       const code = str(act.code, 32), place = str(act.place, 20, "驿站")
-      if (!code) return done("", null, "skip", "invalid")
+      if (!code) return skD()
       l.unshift({id: "pb_" + now, kind: ["pickup", "train", "flight", "ticket"].indexOf(act.kind) >= 0 ? act.kind : "pickup", code, place, note: str(act.note, 40), done: false, ts: now})
       msg = "票夹: " + place + " " + code; note = place
     }
 
-    setJson(key, l.slice(0, maxLen), function () { done(msg, null, rc, rsn, note) })
+    setJson(key, l.slice(0, maxLen), () => done(msg, null, rc, rsn, note))
   })
 }
 

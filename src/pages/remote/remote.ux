@@ -43,7 +43,7 @@
 </template>
 
 <script>
-import {initInterconnect, subscribeSyncState, probeConnection, sendRemoteCommand} from "../../common/utils/interconnect"
+import {initInterconnect, subscribeSyncState, getSyncState, probeConnection, sendRemoteCommand} from "../../common/utils/interconnect"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
 
 export default {
@@ -54,11 +54,12 @@ export default {
   },
   onInit() {
     initInterconnect(true)
-    this._lastAckTs = 0
+    const curSt = getSyncState()
+    this._lastAckRef = curSt && curSt.lastRemoteAck ? curSt.lastRemoteAck : null
     this._unsubSync = subscribeSyncState((st) => {
       this.remoteOnline = !!st.connected
-      if (st.lastRemoteAck && st.lastRemoteAck.ts > this._lastAckTs) {
-        this._lastAckTs = st.lastRemoteAck.ts
+      if (st.lastRemoteAck && st.lastRemoteAck !== this._lastAckRef) {
+        this._lastAckRef = st.lastRemoteAck
         this.remoteAckOk = !!st.lastRemoteAck.ok
         this.remoteFeedback = st.lastRemoteAck.detail || ""
       }
@@ -76,9 +77,16 @@ export default {
   },
   sendCmd(cmd) {
     vibrateShort()
-    initInterconnect(true)
     sendRemoteCommand(cmd, (ok) => {
-      showToast(ok ? `已发送指令: ${cmd}` : "未连接手机 AstroBox")
+      if (!ok) {
+        this.remoteAckOk = false
+        this.remoteFeedback = "未连接手机 AstroBox，请先打开插件"
+        showToast("未连接手机 AstroBox")
+        return
+      }
+      this.remoteAckOk = true
+      this.remoteFeedback = `已发送 ${cmd}，等待插件执行...`
+      showToast(`已发送指令: ${cmd}`)
     })
   }
 }

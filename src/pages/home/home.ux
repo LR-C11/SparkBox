@@ -129,6 +129,7 @@ import {
   recordRecentCached
 } from "../../common/utils/app-cache"
 import {vibrateShort} from "../../common/utils/hw-core"
+import {POLICY_VERSION} from "../../common/utils/policy"
 
 export default {
   private: {
@@ -146,6 +147,7 @@ export default {
     this._pinSig = null
     this._catSig = null
     this._recSig = null
+    this._welcomeRedirected = false
     this.refreshDate()
     this.syncConnectionBadge()
     // Synchronous Frame-0 population from shared app cache (ZERO loading delay!)
@@ -161,6 +163,7 @@ export default {
     const s = getSettingsImmediate(this)
     const r = getRecentImmediate(this)
     if (s.ready) {
+      if (this.checkOnboarding(s.settings)) return
       this.applySettingsDiff(s.settings)
       if (r.ready) {
         this.applyRecentDiff(s.settings, r.recentIds)
@@ -169,6 +172,7 @@ export default {
       }
     } else {
       loadSettingsCached((cfg) => {
+        if (this.checkOnboarding(cfg)) return
         this.applySettingsDiff(cfg)
         const rNow = getRecentImmediate(this)
         if (rNow.ready) {
@@ -178,6 +182,19 @@ export default {
         }
       }, this)
     }
+  },
+  checkOnboarding(cfg) {
+    if (this._welcomeRedirected) return true
+    const ver = Number((cfg && cfg.onboardingVer) || 0)
+    if (ver < POLICY_VERSION) {
+      this._welcomeRedirected = true
+      router.replace({
+        uri: "/pages/welcome",
+        params: ver > 0 ? {mode: "update", prevVer: String(ver)} : {}
+      })
+      return true
+    }
+    return false
   },
   syncConnectionBadge() {
     const appDef = this.$app && this.$app.$def ? this.$app.$def : null

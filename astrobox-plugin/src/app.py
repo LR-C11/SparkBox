@@ -54,7 +54,7 @@ from wit_world.imports import clipboard, device, dialog, interconnect, register,
 
 
 WATCH_PKG_NAME = "com.lrc.sparkbox"
-PLUGIN_VERSION = "1.0.28"
+PLUGIN_VERSION = "1.0.29"
 PLUGIN_AUTHOR = "LRC"
 MAX_AI_SKILLS = 5
 MAX_SKILL_CHARS = 1250
@@ -2482,7 +2482,6 @@ async def push_ai_skills_to_watch() -> bool:
         "items": items,
         "updatedAt": now_ms(),
     }
-    STATE.ai_skills_dirty_del = False
     return await start_chunk_tx(
         "ai_skills",
         "AI Skills",
@@ -2728,7 +2727,7 @@ async def pull_ai_config_from_watch() -> bool:
 async def push_ai_config_to_watch() -> bool:
     if STATE.ai_base_url.strip():
         _upsert_current_ai_provider(force_new=False)
-    if not STATE.ai_providers:
+    if not STATE.ai_providers and not STATE.ai_providers_dirty_del:
         set_status("请先填写 API 地址与 API Key 再同步", "warn")
         rerender()
         return False
@@ -2738,22 +2737,21 @@ async def push_ai_config_to_watch() -> bool:
         set_status("未发现已连接设备，请先在 AstroBox 连接手表/手环", "warn")
         rerender()
         return False
-    sync_mode = "replace" if STATE.ai_providers_dirty_del else "merge"
+    sync_mode = "replace" if (STATE.ai_providers_dirty_del or not STATE.ai_providers) else "merge"
     payload = {
         "mode": sync_mode,
-        "activeId": STATE.ai_active_id or STATE.ai_providers[0]["id"],
+        "activeId": STATE.ai_active_id or (STATE.ai_providers[0]["id"] if STATE.ai_providers else ""),
         "providers": STATE.ai_providers[:MAX_AI_PROVIDERS],
         "systemPrompt": STATE.ai_system_prompt.strip()[:320],
         "webSearch": bool(STATE.ai_web_search_enabled),
         "autoMemory": bool(STATE.ai_auto_memory_enabled),
         "updatedAt": now_ms(),
     }
-    STATE.ai_providers_dirty_del = False
     return await start_chunk_tx(
         "ai_cfg",
         "AI 接口配置",
         compact_json(payload),
-        f"已同步 {len(STATE.ai_providers)} 个 AI 接口配置到手表（上限 {MAX_AI_PROVIDERS} 个）",
+        f"已同步 {len(STATE.ai_providers)} 个 AI 接口配置到手表（上限 {MAX_AI_PROVIDERS} 个）" if STATE.ai_providers else "已清空手表 AI 接口配置",
         "ok",
         safe_mtu=True,
     )
@@ -2829,7 +2827,7 @@ def _extract_inline_act_tags(content: str) -> Tuple[str, List[Dict[str, Any]]]:
             pass
         return ""
 
-    cleaned = re.sub(r"\[\[ACT[:：]\s*(\{[^\]\n]{4,240}\})\s*\]\]", _repl, raw)
+    cleaned = re.sub(r"\[\[ACT[:：]\s*(\{[^\n]{4,240}?\})\s*\]\]", _repl, raw)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
     return cleaned, found
 
@@ -4028,9 +4026,10 @@ async def run_ai_agent_turn(
                 if audit_ops:
                     res["audit"] = audit_ops
                 return res
-            clean_c, inline_mems = _extract_inline_mem_tags(str(res.get("content") or ""))
+            raw_c = str(res.get("content") or "")
+            clean_c, inline_mems = _extract_inline_mem_tags(raw_c)
             clean_c, inline_acts = _extract_inline_act_tags(clean_c)
-            res["content"] = clean_c or str(res.get("content") or "")
+            res["content"] = clean_c if (inline_mems or inline_acts) else (clean_c or raw_c)
             if inline_acts:
                 for ia in inline_acts[:6]:
                     op_n = str(ia.get("op") or "").strip()
@@ -4079,7 +4078,8 @@ async def run_ai_agent_turn(
 
         tcs = res.get("toolCalls") or []
         if not tcs or rnd >= max_rounds - 1:
-            final_text, inline_mems = _extract_inline_mem_tags(str(res.get("content") or ""))
+            raw_c = str(res.get("content") or "")
+            final_text, inline_mems = _extract_inline_mem_tags(raw_c)
             final_text, inline_acts = _extract_inline_act_tags(final_text)
             if inline_acts:
                 for ia in inline_acts:
@@ -4108,7 +4108,7 @@ async def run_ai_agent_turn(
             if mem_added:
                 STATE.ai_memories, _ = _merge_ai_memories(STATE.ai_memories, mem_added)
                 save_config()
-            out_content = final_text or str(res.get("content") or "")
+            out_content = final_text if (inline_mems or inline_acts) else (final_text or raw_c)
             return {
                 "ok": True,
                 "model": last_model,
@@ -4173,7 +4173,7 @@ async def run_ai_agent_turn(
                     ans = _safe_eval_math(expr)
                     tool_out = f"{expr} = {ans}"
                     await emit_trace("ok", f"计算结果: {ans}", "Agent 思考中...")
-                    is_err = ans.startswith("计算失败") or ans == "表达式为空"
+                    is_err = ans.startswith(("计算失败", "表达式", "结果超出"))
                     add_audit("calc_math", "fail" if is_err else "ok", "invalid" if is_err else "ok", "", f"{expr[:14]}={ans[:12]}")
             elif fn_name == "read_memory":
                 ok_p, blk_p = _check_perm("read_memory")
@@ -4467,7 +4467,7 @@ def _expand_watch_ai_messages(req_obj: Dict[str, Any]) -> List[Dict[str, str]]:
     sk_id = str(req_obj.get("skId") or "").strip()
     if sk_id and sk_id not in sk_ids:
         sk_ids.insert(0, sk_id)
-    if sk_ids and "当前激活" not in sys_txt and "当前同时激活" not in sys_txt:
+    if sk_ids and not any(tag in sys_txt for tag in ("当前激活", "当前同时激活", "【技能：", "【激活")):
         matched_sks = [s for s in STATE.ai_skills if str(s.get("id") or "") in sk_ids and str(s.get("prompt") or "").strip()][:MAX_AI_SKILLS]
         if len(matched_sks) == 1:
             sys_txt = f"【当前激活技能/人格：{matched_sks[0].get('name', '')}】\n{matched_sks[0]['prompt']}\n\n{sys_txt}"
@@ -4567,6 +4567,7 @@ async def handle_watch_ai_request(msg: Dict[str, Any]) -> None:
     watch_pid = str(req_obj.get("providerId") or req_obj.get("pid") or "").strip()
     watch_name = str(req_obj.get("pn") or req_obj.get("name") or "").strip()
     watch_sys = str(req_obj.get("sys") or "").strip()
+    has_watch_sk = bool(req_obj.get("skId") or req_obj.get("skIds") or watch_sys.startswith(("【技能：", "【激活")))
     if watch_url and watch_key:
         prov = _import_watch_provider(
             watch_url,
@@ -4574,7 +4575,7 @@ async def handle_watch_ai_request(msg: Dict[str, Any]) -> None:
             model=watch_model,
             name=watch_name,
             pid=watch_pid,
-            sys_prompt=watch_sys,
+            sys_prompt="" if has_watch_sk else watch_sys,
         )
     else:
         prov = _resolve_ai_provider(watch_pid, watch_model)
@@ -7269,6 +7270,8 @@ async def handle_eb_ack(msg: Dict[str, Any]) -> None:
 
     # Auto-recover if watch lost session (e.g., user switched pages mid-sync)
     if not ok and err == "no_sess" and int(job.get("recover_count") or 0) < 10:
+        if str(job.get("phase") or "") == "init":
+            return
         _clear_job_timer(job)
         job["direct_turbo"] = False
         job["recover_count"] = int(job.get("recover_count") or 0) + 1
@@ -10267,9 +10270,14 @@ class Event(exports.Event):
                     return ""
                 elif op == "ack":
                     if msg.get("tx") and STATE.tx_job and STATE.tx_job.get("tx") == msg.get("tx"):
+                        tx_kind = str(STATE.tx_job.get("kind") or "")
                         done_msg = STATE.tx_job.get("done_msg") or "手表已确认接收并保存到本地"
                         done_lvl = STATE.tx_job.get("done_level") or "ok"
                         if msg.get("ok"):
+                            if tx_kind == "ai_cfg":
+                                STATE.ai_providers_dirty_del = False
+                            elif tx_kind == "ai_skills":
+                                STATE.ai_skills_dirty_del = False
                             cancel_tx_job(clear_queue=False)
                             if STATE.tx_queue:
                                 await _start_next_queued_tx()
@@ -10287,16 +10295,15 @@ class Event(exports.Event):
                     ok, detail = await dispatch_remote_webhook(STATE.remote_webhook_url, cmd)
                     STATE.last_remote_cmd = f"{cmd} -> {detail} @ {format_hhmmss()}"
                     set_status(detail, "ok" if ok else "warn")
-                    ack_pkt = json.dumps(
+                    ack_pkt = compact_json(
                         {
                             "v": PROTO_VERSION,
                             "op": "remote_ack",
-                            "cmd": cmd,
+                            "cmd": cmd[:32],
                             "ok": ok,
-                            "detail": detail,
+                            "detail": _trim_utf8_text(detail, 140),
                             "ts": now_ms(),
-                        },
-                        ensure_ascii=False,
+                        }
                     )
                     await send_to_active_watch(ack_pkt)
                 elif op == "pull" and msg.get("kind") == "feed":
@@ -10934,6 +10941,7 @@ class Event(exports.Event):
                 if sk.get("id") == sid:
                     if sid in STATE.ai_active_skill_ids:
                         STATE.ai_active_skill_ids = [x for x in STATE.ai_active_skill_ids if x != sid]
+                        STATE.ai_skills_dirty_del = True
                         msg_st = f"已停用 Skill：「{sk.get('name')}」（当前激活 {len(STATE.ai_active_skill_ids)}/{MAX_AI_SKILLS}）"
                     elif len(STATE.ai_active_skill_ids) >= MAX_AI_SKILLS:
                         msg_st = f"最多同时激活 {MAX_AI_SKILLS} 个 Skills，请先取消一个"
@@ -11016,8 +11024,21 @@ class Event(exports.Event):
         if eid.startswith("action:ai_del:"):
             pid = eid.split(":", 2)[-1]
             STATE.ai_providers = [p for p in STATE.ai_providers if p.get("id") != pid]
-            if STATE.ai_active_id == pid:
-                STATE.ai_active_id = STATE.ai_providers[0]["id"] if STATE.ai_providers else ""
+            if STATE.ai_active_id == pid or not STATE.ai_providers:
+                if STATE.ai_providers:
+                    nxt = STATE.ai_providers[0]
+                    STATE.ai_active_id = str(nxt.get("id") or "")
+                    STATE.ai_name = str(nxt.get("name") or "")
+                    STATE.ai_base_url = str(nxt.get("baseUrl") or "")
+                    STATE.ai_api_key = str(nxt.get("apiKey") or "")
+                    STATE.ai_model = str(nxt.get("model") or "")
+                else:
+                    STATE.ai_active_id = ""
+                    STATE.ai_name = ""
+                    STATE.ai_base_url = ""
+                    STATE.ai_api_key = ""
+                    STATE.ai_model = ""
+                STATE.ai_form_rev += 1
             STATE.ai_providers_dirty_del = True
             save_config()
             set_status("已删除所选供应商（点「保存并同步到手表」同步删除）", "info")

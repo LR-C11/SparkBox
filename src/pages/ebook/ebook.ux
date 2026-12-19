@@ -403,9 +403,12 @@ export default {
     this._restoreTimers = []
     this._restoringUntil = 0
     this._autoTimer = null
+    this._autoDelayTimer = null
     this._scrollPosY = 0
     this._lastShelfRefresh = 0
     this._prefsLoaded = false
+    this._prefsReady = false
+    this._loadToken = 0
     const setDef = (p) => {
       this.fontSize = p && p.isPill ? 20 : 26
       this.lineHeight = Math.round(this.fontSize * 1.52)
@@ -415,12 +418,14 @@ export default {
 
     getJson("ebook_bookmarks", {}, (bm) => {
       this._bookmarks = bm && typeof bm === "object" ? bm : {}
+      if (this.view === "read") this.syncBookmarkState()
     })
 
     getJson("ebook_read_pos", {}, (posMap) => {
       const stored = posMap && typeof posMap === "object" ? posMap : {}
       this._readPosMap = Object.assign({}, stored, this._readPosMap || {})
       this._posLoaded = true
+      this.tryAutoResume()
     })
 
     getJson("ebook_last_session", null, (sess) => {
@@ -439,8 +444,13 @@ export default {
         if (prefs.dimPct >= 5 && prefs.dimPct <= 100) this.dimPct = Number(prefs.dimPct)
         if (prefs.themeId && THEMES[prefs.themeId]) this.themeId = prefs.themeId
         this.applyTheme(this.themeId)
-        if (prefs.keepAwake) this.keepAwake = true
+        if (prefs.keepAwake) {
+          this.keepAwake = true
+          if (this.view === "read") setKeepScreenOn(true)
+        }
       }
+      this._prefsReady = true
+      this.tryAutoResume()
     })
 
     this._unsubSync = subscribeSyncState((st) => {
@@ -481,6 +491,7 @@ export default {
     setKeepScreenOn(false)
   },
   onDestroy() {
+    this._loadToken++
     this.onHide()
     if (this._savePosTimer) {
       clearTimeout(this._savePosTimer)
@@ -523,7 +534,7 @@ export default {
     }, SAMPLE_EBOOK)
   },
   tryAutoResume() {
-    if (this._autoResumedOnce || !this._sessionReady || this.view !== "shelf") return
+    if (this._autoResumedOnce || !this._sessionReady || !this._posLoaded || !this._prefsReady || this.view !== "shelf") return
     if (!this.books || this.books.length === 0) return
     this._autoResumedOnce = true
     const sess = this._lastSession
@@ -635,7 +646,7 @@ export default {
     if (!this._readPosMap || typeof this._readPosMap !== "object") this._readPosMap = {}
     this._readPosMap[bid] = rec
     const writeNow = () => {
-      setJson("ebook_read_pos", this._readPosMap)
+      if (this._posLoaded) setJson("ebook_read_pos", this._readPosMap)
       if (sessionActive !== undefined) {
         this._lastSession = {
           active: !!sessionActive,
@@ -694,7 +705,27 @@ export default {
   onReaderBottom() {
     this.stopAutoScroll()
   },
+  _schedAuto(y) {
+    if (this.autoSpeed <= 0 || this.showHud) return
+    if (y > 0) this._autoDelayTimer = setTimeout(() => { this._autoDelayTimer = null; this.startAutoScroll() }, 650)
+    else this.startAutoScroll()
+  },
+  _resetBook() {
+    this.activeBook = null
+    this.curChapterIdx = 0
+    this._scrollPosY = 0
+    this.readerScrollTop = 0
+    this.chapterParas = []
+    this._tocMap = {}
+    this.confirmDel = false
+    this.setView("shelf")
+    this.loadShelf()
+  },
   stopAutoScroll() {
+    if (this._autoDelayTimer) {
+      clearTimeout(this._autoDelayTimer)
+      this._autoDelayTimer = null
+    }
     if (this._autoTimer) {
       clearInterval(this._autoTimer)
       this._autoTimer = null
@@ -753,7 +784,9 @@ export default {
   _openBookInternal(book, forcedPos, silent) {
     if (!book) return
     if (!silent) vibrateShort()
+    const openTok = ++this._loadToken
     const proceed = () => {
+      if (openTok !== this._loadToken) return
       this.activeBook = book
       this.confirmDel = false
       this.showHud = false
@@ -762,6 +795,7 @@ export default {
       const saved = validForced || (this._readPosMap && book.id ? this._readPosMap[book.id] : null)
 
       readBookToc(book, (tocMap) => {
+        if (openTok !== this._loadToken) return
         this._tocMap = tocMap || {}
         const total = Math.max(1, Number(book.totalChapters) || 1)
         const baseIdx = saved && typeof saved.chapterIdx === "number" ? saved.chapterIdx : Number(book.chapterIdx) || 0
@@ -773,6 +807,8 @@ export default {
             startIdx = firstOk
           } else {
             // Catalog synced, no chapter content yet -> show TOC directly
+            this.curChapterIdx = 0
+            this._scrollPosY = 0
             this.openToc()
             showToast("目录已同步，正文尚未导入")
             return
@@ -801,11 +837,14 @@ export default {
   },
   loadChapter(idx, restoreScrollY) {
     const book = this.activeBook
+    if (!book) return
+    const tok = ++this._loadToken
     const total = Math.max(1, Number(book.totalChapters) || 1)
     const target = Math.max(0, Math.min(total - 1, Number(idx) || 0))
     const nextIdx = this.findAdjacentSynced(target, 1)
     const targetY = Math.max(0, Math.round(Number(restoreScrollY) || 0))
 
+    this.stopAutoScroll()
     this.curChapterIdx = target
     this.curChapterTitle = this.getChapterTitle(target)
     this.curChapterPos = `第 ${target + 1}/${total} 章`
@@ -818,11 +857,12 @@ export default {
     if (targetY > 0) this._restoringUntil = Date.now() + 900
 
     readChapterContent(book, target, (text) => {
+      if (tok !== this._loadToken || this.view !== "read" || !this.activeBook || this.activeBook.id !== book.id) return
       this.chapterParas = splitParagraphs(text)
       this.restoreReaderScroll(targetY)
       this.syncBookmarkState()
       this.saveReadingPosition(true, true)
-      if (this.autoSpeed > 0 && !this.showHud) this.startAutoScroll()
+      this._schedAuto(targetY)
       const legacyCh = Array.isArray(book.chapters) ? book.chapters[target] : null
       if (book.id && !(legacyCh && legacyCh.sampleText !== undefined)) {
         updateEbookProgress(book.id, target, this.curPct)
@@ -831,14 +871,12 @@ export default {
   },
   closeBook() {
     vibrateShort()
+    this._loadToken++
     this.stopAutoScroll()
     this.cancelRestoreScroll()
     this.saveReadingPosition(true, false)
     setKeepScreenOn(false)
-    this.readerScrollTop = 0
-    this.chapterParas = []
-    this.setView("shelf")
-    this.loadShelf()
+    this._resetBook()
   },
   _stepCh(dir, msg) {
     vibrateShort()
@@ -946,7 +984,7 @@ export default {
       this.setView("read")
       this.restoreReaderScroll(resumeY)
       setKeepScreenOn(!!this.keepAwake || this.autoSpeed > 0)
-      if (this.autoSpeed > 0) this.startAutoScroll()
+      this._schedAuto(resumeY)
     } else {
       fallbackFn()
     }
@@ -994,6 +1032,9 @@ export default {
   },
   confirmDelete() {
     vibrateShort()
+    this._loadToken++
+    this.stopAutoScroll()
+    this.cancelRestoreScroll()
     const bid = this.activeBook ? this.activeBook.id : ""
     setKeepScreenOn(false)
     deleteEbookById(bid, () => {
@@ -1001,15 +1042,15 @@ export default {
         delete this._readPosMap[bid]
         setJson("ebook_read_pos", this._readPosMap)
       }
+      if (this._bookmarks && bid && this._bookmarks[bid]) {
+        delete this._bookmarks[bid]
+        setJson("ebook_bookmarks", this._bookmarks)
+      }
       if (this._lastSession && this._lastSession.bookId === bid) {
         this._lastSession = null
         setJson("ebook_last_session", null)
       }
-      this.chapterParas = []
-      this._tocMap = {}
-      this.confirmDel = false
-      this.setView("shelf")
-      this.loadShelf()
+      this._resetBook()
       showToast("已删除电子书")
     })
   }

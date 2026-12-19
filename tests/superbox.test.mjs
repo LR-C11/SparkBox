@@ -52,6 +52,7 @@ import {
   DICT_BOUNDS,
   todayDayNum,
   lookupWordWithReader,
+  hydrateWordsWithReader,
   searchLexiconWithReader,
   lookupWordFormsWithReader,
   getTodayWordWithReader,
@@ -433,7 +434,7 @@ await test("Vela component & layout safety: plain data Object on components, no 
   const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   assert.equal(WATCH_PKG_NAME, manifest.package, "AstroBox WATCH_PKG_NAME must match src/manifest.json package")
   const manifestRoutes = Object.keys(manifest.router.pages)
-  assert.equal(manifestRoutes.length, 89, `Expected 89 independent routes, got ${manifestRoutes.length}`)
+  assert.equal(manifestRoutes.length, 90, `Expected 90 independent routes, got ${manifestRoutes.length}`)
   for (const [route, cfg] of Object.entries(manifest.router.pages)) {
     assert.ok(cfg.component, `Missing component for ${route}`)
     assert.notEqual(cfg.component, "index", `Semantic naming violated: ${route} uses index.ux`)
@@ -442,8 +443,8 @@ await test("Vela component & layout safety: plain data Object on components, no 
   }
 })
 
-// 11. Compiled 89-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
-await test("Compiled Vela runtime smoke test: 89 independent pages (<80KB each) + calculator & collab interaction", () => {
+// 11. Compiled 90-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
+await test("Compiled Vela runtime smoke test: 90 independent pages (<80KB each) + calculator & collab interaction", () => {
   if (!fs.existsSync(path.join("build", "manifest.json"))) return
   const manifest = JSON.parse(fs.readFileSync(path.join("build", "manifest.json"), "utf8"))
   const mockRequire = () => ({
@@ -539,6 +540,7 @@ await test("Compiled Vela runtime smoke test: 89 independent pages (<80KB each) 
   const toolRe = /\{id:\s*"([^"]+)"[^}]*page:\s*"([^"]+)",\s*params:\s*(\{[^}]*\})\}/g
   const targets = [
     {label: "home", route: "pages/home", params: {}},
+    {label: "welcome", route: "pages/welcome", params: {}},
     {label: "category", route: "pages/category", params: {categoryId: "utility"}},
     {label: "sync", route: "pages/sync", params: {}},
     {label: "settings", route: "pages/settings", params: {}},
@@ -569,7 +571,7 @@ await test("Compiled Vela runtime smoke test: 89 independent pages (<80KB each) 
     seenToolRoutes.add(route)
     targets.push({label: m[1], route, params})
   }
-  assert.equal(targets.length, 89, `Expected 89 total targets (4 shell + 69 tools + 12 collab/imaball + 3 ai subpages + 1 vocab-study), got ${targets.length}`)
+  assert.equal(targets.length, 90, `Expected 90 total targets (5 shell + 69 tools + 12 collab/imaball + 3 ai subpages + 1 vocab-study), got ${targets.length}`)
 
   const oversized = []
   let jscModeCount = 0
@@ -650,10 +652,10 @@ await test("Compiled Vela runtime smoke test: 89 independent pages (<80KB each) 
     if (typeof def.onDestroy === "function") def.onDestroy.call(vm)
   }
   if (jscModeCount > 0) {
-    assert.equal(jscModeCount, 89, `Expected all 89 pages compiled to .jsc, got ${jscModeCount}`)
+    assert.equal(jscModeCount, 90, `Expected all 90 pages compiled to .jsc, got ${jscModeCount}`)
     assert.ok(fs.existsSync(path.join("build", "app.jsc")), "Missing compiled build/app.jsc")
   } else {
-    assert.equal(jsModeCount, 89, `Expected all 89 pages compiled to .js, got ${jsModeCount}`)
+    assert.equal(jsModeCount, 90, `Expected all 90 pages compiled to .js, got ${jsModeCount}`)
   }
   assert.equal(oversized.length, 0, "Oversized page bundles (>80KB, OOM risk!):\n" + oversized.join("\n"))
 })
@@ -860,6 +862,18 @@ await test("静心轨迹 (MoodPress) engine, schedule category & AI Agent read/w
   const compact = buildCompactExportCode(rep)
   assert.ok(compact.startsWith("M3;12*16:") && compact.includes(";12*15:7,4;12*14:0"), `Unexpected compact code: ${compact}`)
 
+  // Regression: 36-char custom mood text preserved, "constructor" does not yield NaN, QR byte budget capped
+  const longDesc = "今天把所有重要任务全部顺利完成真的非常开心"
+  const rLong = normalizeMoodRecord({types: ["constructor", "开心"], texts: [longDesc], time: "2026-12-16 22:20", ts: now}, now)
+  assert.ok(rLong && rLong.texts[0] === longDesc, "36-char mood text must not be truncated to 12 chars")
+  assert.ok(Number.isFinite(scoreSingleMood(rLong)), '"constructor" custom mood must not produce NaN score')
+  const stCtor = evaluateMoodState([rLong])
+  assert.ok(Number.isFinite(stCtor.score) && generateReliefMethods([rLong]).length >= 4)
+  const manyRecs = Array.from({length: 30}, (_, i) => normalizeMoodRecord({types: ["开心", "平静", "满足"], texts: ["第" + i + "条详细情绪记录与今日心情回顾"], time: "2026-12-16 12:00", ts: now - i * 60000}, now - i * 60000))
+  const bigTxt = buildDetailedExportText(buildRecentMoodReport(manyRecs, 3, now))
+  assert.ok(Buffer.byteLength(bigTxt, "utf8") <= 520, `Detailed mood QR export overflowed: ${Buffer.byteLength(bigTxt, "utf8")} bytes`)
+  assert.ok(bigTxt.includes("精简码"), "Truncated detailed mood export should suggest compact code")
+
   // Verify watch AI agent + audit + AstroBox plugin wiring
   const agentSrc = fs.readFileSync(path.join("src", "common", "utils", "ai-agent.js"), "utf8")
   const auditSrc = fs.readFileSync(path.join("src", "common", "utils", "ai-audit.js"), "utf8")
@@ -953,6 +967,131 @@ await test("Fused Lexicon & Vocab engine: chunk size budget, EN/CN search, word 
   const q1 = buildQuizOptions(qSess.questions[0], qSess.pool, "en2cn")
   assert.equal(q1.options.length, 3)
   assert.ok(q1.correctIndex >= 0 && q1.correctIndex < 3)
+
+  // Regression: Object.prototype key ("constructor") lookup + batch hydration + cancellation
+  const ctorHit = await pCall((cb) => lookupWordWithReader(nodeReader, "constructor", {}, cb))
+  assert.ok(ctorHit && ctorHit.w.toLowerCase() === "constructor", 'Exact lookup for "constructor" must succeed')
+  const hyd = await pCall((cb) => hydrateWordsWithReader(nodeReader, ["country", "cover", "constructor"], {}, cb))
+  assert.ok(hyd && hyd.country && hyd.cover && hyd.constructor && hyd.constructor.w.toLowerCase() === "constructor")
+  readCalls = 0
+  let cancelCbFired = false
+  hydrateWordsWithReader(nodeReader, ["apple", "zebra"], {}, () => { cancelCbFired = true }, () => true)
+  assert.equal(readCalls, 0, "Cancelled hydration must abort before reading disk chunks")
+  assert.equal(cancelCbFired, false, "Cancelled hydration must not invoke callback")
+
+  // Regression: Short English queries never early-abort before exact match
+  for (const shortQ of ["at", "in", "on", "us"]) {
+    const sRes = await pCall((cb) => searchLexiconWithReader(nodeReader, shortQ, {maxResults: 15}, cb))
+    assert.ok(sRes.length > 0 && sRes[0].w.toLowerCase() === shortQ, `Short English query "${shortQ}" must return exact match first, got ${sRes[0] && sRes[0].w}`)
+  }
+
+  // Regression: Local calendar day boundary for todayDayNum
+  const dA = new Date(2026, 11, 17, 0, 30, 0).getTime()
+  const dB = new Date(2026, 11, 17, 23, 30, 0).getTime()
+  const dNext = new Date(2026, 11, 18, 0, 5, 0).getTime()
+  assert.equal(todayDayNum(dA), todayDayNum(dB), "Same local calendar day must share todayDayNum")
+  assert.equal(todayDayNum(dNext), todayDayNum(dB) + 1, "Next local calendar day must increment todayDayNum by 1")
+
+  // Regression: Word forms deduplication
+  const formsLow = formsAct.map((f) => String(f.word || "").toLowerCase())
+  assert.equal(new Set(formsLow).size, formsLow.length, "Word forms lookup must not contain duplicate words")
+})
+
+// 23. Logic Audit Regression Gate (AI Agent/Sync/E-Book/Plugin/PC Bridge)
+await test("v1.0.47 regression gate: inline ACT JSON arrays, sync dedup/caps, ebook token & PC bridge", () => {
+  const agentSrc = fs.readFileSync(path.join("src", "common", "utils", "ai-agent.js"), "utf8")
+  const storeSrc = fs.readFileSync(path.join("src", "common", "utils", "ai-store.js"), "utf8")
+  const icSrc = fs.readFileSync(path.join("src", "common", "utils", "interconnect.js"), "utf8")
+  const ebSrc = fs.readFileSync(path.join("src", "pages", "ebook", "ebook.ux"), "utf8")
+  const pySrc = fs.readFileSync(path.join("astrobox-plugin", "src", "app.py"), "utf8")
+  const bridgeSrc = fs.readFileSync(path.join("astrobox-plugin", "pc-bridge.mjs"), "utf8")
+
+  // Inline [[ACT:...]] regex must accept JSON arrays and multiple tags on one line
+  const rxMatch = agentSrc.match(/\.replace\((\/\\\[\\\[ACT[^\n]+\/g)/)
+  assert.ok(rxMatch, "Could not locate extractInlineActions regex in ai-agent.js")
+  const actRx = new RegExp(rxMatch[1].slice(1, -2), "g")
+  const sample = '已记录 [[ACT:{"op":"log_mood","types":["开心","平静"]}]] [[ACT:{"op":"log_water","ml":0}]]'
+  const parsedOps = []
+  sample.replace(actRx, (_, g1) => { parsedOps.push(JSON.parse(g1)); return "" })
+  assert.equal(parsedOps.length, 2, "Inline ACT regex must extract both JSON-array and second tag on same line")
+  assert.deepEqual(parsedOps[0].types, ["开心", "平静"])
+  assert.equal(parsedOps[1].ml, 0)
+
+  // Verify key audit fixes stay in place
+  assert.ok(storeSrc.includes("qCfg(") && storeSrc.includes("oldKeep"), "ai-store.js must serialize config writes and respect skill deactivation")
+  assert.ok(icSrc.includes("inFlightIds") && icSrc.includes(".slice(0, 1250)"), "interconnect.js must guard in-flight push dedup and 1250-char skills")
+  assert.ok(ebSrc.includes("_loadToken") && ebSrc.includes("_prefsReady"), "ebook.ux must guard async chapter loads and auto-resume readiness")
+  assert.ok(pySrc.includes('"【技能："') && pySrc.includes('str(job.get("phase") or "") == "init"'), "app.py must prevent double skill injection and ebook init loop")
+  assert.ok(pySrc.includes("_trim_utf8_text(detail, 140)"), "app.py remote_ack must stay within BLE MTU")
+  assert.ok(bridgeSrc.includes('"0.0.0.0"') && bridgeSrc.includes("KEYEVENTF_EXTENDEDKEY"), "pc-bridge.mjs must bind 0.0.0.0 and use extended key events")
+})
+
+// 24. First-Launch Onboarding, User Agreement & Privacy Policy Gate
+await test("Onboarding guide, User Agreement & Privacy Policy mandatory clauses and settings browsing", async () => {
+  const {POLICY_VERSION, POLICY_VER_TEXT, POLICY_UPDATED_DATE} = await import("../src/common/utils/policy.js")
+  const wSrc = fs.readFileSync(path.join("src", "pages", "welcome", "welcome.ux"), "utf8")
+  const hSrc = fs.readFileSync(path.join("src", "pages", "home", "home.ux"), "utf8")
+  const sSrc = fs.readFileSync(path.join("src", "pages", "settings", "settings.ux"), "utf8")
+  const stSrc = fs.readFileSync(path.join("src", "common", "utils", "storage.js"), "utf8")
+
+  // Shared policy version bumped to >= 2 so existing v1.0 users must re-consent
+  assert.ok(POLICY_VERSION >= 2, `Expected POLICY_VERSION >= 2 for updated policy re-consent, got ${POLICY_VERSION}`)
+  assert.equal(POLICY_VER_TEXT, "v1.1")
+  assert.equal(POLICY_UPDATED_DATE, "2026-12-19")
+
+  // Storage & Home first-launch + policy-update redirect gate
+  assert.ok(stSrc.includes("onboardingVer: 0"), "DEFAULT_SETTINGS must define onboardingVer: 0")
+  assert.ok(
+    hSrc.includes("POLICY_VERSION") && hSrc.includes("/pages/welcome") && hSrc.includes('mode: "update"'),
+    "home.ux must redirect both first-launch and outdated-policy users to /pages/welcome"
+  )
+
+  // Settings browse links (both main list & about subview)
+  assert.ok(
+    sSrc.includes("openWelcome('terms')") &&
+      sSrc.includes("openWelcome('privacy')") &&
+      sSrc.includes("openWelcome('guide')") &&
+      sSrc.includes("openWelcome('support')"),
+    "settings.ux must expose User Agreement, Privacy Policy, Guide, and Support"
+  )
+  assert.ok(sSrc.includes("POLICY_UPDATED_DATE") && sSrc.includes("policyUpdatedDate"), "settings.ux must display shared policy last-updated date")
+
+  // Mandatory User Agreement & Privacy Policy clauses
+  const requiredClauses = [
+    "最后更新日期",
+    "POLICY_UPDATED_DATE",
+    "POLICY_VERSION",
+    "协议条款已更新，请重新阅读并同意",
+    "完全免费",
+    "独立开源项目",
+    "FATEX",
+    "Rubbish_Z",
+    "imaball",
+    "静心轨迹",
+    "不能代替任何医疗产品",
+    "不构成任何投资或理财建议",
+    "硬件损坏",
+    "开发者概不负责",
+    "所在国家/地区的法律法规",
+    "AI Skills",
+    "请您熟知",
+    "敏感内容",
+    "不负任何责任",
+    "剪贴板",
+    "权利人反馈通道",
+    "不影响其余条款继续有效",
+    "donate_qr.png",
+    "1077313539",
+    "封号",
+    "不会上传",
+    "只会发送给",
+    "Agent 权限管理",
+    "fallbackVer",
+    "app.terminate"
+  ]
+  for (const c of requiredClauses) {
+    assert.ok(wSrc.includes(c), `welcome.ux missing mandatory clause: ${c}`)
+  }
 })
 
 console.log(`\nALL ${passed} TESTS PASSED!`)

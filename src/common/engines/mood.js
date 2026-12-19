@@ -41,12 +41,12 @@ export const MOOD_PRESET_TEXTS = [
   {text: "心情低落", score: 25}
 ]
 
-const MOOD_MAP = {}
+const MOOD_MAP = Object.create(null)
 for (let i = 0; i < MOOD_TYPES.length; i++) {
   MOOD_MAP[MOOD_TYPES[i].name] = MOOD_TYPES[i]
 }
 
-const TEXT_SCORE_MAP = {}
+const TEXT_SCORE_MAP = Object.create(null)
 for (let i = 0; i < MOOD_PRESET_TEXTS.length; i++) {
   TEXT_SCORE_MAP[MOOD_PRESET_TEXTS[i].text] = MOOD_PRESET_TEXTS[i].score
 }
@@ -168,15 +168,16 @@ export function formatMoodShortTime(timeStr) {
   return s || ""
 }
 
-export function splitMoodTokens(val, maxLen) {
+export function splitMoodTokens(val, maxLen, maxChars) {
   const cap = maxLen || 8
+  const charCap = maxChars || 24
   const raw = Array.isArray(val)
     ? val
     : String(val || "")
         .split(/[、,，;；|\n]+/)
   const out = []
   for (let i = 0; i < raw.length && out.length < cap; i++) {
-    const s = String(raw[i] || "").trim().slice(0, 24)
+    const s = String(raw[i] || "").trim().slice(0, charCap)
     if (s && out.indexOf(s) < 0) out.push(s)
   }
   return out
@@ -185,9 +186,9 @@ export function splitMoodTokens(val, maxLen) {
 export function normalizeMoodRecord(raw, nowMs) {
   const now = Number(nowMs) || Date.now()
   if (!raw || typeof raw !== "object") return null
-  const types = splitMoodTokens(Array.isArray(raw.types) && raw.types.length ? raw.types : raw.type || raw.moods, 6)
+  const types = splitMoodTokens(Array.isArray(raw.types) && raw.types.length ? raw.types : raw.type || raw.moods, 6, 16)
   if (!types.length) return null
-  const texts = splitMoodTokens(Array.isArray(raw.texts) && raw.texts.length ? raw.texts : raw.text || raw.desc, 6)
+  const texts = splitMoodTokens(Array.isArray(raw.texts) && raw.texts.length ? raw.texts : raw.text || raw.desc, 6, 36)
   const ts = Number(raw.ts) || now
   const time = String(raw.time || "").trim() || formatMoodTime(ts)
   const recordType = raw.recordType === "daily" ? "daily" : "current"
@@ -259,8 +260,8 @@ export function scoreSingleMood(mood) {
 }
 
 function collectTopItems(records) {
-  const typeCounts = {}
-  const textCounts = {}
+  const typeCounts = Object.create(null)
+  const textCounts = Object.create(null)
   for (let i = 0; i < records.length; i++) {
     const r = records[i]
     if (!r) continue
@@ -381,14 +382,14 @@ export function generateReliefMethods(records) {
   const list = Array.isArray(records) ? records.filter(Boolean) : []
   const {topTypes} = collectTopItems(list)
   const out = []
-  const seen = {}
+  const seen = Object.create(null)
   const pushOne = (item) => {
     if (!item || seen[item.title] || out.length >= 6) return
     seen[item.title] = 1
     out.push(item)
   }
   for (let i = 0; i < topTypes.length; i++) {
-    const arr = RELIEF_BY_MOOD[topTypes[i]]
+    const arr = Object.prototype.hasOwnProperty.call(RELIEF_BY_MOOD, topTypes[i]) ? RELIEF_BY_MOOD[topTypes[i]] : null
     if (!arr) continue
     for (let j = 0; j < arr.length && j < 2; j++) pushOne(arr[j])
   }
@@ -443,7 +444,7 @@ export function buildRecentMoodReport(records, daysCount, nowMs) {
   const list = Array.isArray(records) ? records.filter(Boolean) : []
   const base = new Date(Number(nowMs) || Date.now())
   const days = []
-  const byDate = {}
+  const byDate = Object.create(null)
 
   for (let i = 0; i < nDays; i++) {
     const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i)
@@ -505,26 +506,64 @@ export function buildRecentMoodReport(records, daysCount, nowMs) {
   }
 }
 
-export function buildDetailedExportText(report) {
+function utf8Len(str) {
+  let bytes = 0
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i)
+    if (c < 0x80) bytes += 1
+    else if (c < 0x800) bytes += 2
+    else if (c >= 0xd800 && c <= 0xdbff) {
+      bytes += 4
+      i++
+    } else bytes += 3
+  }
+  return bytes
+}
+
+export function buildDetailedExportText(report, maxBytes) {
   if (!report || !Array.isArray(report.days)) return "近3天情绪报告\n暂无记录"
+  const budget = Math.max(180, Number(maxBytes) || 460)
   const lines = [
     `近${report.days.length}天情绪报告`,
     `时间范围: ${report.dateRangeText}`,
     "========================"
   ]
-  for (let i = 0; i < report.days.length; i++) {
+  const footer = "\n========================\nSparkBox 静心轨迹生成"
+  const truncLine = "...(更多请用精简码导出)"
+  let curBytes = utf8Len(lines.join("\n")) + utf8Len(footer) + utf8Len("\n" + truncLine)
+  let truncated = false
+  for (let i = 0; i < report.days.length && !truncated; i++) {
     const day = report.days[i]
+    const head = `\n${day.displayDate}`
+    if (curBytes + utf8Len(head) > budget) {
+      truncated = true
+      break
+    }
     lines.push("")
     lines.push(day.displayDate)
+    curBytes += utf8Len(head) + 1
     if (day.records.length > 0) {
       for (let j = 0; j < day.records.length; j++) {
         const r = day.records[j]
-        lines.push(`  ${r.time}: ${r.type}${r.text ? " - " + r.text : ""}`)
+        const row = `  ${r.time}: ${r.type}${r.text ? " - " + r.text : ""}`
+        if (curBytes + utf8Len(row) + 1 > budget) {
+          truncated = true
+          break
+        }
+        lines.push(row)
+        curBytes += utf8Len(row) + 1
       }
     } else {
-      lines.push("  当天没有记录")
+      const noneRow = "  当天没有记录"
+      if (curBytes + utf8Len(noneRow) + 1 > budget) {
+        truncated = true
+        break
+      }
+      lines.push(noneRow)
+      curBytes += utf8Len(noneRow) + 1
     }
   }
+  if (truncated) lines.push(truncLine)
   lines.push("")
   lines.push("========================")
   lines.push("SparkBox 静心轨迹生成")

@@ -59,6 +59,38 @@
             <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
           </div>
 
+          <div class="card-row" onclick="openWelcome('terms')">
+            <div class="col flex-1">
+              <text class="text-md">用户协议</text>
+              <text class="text-xs mt-4">最后更新 {{ policyUpdatedDate }}</text>
+            </div>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+
+          <div class="card-row" onclick="openWelcome('privacy')">
+            <div class="col flex-1">
+              <text class="text-md">隐私政策</text>
+              <text class="text-xs mt-4">最后更新 {{ policyUpdatedDate }}</text>
+            </div>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+
+          <div class="card-row" onclick="openWelcome('guide')">
+            <div class="col flex-1">
+              <text class="text-md">新手指引</text>
+              <text class="text-xs mt-4">功能概览与使用贴士</text>
+            </div>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+
+          <div class="card-row" onclick="openWelcome('support')">
+            <div class="col flex-1">
+              <text class="text-md">支持与交流</text>
+              <text class="text-xs mt-4">QQ 群 1077313539 · 自愿赞赏</text>
+            </div>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+
           <div class="card-row" onclick="openAbout">
             <div class="col flex-1">
               <text class="text-md">关于 SparkBox</text>
@@ -251,6 +283,30 @@
             <text class="dev-names mt-8">LRC · TXCN</text>
             <text class="dev-names mt-4">RubbishZ · 微光</text>
           </div>
+
+          <div class="card-row" onclick="openWelcome('terms')">
+            <div class="col flex-1">
+              <text class="text-md">查看《用户协议》</text>
+              <text class="text-xs mt-4">最后更新日期：{{ policyUpdatedDate }}</text>
+            </div>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+
+          <div class="card-row" onclick="openWelcome('privacy')">
+            <div class="col flex-1">
+              <text class="text-md">查看《隐私政策》</text>
+              <text class="text-xs mt-4">最后更新日期：{{ policyUpdatedDate }}</text>
+            </div>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+
+          <div class="card-row" onclick="openWelcome('support')">
+            <div class="col flex-1">
+              <text class="text-md">支持与交流</text>
+              <text class="text-xs mt-4">QQ 群 1077313539 · 自愿赞赏</text>
+            </div>
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
           </div>
         </stack>
       </scroll>
@@ -278,6 +334,7 @@ import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {initDeviceProfile, getDeviceProfile} from "../../common/utils/device"
 import {FETCH_CITY_PRESETS, FETCH_STOCK_PRESETS} from "../../common/utils/live-fetch"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+import {POLICY_UPDATED_DATE} from "../../common/utils/policy"
 
 export default {
   protected: {
@@ -313,7 +370,8 @@ export default {
     ],
     visibleToolItems: [],
     deviceSummary: "",
-    appVersion: "1.0.46"
+    appVersion: "1.0.56",
+    policyUpdatedDate: POLICY_UPDATED_DATE
   },
   onInit() {
     this._settingsSig = null
@@ -335,26 +393,24 @@ export default {
   },
   onShow() {
     const s = getSettingsImmediate(this)
-    if (s.ready) {
-      this.applySettings(s.settings)
-    } else {
-      this.refreshSettings()
-    }
+    if (s.ready) this.applySettings(s.settings)
     const p = getDeviceProfile()
     this.deviceSummary = `${p.info.model} · ${p.width}x${p.height} (${p.shape})`
     initDeviceProfile((realProf) => {
       this.deviceSummary = `${realProf.info.model} · ${realProf.width}x${realProf.height} (${realProf.shape})`
     })
-    consumeGlassIme("fetch_city", (txt) => {
-      this.fetchCity = txt.slice(0, 24)
-      saveSettings({fetchCity: this.fetchCity}, null, this)
-      showToast(`直连城市：${this.fetchCity}`)
-    })
-    consumeGlassIme("fetch_stocks", (txt) => {
-      this.fetchStocks = txt.toUpperCase().slice(0, 80)
-      saveSettings({fetchStocks: this.fetchStocks}, null, this)
-      this.updateSyncLabels()
-      showToast("直连自选股已更新")
+    this.refreshSettings(() => {
+      consumeGlassIme("fetch_city", (txt) => {
+        this.fetchCity = txt.slice(0, 24)
+        saveSettings({fetchCity: this.fetchCity}, null, this)
+        showToast(`直连城市：${this.fetchCity}`)
+      })
+      consumeGlassIme("fetch_stocks", (txt) => {
+        this.fetchStocks = txt.toUpperCase().slice(0, 80)
+        saveSettings({fetchStocks: this.fetchStocks}, null, this)
+        this.updateSyncLabels()
+        showToast("直连自选股已更新")
+      })
     })
   },
   openCityIme() {
@@ -445,9 +501,10 @@ export default {
       if (el && el.scrollTo) el.scrollTo({top: 0, behavior: "instant"})
     } catch (e) {}
   },
-  refreshSettings() {
+  refreshSettings(cb) {
     loadSettings((cfg) => {
       this.applySettings(cfg)
+      if (cb) cb()
     }, this)
   },
   openSyncMode() {
@@ -557,6 +614,10 @@ export default {
     vibrateShort()
     this.view = "about"
     this.headerTitle = "关于"
+  },
+  openWelcome(mode) {
+    vibrateShort()
+    router.push({uri: "/pages/welcome", params: {mode: String(mode || "guide")}})
   },
   toggleToolHidden(t) {
     vibrateShort()

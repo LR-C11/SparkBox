@@ -38,30 +38,38 @@ export {
   calcVocabStats
 }
 
-const DICT_DIR = "/common/dict/"
+const DICT_DIRS = ["/common/dict/", "internal://app/common/dict/", "common/dict/"]
+let _dirIdx = 0
 
 function readVelaAsset(fname, cb) {
-  try {
-    file.readText({
-      uri: DICT_DIR + fname,
-      success(res) {
-        cb(res && typeof res.text === "string" ? res.text : "")
-      },
-      fail() {
-        cb("")
-      }
-    })
-  } catch (e) {
-    cb("")
+  let tries = 0
+  function attempt(idx) {
+    try {
+      file.readText({
+        uri: DICT_DIRS[idx] + fname,
+        success(res) {
+          _dirIdx = idx
+          cb(res && typeof res.text === "string" ? res.text : "")
+        },
+        fail() {
+          if (++tries < DICT_DIRS.length) attempt((idx + 1) % DICT_DIRS.length)
+          else cb("")
+        }
+      })
+    } catch (e) {
+      if (++tries < DICT_DIRS.length) attempt((idx + 1) % DICT_DIRS.length)
+      else cb("")
+    }
   }
+  attempt(_dirIdx)
 }
 
 export function lookupWord(word, manualMap, cb) {
   return lookupWordWithReader(readVelaAsset, word, manualMap, cb)
 }
 
-export function hydrateWords(wordList, manualMap, cb) {
-  return hydrateWordsWithReader(readVelaAsset, wordList, manualMap, cb)
+export function hydrateWords(wordList, manualMap, cb, isCancelled) {
+  return hydrateWordsWithReader(readVelaAsset, wordList, manualMap, cb, isCancelled)
 }
 
 export function searchLexicon(query, opts, cb) {
@@ -101,10 +109,43 @@ export function loadVocabCfg(cb) {
   })
 }
 
+const _keyQueues = Object.create(null)
+function enqueueKey(key, task) {
+  let q = _keyQueues[key]
+  if (!q) q = _keyQueues[key] = {running: false, list: []}
+  q.list.push(task)
+  if (q.running) return
+  q.running = true
+  function next() {
+    if (!q.list.length) {
+      q.running = false
+      return
+    }
+    const fn = q.list.shift()
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
+      next()
+    }
+    try {
+      fn(finish)
+    } catch (e) {
+      finish()
+    }
+  }
+  next()
+}
+
 export function saveVocabCfg(patch, cb) {
-  loadVocabCfg((cur) => {
-    const next = Object.assign({}, cur, patch || {})
-    setJson("vocab_cfg", next, (ok) => cb && cb(ok, next))
+  enqueueKey("vocab_cfg", (done) => {
+    loadVocabCfg((cur) => {
+      const next = Object.assign({}, cur, patch || {})
+      setJson("vocab_cfg", next, (ok) => {
+        done()
+        cb && cb(ok, next)
+      })
+    })
   })
 }
 
@@ -135,17 +176,22 @@ export function toggleVocabFav(word, def, cb) {
   const clean = String(word || "").trim()
   const wl = clean.toLowerCase()
   if (!wl) return cb && cb(false, [])
-  loadVocabFavs((list) => {
-    const idx = list.findIndex((x) => x && String(x.w || "").toLowerCase() === wl)
-    let isFav = false
-    if (idx >= 0) {
-      list.splice(idx, 1)
-    } else {
-      list.unshift({w: clean, d: String(def || "").slice(0, 140), t: Date.now()})
-      isFav = true
-    }
-    const next = list.slice(0, 100)
-    setJson("vocab_favs", next, () => cb && cb(isFav, next))
+  enqueueKey("vocab_favs", (done) => {
+    loadVocabFavs((list) => {
+      const idx = list.findIndex((x) => x && String(x.w || "").toLowerCase() === wl)
+      let isFav = false
+      if (idx >= 0) {
+        list.splice(idx, 1)
+      } else {
+        list.unshift({w: clean, d: String(def || "").slice(0, 140), t: Date.now()})
+        isFav = true
+      }
+      const next = list.slice(0, 100)
+      setJson("vocab_favs", next, () => {
+        done()
+        cb && cb(isFav, next)
+      })
+    })
   })
 }
 
@@ -157,10 +203,12 @@ export function pushVocabHist(word, def) {
   const clean = String(word || "").trim()
   const wl = clean.toLowerCase()
   if (!wl) return
-  loadVocabHist((list) => {
-    const next = list.filter((x) => x && String(x.w || "").toLowerCase() !== wl)
-    next.unshift({w: clean, d: String(def || "").slice(0, 100), t: Date.now()})
-    setJson("vocab_hist", next.slice(0, 30))
+  enqueueKey("vocab_hist", (done) => {
+    loadVocabHist((list) => {
+      const next = list.filter((x) => x && String(x.w || "").toLowerCase() !== wl)
+      next.unshift({w: clean, d: String(def || "").slice(0, 100), t: Date.now()})
+      setJson("vocab_hist", next.slice(0, 30), done)
+    })
   })
 }
 
@@ -174,18 +222,28 @@ export function saveManualWord(word, def, cb) {
   const wl = String(word || "").trim().toLowerCase().slice(0, 32)
   const d = String(def || "").trim().slice(0, 140)
   if (!wl || !d) return cb && cb(false)
-  loadManualDict((map) => {
-    const keys = Object.keys(map)
-    if (!map[wl] && keys.length >= 100) delete map[keys[0]]
-    map[wl] = d
-    setJson("vocab_manual", map, (ok) => cb && cb(ok, map))
+  enqueueKey("vocab_manual", (done) => {
+    loadManualDict((map) => {
+      const keys = Object.keys(map)
+      if (!Object.prototype.hasOwnProperty.call(map, wl) && keys.length >= 100) delete map[keys[0]]
+      map[wl] = d
+      setJson("vocab_manual", map, (ok) => {
+        done()
+        cb && cb(ok, map)
+      })
+    })
   })
 }
 
 export function removeManualWord(word, cb) {
   const wl = String(word || "").trim().toLowerCase()
-  loadManualDict((map) => {
-    delete map[wl]
-    setJson("vocab_manual", map, (ok) => cb && cb(ok, map))
+  enqueueKey("vocab_manual", (done) => {
+    loadManualDict((map) => {
+      delete map[wl]
+      setJson("vocab_manual", map, (ok) => {
+        done()
+        cb && cb(ok, map)
+      })
+    })
   })
 }
