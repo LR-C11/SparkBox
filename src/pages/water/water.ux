@@ -56,16 +56,30 @@ export default {
       this.waterGoal = Number(cfg && cfg.waterGoal) || 2000
       this.updateWaterPct()
     })
-    getJson("water_log", {date: "", ml: 0}, (w) => {
-      this.waterMl = w && w.date === this._todayKey ? Number(w.ml) || 0 : 0
+    getJson("water_log", {date: "", ml: 0, logs: []}, (w) => {
+      if (w && w.date === this._todayKey) {
+        this.waterMl = Number(w.ml) || 0
+        this._waterLogs = Array.isArray(w.logs) ? w.logs.slice(-24) : []
+      } else {
+        this.waterMl = 0
+        this._waterLogs = []
+      }
       this.updateWaterPct()
     })
   },
   addWater(ml) {
     vibrateShort()
     this.waterMl = Math.max(0, this.waterMl + ml)
+    const logs = Array.isArray(this._waterLogs) ? this._waterLogs.slice() : []
+    if (ml > 0) {
+      logs.push({ts: Date.now(), ml})
+      if (logs.length > 24) logs.shift()
+    } else if (ml < 0 && logs.length > 0) {
+      logs.pop()
+    }
+    this._waterLogs = logs
     this.updateWaterPct()
-    setJson("water_log", {date: this._todayKey, ml: this.waterMl})
+    setJson("water_log", {date: this._todayKey, ml: this.waterMl, logs})
     if (ml > 0 && this.waterMl >= this.waterGoal && this.waterMl - ml < this.waterGoal) {
       vibrateLong()
       showToast("今日饮水目标已达成")
@@ -74,8 +88,9 @@ export default {
   resetWater() {
     vibrateShort()
     this.waterMl = 0
+    this._waterLogs = []
     this.updateWaterPct()
-    setJson("water_log", {date: this._todayKey, ml: 0})
+    setJson("water_log", {date: this._todayKey, ml: 0, logs: []})
     showToast("已归零")
   },
   updateWaterPct() {

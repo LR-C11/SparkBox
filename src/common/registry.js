@@ -53,7 +53,8 @@ export const TOOLS = [
   {id: "livefeed", category: "info", name: "实时资讯", desc: "AstroBox同步天气新闻股市", icon: "/common/icons/cat_sync.png", page: "/pages/live-feed", params: {}},
   {id: "reference", category: "info", name: "元素与急救", desc: "118元素周期表与应急速查", icon: "/common/icons/t_cpu.png", page: "/pages/reference", params: {}},
 
-  // ==================== 2. 日程与记录 (16) ====================
+  // ==================== 2. 日程与记录 (17) ====================
+  {id: "bodybattery", category: "schedule", name: "身体电量", desc: "心情、饮水、作息与咖啡因健康摘要", icon: "/common/icons/t_battery.png", page: "/pages/body-battery", params: {}},
   {id: "mood", category: "schedule", name: "静心轨迹", desc: "心情评分、近3日报告与减压分析", icon: "/common/icons/t_mood.png", page: "/pages/mood", params: {}},
   {id: "notes", category: "schedule", name: "笔记本", desc: "便签编辑、扫码分享、同步", icon: "/common/icons/t_note.png", page: "/pages/notes", params: {}},
   {id: "reader", category: "schedule", name: "歌词与阅读", desc: "全屏文本工具栏与传文", icon: "/common/icons/t_music.png", page: "/pages/reader", params: {}},
@@ -94,7 +95,8 @@ export const TOOLS = [
   {id: "storage", category: "utility", name: "存储空间", desc: "设备容量监测与缓存清理", icon: "/common/icons/t_note.png", page: "/pages/storage", params: {}},
   {id: "benchmark", category: "utility", name: "性能测试", desc: "JS算力与哈希综合跑分", icon: "/common/icons/t_bolt.png", page: "/pages/benchmark", params: {}},
 
-  // ==================== 4. 趣味与媒体 (15) ====================
+  // ==================== 4. 趣味与媒体 (21) ====================
+  {id: "pight", category: "fun", name: "推方块", desc: "100关机械活塞益智解谜 · Pight", icon: "/common/icons/game_pight.png", page: "/pages/pight-home", params: {}},
   {id: "glowstick", category: "fun", name: "应援荧光棒", desc: "多色节奏闪烁与彩虹循环", icon: "/common/icons/t_palette.png", page: "/pages/glowstick", params: {}},
   {id: "marquee", category: "fun", name: "跑马灯弹幕", desc: "全屏滚动弹幕与预设文本", icon: "/common/icons/t_music.png", page: "/pages/marquee", params: {}},
   {id: "vibrator", category: "fun", name: "震动实验室", desc: "8种节奏震动模式自由切换", icon: "/common/icons/t_wave.png", page: "/pages/vibrator", params: {}},

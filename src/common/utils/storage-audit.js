@@ -8,6 +8,8 @@ export const KNOWN_STORAGE_KEYS = [
   "settings",
   "notes",
   "mood_records",
+  "daily_activity",
+  "breathe_stats",
   "reader_docs",
   "ebook_index",
   "ebook_prefs",

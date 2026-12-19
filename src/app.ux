@@ -3,16 +3,24 @@ import {initDeviceProfile} from "./common/utils/device"
 import {initInterconnect, registerEbookHandler, subscribeSyncState} from "./common/utils/interconnect"
 import {handleEbookMessage} from "./common/utils/ebook-sync"
 import {bindAppCache} from "./common/utils/app-cache"
+import {touchDailyFirstOpen} from "./common/utils/daily-activity"
+import {readPolicyAck} from "./common/utils/policy-store"
 import {createDefaultImaballData} from "./common/imaball/game-save"
 
 export default {
   imaball: createDefaultImaballData(),
   _sbCache: null,
+  _sbPolicyAckVer: -1,
+  _sbDailyOpenDay: "",
   _sbSyncConnected: false,
   onCreate() {
     this.imaball = createDefaultImaballData()
+    this._sbPolicyAckVer = -1
+    this._sbDailyOpenDay = ""
     this._sbSyncConnected = false
     bindAppCache(this)
+    readPolicyAck(null, this)
+    touchDailyFirstOpen(this)
     initDeviceProfile()
     registerEbookHandler(handleEbookMessage)
     initInterconnect()

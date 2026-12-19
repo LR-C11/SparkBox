@@ -1,0 +1,1832 @@
+<template>
+  <stack class="root" style="width: {{screenW}}px; height: {{screenH}}px; background-color: {{bgColor}};">
+    <!-- 星空微光层 -->
+    <div class="layer" style="width: {{screenW}}px; height: {{screenH}}px;">
+      <div
+        for="{{stars}}"
+        tid="id"
+        class="star"
+        style="left: {{$item.x}}px; top: {{$item.y}}px; width: {{$item.s}}px; height: {{$item.s}}px; opacity: {{$item.o}};"
+      ></div>
+    </div>
+
+    <!-- 自适应虚线外框（过关变为亮绿 #5ce65c） -->
+    <div
+      class="frame"
+      style="left: {{frame.x}}px; top: {{frame.y}}px; width: {{frame.w}}px; height: {{frame.h}}px; border-radius: {{frame.borderRadius}}px; border-width: {{frame.borderWidth}}px; border-color: {{frameBorderColor}};"
+    ></div>
+
+    <!-- 全屏交互棋盘层（统一区分点击与单指拖拽平移） -->
+    <div
+      class="layer"
+      style="width: {{screenW}}px; height: {{screenH}}px;"
+      @touchstart="onBoardTouchStart"
+      @touchmove="onBoardTouchMove"
+      @touchend="onBoardTouchEnd"
+      @touchcancel="onBoardTouchCancel"
+    >
+      <!-- 棋盘裁剪视口与可滑动画布 -->
+      <div
+        class="board-viewport"
+        style="left: {{viewport.x}}px; top: {{viewport.y}}px; width: {{viewport.w}}px; height: {{viewport.h}}px; border-radius: {{viewport.radius}}px;"
+      >
+        <div
+          class="board-canvas"
+          style="left: {{boardCanvas.left}}px; top: {{boardCanvas.top}}px; width: {{boardCanvas.w}}px; height: {{boardCanvas.h}}px;"
+        >
+          <!-- 棋盘半透明承托底座 -->
+          <div
+            class="board-mat"
+            style="left: 0px; top: 0px; width: {{boardCanvas.w}}px; height: {{boardCanvas.h}}px; border-radius: {{boardCanvas.radius}}px; border-color: {{boardMatColor}};"
+          ></div>
+
+          <!-- 铁轨层 -->
+          <image
+            for="{{railTiles}}"
+            tid="key"
+            class="sprite"
+            src="{{$item.src}}"
+            style="left: {{$item.left}}px; top: {{$item.top}}px; width: {{$item.size}}px; height: {{$item.size}}px;"
+          />
+
+          <!-- 目标能量光点 -->
+          <image
+            if="{{goalSprite.visible}}"
+            class="sprite"
+            src="/common/pight/sprites/spark.png"
+            style="left: {{goalSprite.left}}px; top: {{goalSprite.top}}px; width: {{goalSprite.size}}px; height: {{goalSprite.size}}px;"
+          />
+
+          <!-- 方块与活塞层 -->
+          <image
+            for="{{renderBlocks}}"
+            tid="uid"
+            class="sprite"
+            src="{{$item.src}}"
+            style="left: {{$item.left}}px; top: {{$item.top}}px; width: {{$item.size}}px; height: {{$item.size}}px;"
+          />
+
+          <!-- TNT 爆炸特效层 -->
+          <image
+            for="{{blastMarks}}"
+            tid="key"
+            class="sprite"
+            src="/common/pight/sprites/boom.png"
+            style="left: {{$item.left}}px; top: {{$item.top}}px; width: {{$item.size}}px; height: {{$item.size}}px;"
+          />
+
+          <!-- 点击绿角标反馈 -->
+          <image
+            if="{{cursorSprite.visible}}"
+            class="sprite"
+            src="/common/pight/sprites/cursor_green.png"
+            style="left: {{cursorSprite.left}}px; top: {{cursorSprite.top}}px; width: {{cursorSprite.size}}px; height: {{cursorSprite.size}}px;"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- 横向 / 纵向地图滑动滚动条指示器 -->
+    <div
+      if="{{scrollBarH.visible}}"
+      class="scroll-track"
+      style="left: {{scrollBarH.x}}px; top: {{scrollBarH.y}}px; width: {{scrollBarH.w}}px; height: {{scrollBarH.h}}px;"
+    >
+      <div
+        class="scroll-thumb"
+        style="left: {{scrollBarH.thumbOffset}}px; top: 0px; width: {{scrollBarH.thumbLen}}px; height: {{scrollBarH.h}}px;"
+      ></div>
+    </div>
+    <div
+      if="{{scrollBarV.visible}}"
+      class="scroll-track"
+      style="left: {{scrollBarV.x}}px; top: {{scrollBarV.y}}px; width: {{scrollBarV.w}}px; height: {{scrollBarV.h}}px;"
+    >
+      <div
+        class="scroll-thumb"
+        style="left: 0px; top: {{scrollBarV.thumbOffset}}px; width: {{scrollBarV.w}}px; height: {{scrollBarV.thumbLen}}px;"
+      ></div>
+    </div>
+
+    <!-- 拖拽平移提示条（仅放大可平移时短暂显示） -->
+    <div
+      if="{{showPanHint}}"
+      class="pan-hint"
+      style="left: {{panHintBox.x}}px; top: {{panHintBox.y}}px; width: {{panHintBox.w}}px;"
+    >
+      <text class="pan-hint-text">滑动浏览地图</text>
+    </div>
+
+    <!-- HUD：左上磨砂圆形菜单按钮 -->
+    <div
+      class="menu-dot"
+      style="left: {{hud.menuBtn.x}}px; top: {{hud.menuBtn.y}}px; width: {{hud.menuBtn.w}}px; height: {{hud.menuBtn.h}}px; border-radius: {{hud.menuRadius}}px;"
+      @click="openMenuModal"
+    >
+      <image
+        class="hud-icon"
+        src="/common/pight/sprites/icon_menu.png"
+        style="width: {{hud.menuIconSize}}px; height: {{hud.menuIconSize}}px;"
+      />
+    </div>
+
+    <!-- HUD：当前关卡微标 -->
+    <div
+      class="level-pill"
+      style="left: {{hud.levelPill.x}}px; top: {{hud.levelPill.y}}px; width: {{hud.levelPill.w}}px; height: {{hud.levelPill.h}}px; border-radius: {{hud.pillRadius}}px;"
+      @click="openMenuModal"
+    >
+      <text class="level-text" style="font-size: {{hud.fontSize}}px;">{{currentLevel}}/{{totalLevels}}</text>
+    </div>
+
+    <!-- HUD：撤销按钮 -->
+    <div
+      class="hud-btn"
+      style="left: {{hud.undoBtn.x}}px; top: {{hud.undoBtn.y}}px; width: {{hud.undoBtn.w}}px; height: {{hud.undoBtn.h}}px; border-radius: {{hud.menuRadius}}px; opacity: {{canUndo ? 1 : 0.4}};"
+      @click="onUndo"
+    >
+      <image
+        class="hud-icon"
+        src="/common/pight/sprites/icon_undo.png"
+        style="width: {{hud.iconSize}}px; height: {{hud.iconSize}}px;"
+      />
+    </div>
+
+    <!-- HUD：重置按钮 -->
+    <div
+      class="hud-btn"
+      style="left: {{hud.resetBtn.x}}px; top: {{hud.resetBtn.y}}px; width: {{hud.resetBtn.w}}px; height: {{hud.resetBtn.h}}px; border-radius: {{hud.menuRadius}}px;"
+      @click="onReset"
+    >
+      <image
+        class="hud-icon"
+        src="/common/pight/sprites/icon_reset.png"
+        style="width: {{hud.iconSize}}px; height: {{hud.iconSize}}px;"
+      />
+    </div>
+
+    <!-- HUD：全景/放大缩放按钮（大关或窄屏按需显示） -->
+    <div
+      if="{{hud.showZoom}}"
+      class="hud-btn"
+      style="left: {{hud.zoomBtn.x}}px; top: {{hud.zoomBtn.y}}px; width: {{hud.zoomBtn.w}}px; height: {{hud.zoomBtn.h}}px; border-radius: {{hud.menuRadius}}px; background-color: {{zoomed ? 'rgba(76, 114, 240, 0.78)' : 'rgba(20, 22, 34, 0.56)'}}; border-color: {{zoomed ? '#9ab5ff' : 'rgba(255, 255, 255, 0.28)'}};"
+      @click="onToggleZoom"
+    >
+      <image
+        class="hud-icon"
+        src="/common/pight/sprites/icon_zoom.png"
+        style="width: {{hud.iconSize}}px; height: {{hud.iconSize}}px;"
+      />
+    </div>
+
+    <!-- 过关祝贺胶囊横幅 -->
+    <div
+      if="{{showWinBanner}}"
+      class="win-banner"
+      style="left: {{winBannerBox.x}}px; top: {{winBannerBox.y}}px; width: {{winBannerBox.w}}px;"
+    >
+      <text class="win-banner-text">过关！</text>
+    </div>
+
+    <!-- 选关浮层 -->
+    <stack
+      if="{{showMenu}}"
+      class="modal-mask"
+      style="width: {{screenW}}px; height: {{screenH}}px;"
+    >
+      <div
+        class="modal-backdrop"
+        style="width: {{screenW}}px; height: {{screenH}}px;"
+        @click="closeMenu"
+      ></div>
+      <div
+        class="menu-card"
+        style="position: absolute; left: {{menuBox.x}}px; top: {{menuBox.y}}px; width: {{menuBox.w}}px; padding: {{menuBox.pad}}px;"
+      >
+        <text class="modal-title" style="font-size: {{menuBox.titleSize}}px;">选关 ({{unlockedCount}}/{{totalLevels}})</text>
+        <scroll
+          class="level-scroll"
+          scroll-y="true"
+          bounces="true"
+          style="width: {{menuBox.gridW}}px; height: {{menuBox.gridH}}px;"
+        >
+          <div
+            for="(rIdx, row) in levelRows"
+            tid="id"
+            class="level-row"
+            style="width: {{menuBox.gridW}}px; height: {{menuBox.rowH}}px;"
+          >
+            <div
+              for="(cIdx, item) in row.items"
+              tid="num"
+              class="level-cell"
+              style="width: {{menuBox.cellW}}px; height: {{menuBox.cellH}}px; margin: {{menuBox.cellMargin}}px; background-color: {{item.bg}}; border-color: {{item.border}}; opacity: {{item.opacity}};"
+              @click="selectLevel(item.num)"
+            >
+              <text class="cell-num" style="font-size: {{menuBox.numSize}}px; color: {{item.color}};">{{item.num}}</text>
+            </div>
+          </div>
+        </scroll>
+        <div class="menu-actions" style="width: {{menuBox.gridW}}px;">
+          <div
+            class="menu-action-btn menu-action-guide"
+            style="width: {{menuBox.actionW}}px; height: {{menuBox.closeH}}px;"
+            @click="onOpenGuide"
+          >
+            <text class="close-text" style="font-size: {{menuBox.actionFont}}px;">玩法</text>
+          </div>
+          <div
+            class="menu-action-btn menu-action-home"
+            style="width: {{menuBox.actionW}}px; height: {{menuBox.closeH}}px;"
+            @click="onGoHome"
+          >
+            <text class="close-text" style="font-size: {{menuBox.actionFont}}px;">主页</text>
+          </div>
+          <div
+            class="menu-action-btn menu-action-close"
+            style="width: {{menuBox.actionW}}px; height: {{menuBox.closeH}}px;"
+            @click="closeMenu"
+          >
+            <text class="close-text" style="font-size: {{menuBox.actionFont}}px;">返回</text>
+          </div>
+        </div>
+      </div>
+    </stack>
+
+    <!-- 全部通关浮层 -->
+    <div
+      if="{{showAllClear}}"
+      class="modal-center modal-backdrop"
+      style="width: {{screenW}}px; height: {{screenH}}px;"
+    >
+      <div class="clear-card" style="width: {{clearBox.w}}px; padding: {{clearBox.pad}}px;">
+        <image
+          src="/common/icons/game_pight.png"
+          style="width: {{clearBox.icon}}px; height: {{clearBox.icon}}px;"
+        />
+        <text class="clear-title" style="font-size: {{clearBox.titleSize}}px;">全部通关！</text>
+        <div class="clear-sub-pill">
+          <text class="clear-sub" style="font-size: {{clearBox.subSize}}px;">{{totalLevels}} / {{totalLevels}} CLEAR</text>
+        </div>
+        <div class="clear-actions">
+          <div
+            class="action-btn action-primary"
+            style="width: {{clearBox.btnW}}px; height: {{clearBox.btnH}}px; margin-left: {{clearBox.btnMargin}}px; margin-right: {{clearBox.btnMargin}}px;"
+            @click="onReplayAll"
+          >
+            <text class="action-text" style="font-size: {{clearBox.btnFont}}px;">重玩</text>
+          </div>
+          <div
+            class="action-btn action-secondary"
+            style="width: {{clearBox.btnW}}px; height: {{clearBox.btnH}}px; margin-left: {{clearBox.btnMargin}}px; margin-right: {{clearBox.btnMargin}}px;"
+            @click="onOpenMenuFromClear"
+          >
+            <text class="action-text" style="font-size: {{clearBox.btnFont}}px;">选关</text>
+          </div>
+          <div
+            class="action-btn action-home"
+            style="width: {{clearBox.btnW}}px; height: {{clearBox.btnH}}px; margin-left: {{clearBox.btnMargin}}px; margin-right: {{clearBox.btnMargin}}px;"
+            @click="onGoHome"
+          >
+            <text class="action-text" style="font-size: {{clearBox.btnFont}}px;">主页</text>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 轻量提示条 -->
+    <div
+      if="{{toastVisible}}"
+      class="toast-box"
+      style="left: {{toastBox.x}}px; top: {{toastBox.y}}px; width: {{toastBox.w}}px;"
+    >
+      <text class="toast-text">{{toastText}}</text>
+    </div>
+  </stack>
+</template>
+
+<script>
+import device from "@system.device"
+import router from "@system.router"
+import storage from "@system.storage"
+import {vibrateShort as sbVibrateShort, vibrateLong as sbVibrateLong, triggerGC} from "../../common/utils/hw-core"
+import {THEMES, LEVEL_COUNT, getLevelById} from "../../common/pight/levels"
+import {
+  DIRS,
+  createLevelState,
+  cloneState,
+  beginManualTap,
+  finishManualRetract,
+  stepChainReaction,
+  checkVictory,
+  getStateKey,
+  hasLightBlock,
+  settleStateSync,
+  getRailTileSpecs,
+  getSpriteForBlock,
+  getPistonHeadSprite
+} from "../../common/pight/engine"
+import {computeLayout, clampPan, screenToGrid} from "../../common/pight/layout"
+import {
+  STORAGE_KEY_LEVEL,
+  STORAGE_KEY_CLEARED,
+  parseClearedMap,
+  getSequentialUnlocked,
+  isLevelUnlocked,
+  resolveResumeLevel,
+  countUnlockedLevels
+} from "../../common/pight/progress"
+
+const MAX_UNDO = 50
+const STAR_SEEDS = [
+  [0.08, 0.14, 2, 0.45],
+  [0.19, 0.27, 3, 0.35],
+  [0.31, 0.11, 2, 0.5],
+  [0.44, 0.22, 2, 0.3],
+  [0.62, 0.13, 3, 0.45],
+  [0.78, 0.19, 2, 0.4],
+  [0.89, 0.29, 3, 0.35],
+  [0.12, 0.48, 2, 0.4],
+  [0.26, 0.61, 3, 0.3],
+  [0.38, 0.78, 2, 0.45],
+  [0.54, 0.85, 3, 0.4],
+  [0.71, 0.72, 2, 0.35],
+  [0.86, 0.62, 2, 0.5],
+  [0.92, 0.81, 3, 0.35],
+  [0.15, 0.83, 2, 0.45],
+  [0.65, 0.41, 2, 0.3],
+  [0.48, 0.49, 2, 0.25],
+  [0.81, 0.43, 3, 0.35]
+]
+
+export default {
+  public: {
+    initMenu: false
+  },
+
+  private: {
+    screenW: 466,
+    screenH: 466,
+    screenShape: "circle",
+    currentLevel: 1,
+    totalLevels: LEVEL_COUNT,
+    unlockedCount: 1,
+    clearedMap: {},
+    bgColor: "#7b4b72",
+    frameBorderColor: "#5a3352",
+    frame: {x: 8, y: 8, w: 450, h: 450, borderRadius: 225, borderWidth: 3},
+    hud: {
+      menuBtn: {x: 130, y: 40, w: 36, h: 36},
+      menuRadius: 18,
+      levelPill: {x: 174, y: 42, w: 76, h: 32},
+      pillRadius: 16,
+      undoBtn: {x: 236, y: 40, w: 36, h: 36},
+      resetBtn: {x: 280, y: 40, w: 36, h: 36},
+      zoomBtn: {x: 215, y: 390, w: 36, h: 36},
+      showZoom: false,
+      iconSize: 21,
+      menuIconSize: 19,
+      fontSize: 18
+    },
+    viewport: {x: 12, y: 82, w: 442, h: 302, radius: 0},
+    boardCanvas: {left: 0, top: 0, w: 0, h: 0, radius: 12},
+    boardMatColor: "rgba(255, 255, 255, 0.14)",
+    scrollBarH: {visible: false, x: 0, y: 0, w: 120, h: 4, thumbOffset: 0, thumbLen: 40},
+    scrollBarV: {visible: false, x: 0, y: 0, w: 4, h: 120, thumbOffset: 0, thumbLen: 40},
+    stars: [],
+    railTiles: [],
+    renderBlocks: [],
+    blastMarks: [],
+    goalSprite: {visible: false, left: 0, top: 0, size: 48},
+    cursorSprite: {visible: false, left: 0, top: 0, size: 48},
+    canUndo: false,
+    zoomed: false,
+    showPanHint: false,
+    panHintBox: {x: 0, y: 0, w: 120},
+    showWinBanner: false,
+    winBannerBox: {x: 169, y: 374, w: 128},
+    showMenu: false,
+    showAllClear: false,
+    toastVisible: false,
+    toastText: "再滑返回",
+    toastBox: {x: 145, y: 380, w: 176},
+    menuBox: {
+      x: 85,
+      y: 87,
+      w: 296,
+      pad: 12,
+      cols: 4,
+      gridW: 272,
+      gridH: 192,
+      rowH: 48,
+      cellW: 60,
+      cellH: 40,
+      cellMargin: 4,
+      titleSize: 19,
+      numSize: 18,
+      actionW: 84,
+      actionFont: 15,
+      closeH: 36
+    },
+    clearBox: {
+      w: 270,
+      pad: 18,
+      icon: 68,
+      titleSize: 28,
+      subSize: 18,
+      btnW: 74,
+      btnH: 40,
+      btnFont: 16,
+      btnMargin: 4
+    },
+    levelRows: []
+  },
+
+  onInit() {
+    this._gameState = null
+    this._layout = null
+    this._undoStack = []
+    this._timers = []
+    this._animToken = 0
+    this._isBusy = false
+    this._panX = 0
+    this._panY = 0
+    this._zoomPref = null
+    this._railAnim = null
+    this._cursorGrid = null
+    this._blasts = []
+    this._touch = {active: false, startX: 0, startY: 0, startPanX: 0, startPanY: 0, moved: false}
+    this._lastBackTs = 0
+    this._panHintShown = false
+    this._initMenuHandled = false
+    this._toastTimer = null
+    this._pendingManualPistonId = null
+    this._pendingChain = false
+    this._pendingInitChain = false
+    this._pendingWinAdvance = false
+    this._pendingLightLostToast = false
+    this._chainSeen = null
+
+    this.initStars()
+    this.loadDeviceAndProgress()
+  },
+
+  onShow() {
+    this._touch.active = false
+    this._touch.moved = false
+    if (this._pendingWinAdvance && !this.showMenu && !this.showAllClear) {
+      this._pendingWinAdvance = false
+      this.advanceAfterWin()
+      return
+    }
+    if (this._gameState) {
+      this.refreshSprites()
+    }
+    if (this._pendingLightLostToast) {
+      this._pendingLightLostToast = false
+      this.showToast("灯泡被炸毁，请撤销", 2200)
+    }
+  },
+
+  onHide() {
+    const wasInit = this._pendingInitChain
+    const hadInFlight = Boolean(
+      this._pendingManualPistonId || this._pendingChain || this._pendingInitChain
+    )
+    this.clearAllTimers()
+    this._toastTimer = null
+    this._animToken += 1
+    this.toastVisible = false
+    this.showWinBanner = false
+    this._isBusy = false
+    this._railAnim = null
+    this._cursorGrid = null
+    this._blasts = []
+    this._touch.active = false
+    this._touch.moved = false
+
+    if (this._gameState && hadInFlight) {
+      const settled = settleStateSync(this._gameState, this._pendingManualPistonId)
+      this._gameState = settled.state
+      this._pendingManualPistonId = null
+      this._pendingChain = false
+      this._pendingInitChain = false
+      this._chainSeen = null
+      if (!wasInit && this._gameState.won) {
+        this.clearedMap[this.currentLevel] = true
+        this.unlockedCount = countUnlockedLevels(this.clearedMap, LEVEL_COUNT)
+        const nextLevel = Math.min(LEVEL_COUNT, this.currentLevel + 1)
+        this.saveProgress(nextLevel)
+        this._pendingWinAdvance = !this.showMenu
+        if (this.showMenu) {
+          this.buildLevelItems()
+        }
+      } else if (!wasInit && !hasLightBlock(this._gameState)) {
+        this._pendingLightLostToast = true
+      }
+      this.refreshSprites()
+    }
+  },
+
+  onDestroy() {
+    this.clearAllTimers()
+    this._toastTimer = null
+    triggerGC()
+  },
+
+  onBackPress() {
+    if (this.showMenu) {
+      this.showMenu = false
+      return true
+    }
+    if (this.showAllClear) {
+      this.showAllClear = false
+      return true
+    }
+    const now = Date.now()
+    if (now - this._lastBackTs < 2000) {
+      return false
+    }
+    this._lastBackTs = now
+    this.showToast("再滑返回", 1800)
+    return true
+  },
+
+  showToast(text, durationMs) {
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer)
+      this._timers = this._timers.filter((t) => t !== this._toastTimer)
+      this._toastTimer = null
+    }
+    this.toastText = text
+    this.toastVisible = true
+    const timerId = this.scheduleTimer(() => {
+      if (this._toastTimer === timerId) {
+        this._toastTimer = null
+        this.toastVisible = false
+      }
+    }, durationMs || 1600)
+    this._toastTimer = timerId
+  },
+
+  scheduleTimer(fn, delayMs) {
+    const id = setTimeout(() => {
+      this._timers = this._timers.filter((t) => t !== id)
+      fn()
+    }, delayMs)
+    this._timers.push(id)
+    return id
+  },
+
+  clearAllTimers() {
+    for (let i = 0; i < this._timers.length; i++) {
+      clearTimeout(this._timers[i])
+    }
+    this._timers = []
+  },
+
+  vibrateSafe(mode) {
+    if (mode === "long") sbVibrateLong()
+    else sbVibrateShort()
+  },
+
+  initStars() {
+    const list = []
+    for (let i = 0; i < STAR_SEEDS.length; i++) {
+      const s = STAR_SEEDS[i]
+      list.push({
+        id: "st" + i,
+        x: Math.round(s[0] * this.screenW),
+        y: Math.round(s[1] * this.screenH),
+        s: s[2],
+        o: s[3]
+      })
+    }
+    this.stars = list
+  },
+
+  loadDeviceAndProgress() {
+    let loadedStarted = false
+    const startWithStorage = () => {
+      if (loadedStarted) return
+      loadedStarted = true
+      this.initStars()
+      this.loadProgressThenStart()
+    }
+
+    try {
+      device.getInfo({
+        success: (ret) => {
+          if (ret && ret.screenWidth > 0 && ret.screenHeight > 0) {
+            this.screenW = ret.screenWidth
+            this.screenH = ret.screenHeight
+          }
+          if (ret && ret.screenShape) {
+            this.screenShape = ret.screenShape
+          }
+          startWithStorage()
+        },
+        fail: () => {
+          startWithStorage()
+        }
+      })
+    } catch (e) {
+      startWithStorage()
+    }
+  },
+
+  loadProgressThenStart() {
+    let doneCount = 0
+    let savedLevel = 1
+    let savedCleared = {}
+
+    const finishLoad = () => {
+      doneCount += 1
+      if (doneCount < 2) return
+      this.clearedMap = savedCleared
+      this.unlockedCount = countUnlockedLevels(savedCleared, LEVEL_COUNT)
+      const lvl = resolveResumeLevel(savedLevel, savedCleared, LEVEL_COUNT)
+      this.loadLevel(lvl)
+      if (!this._initMenuHandled && (this.initMenu === true || this.initMenu === "true")) {
+        this._initMenuHandled = true
+        this.openMenuModal()
+      }
+    }
+
+    try {
+      storage.get({
+        key: STORAGE_KEY_LEVEL,
+        success: (val) => {
+          const parsed = parseInt(val, 10)
+          if (!isNaN(parsed) && parsed >= 1 && parsed <= LEVEL_COUNT) {
+            savedLevel = parsed
+          }
+          finishLoad()
+        },
+        fail: () => finishLoad()
+      })
+    } catch (e) {
+      finishLoad()
+    }
+
+    try {
+      storage.get({
+        key: STORAGE_KEY_CLEARED,
+        success: (val) => {
+          savedCleared = parseClearedMap(val, LEVEL_COUNT)
+          finishLoad()
+        },
+        fail: () => finishLoad()
+      })
+    } catch (e) {
+      finishLoad()
+    }
+  },
+
+  saveProgress(levelOverride) {
+    const levelToSave =
+      typeof levelOverride === "number" && levelOverride >= 1 && levelOverride <= LEVEL_COUNT
+        ? levelOverride
+        : this.currentLevel
+    try {
+      storage.set({
+        key: STORAGE_KEY_LEVEL,
+        value: String(levelToSave),
+        fail: () => {}
+      })
+    } catch (e) {
+      // Ignore storage error
+    }
+    try {
+      const ids = Object.keys(this.clearedMap)
+        .filter((k) => this.clearedMap[k])
+        .map((k) => parseInt(k, 10))
+      storage.set({
+        key: STORAGE_KEY_CLEARED,
+        value: JSON.stringify(ids),
+        fail: () => {}
+      })
+    } catch (e) {
+      // Ignore storage error
+    }
+  },
+
+  loadLevel(levelNum) {
+    this.clearAllTimers()
+    this._toastTimer = null
+    this.toastVisible = false
+    this._animToken += 1
+    const token = this._animToken
+
+    if (!isLevelUnlocked(levelNum, this.clearedMap, LEVEL_COUNT)) {
+      levelNum = getSequentialUnlocked(this.clearedMap, LEVEL_COUNT)
+    }
+
+    const def = getLevelById(levelNum)
+    this.currentLevel = def.id
+    this.showMenu = false
+    this.showAllClear = false
+    this.showWinBanner = false
+    this._undoStack = []
+    this.canUndo = false
+    this._railAnim = null
+    this._cursorGrid = null
+    this._blasts = []
+    this._panX = 0
+    this._panY = 0
+    this._zoomPref = null
+    this._isBusy = false
+    this._pendingManualPistonId = null
+    this._pendingChain = false
+    this._pendingInitChain = false
+    this._pendingWinAdvance = false
+    this._pendingLightLostToast = false
+    this._chainSeen = null
+
+    this._gameState = createLevelState(def)
+    this.recomputeLayoutAndRender()
+    this.saveProgress()
+
+    if (this._layout && (this._layout.maxPanX > 0 || this._layout.maxPanY > 0) && !this._panHintShown) {
+      this._panHintShown = true
+      this.showPanHint = true
+      this.scheduleTimer(() => {
+        this.showPanHint = false
+      }, 2200)
+    }
+
+    // Play initial auto-extend for electric pistons just like the video
+    this._isBusy = true
+    this._pendingInitChain = true
+    this.scheduleTimer(() => {
+      if (token !== this._animToken) return
+      this.runChainStep(token, 0, true)
+    }, 180)
+  },
+
+  recomputeLayoutAndRender() {
+    if (!this._gameState) return
+    const state = this._gameState
+    const layout = computeLayout(
+      this.screenW,
+      this.screenH,
+      this.screenShape,
+      state.bounds,
+      this._zoomPref
+    )
+    this._layout = layout
+    this.zoomed = layout.zoomed
+
+    const clamped = clampPan(this._panX, this._panY, layout)
+    this._panX = clamped.panX
+    this._panY = clamped.panY
+
+    const theme = THEMES[state.theme] || THEMES.purple
+    this.bgColor = theme.bg.toLowerCase()
+    this.frameBorderColor = state.won ? "#5ce65c" : theme.border.toLowerCase()
+    this.frame = layout.frame
+
+    const btnSize = layout.hud.btnSize
+    this.hud = {
+      menuBtn: layout.hud.menuBtn,
+      menuRadius: Math.floor(btnSize / 2),
+      levelPill: layout.hud.levelPill,
+      pillRadius: Math.floor(layout.hud.levelPill.h / 2),
+      undoBtn: layout.hud.undoBtn,
+      resetBtn: layout.hud.resetBtn,
+      zoomBtn: layout.hud.zoomBtn || {x: -100, y: -100, w: btnSize, h: btnSize},
+      showZoom: Boolean(layout.hud.zoomBtn),
+      iconSize: Math.round(btnSize * 0.58),
+      menuIconSize: Math.round(btnSize * 0.54),
+      fontSize: layout.mode === "pill" ? 14 : 16
+    }
+
+    this.viewport = layout.viewport
+    this.panHintBox = {
+      x: Math.round((this.screenW - 118) / 2),
+      y: layout.viewport.y + 6,
+      w: 118
+    }
+    const winW = Math.min(this.screenW - 40, 128)
+    this.winBannerBox = {
+      x: Math.round((this.screenW - winW) / 2),
+      y: Math.min(this.screenH - 68, layout.safeRect.bottomHudY - 40),
+      w: winW
+    }
+    const toastW = Math.min(this.screenW - 24, 176)
+    this.toastBox = {
+      x: Math.round((this.screenW - toastW) / 2),
+      y: Math.min(this.screenH - 64, layout.safeRect.bottomHudY - 36),
+      w: toastW
+    }
+
+    this.updateOverlayMetrics(layout)
+    this.refreshSprites()
+  },
+
+  updateOverlayMetrics(layout) {
+    const W = this.screenW
+    const H = this.screenH
+    if (layout.mode === "pill") {
+      const cardW = W - 20
+      const pad = 8
+      const gridW = cardW - pad * 2
+      const cellMargin = 3
+      const cellW = Math.floor(gridW / 3) - cellMargin * 2
+      const cellH = 36
+      const rowH = cellH + cellMargin * 2
+      const gridH = Math.min(210, H - Math.round(W * 0.48) - 120)
+      const estH = pad * 2 + 28 + gridH + 44
+      this.menuBox = {
+        x: Math.round((W - cardW) / 2),
+        y: Math.round((H - estH) / 2),
+        w: cardW,
+        pad: pad,
+        cols: 3,
+        gridW: gridW,
+        gridH: gridH,
+        rowH: rowH,
+        cellW: cellW,
+        cellH: cellH,
+        cellMargin: cellMargin,
+        titleSize: 16,
+        numSize: 16,
+        actionW: Math.floor((gridW - 16) / 3),
+        actionFont: 13,
+        closeH: 34
+      }
+      const clearW = W - 20
+      const clearPad = 8
+      this.clearBox = {
+        w: clearW,
+        pad: clearPad,
+        icon: 50,
+        titleSize: 22,
+        subSize: 15,
+        btnW: Math.floor((clearW - clearPad * 2 - 20) / 3),
+        btnH: 34,
+        btnFont: 13,
+        btnMargin: 3
+      }
+    } else if (layout.mode === "circle") {
+      const cardW = Math.min(296, Math.round(W * 0.65))
+      const pad = 12
+      const gridW = cardW - pad * 2
+      const cellMargin = 4
+      const cellW = Math.floor(gridW / 4) - cellMargin * 2
+      const cellH = 40
+      const rowH = cellH + cellMargin * 2
+      const gridH = 192
+      const estH = pad * 2 + 30 + gridH + 46
+      this.menuBox = {
+        x: Math.round((W - cardW) / 2),
+        y: Math.round((H - estH) / 2),
+        w: cardW,
+        pad: pad,
+        cols: 4,
+        gridW: gridW,
+        gridH: gridH,
+        rowH: rowH,
+        cellW: cellW,
+        cellH: cellH,
+        cellMargin: cellMargin,
+        titleSize: 19,
+        numSize: 18,
+        actionW: Math.floor((gridW - 20) / 3),
+        actionFont: 15,
+        closeH: 36
+      }
+      const clearW = Math.min(286, Math.round(W * 0.63))
+      const clearPad = 14
+      this.clearBox = {
+        w: clearW,
+        pad: clearPad,
+        icon: 62,
+        titleSize: 25,
+        subSize: 17,
+        btnW: Math.floor((clearW - clearPad * 2 - 24) / 3),
+        btnH: 38,
+        btnFont: 15,
+        btnMargin: 4
+      }
+    } else {
+      const cardW = Math.min(320, W - 32)
+      const pad = 12
+      const gridW = cardW - pad * 2
+      const cellMargin = 4
+      const cellW = Math.floor(gridW / 4) - cellMargin * 2
+      const cellH = 42
+      const rowH = cellH + cellMargin * 2
+      const gridH = Math.min(216, H - 170)
+      const estH = pad * 2 + 32 + gridH + 48
+      this.menuBox = {
+        x: Math.round((W - cardW) / 2),
+        y: Math.round((H - estH) / 2),
+        w: cardW,
+        pad: pad,
+        cols: 4,
+        gridW: gridW,
+        gridH: gridH,
+        rowH: rowH,
+        cellW: cellW,
+        cellH: cellH,
+        cellMargin: cellMargin,
+        titleSize: 20,
+        numSize: 18,
+        actionW: Math.floor((gridW - 20) / 3),
+        actionFont: 16,
+        closeH: 38
+      }
+      const clearW = Math.min(296, W - 32)
+      const clearPad = 14
+      this.clearBox = {
+        w: clearW,
+        pad: clearPad,
+        icon: 64,
+        titleSize: 26,
+        subSize: 18,
+        btnW: Math.floor((clearW - clearPad * 2 - 24) / 3),
+        btnH: 40,
+        btnFont: 16,
+        btnMargin: 4
+      }
+    }
+    if (this.showMenu) {
+      this.buildLevelItems()
+    }
+  },
+
+  updatePanTransform() {
+    const layout = this._layout
+    if (!layout) return
+    const t = layout.tileSize
+    const matPad = layout.matPad
+    const vp = layout.viewport
+    const ox = layout.boardBaseX + this._panX
+    const oy = layout.boardBaseY + this._panY
+
+    this.boardCanvas = {
+      left: ox - matPad - vp.x,
+      top: oy - matPad - vp.y,
+      w: layout.boardW + matPad * 2,
+      h: layout.boardH + matPad * 2,
+      radius: Math.max(10, Math.round(t * 0.22))
+    }
+
+    if (layout.maxPanX > 0) {
+      const trackW = Math.round(vp.w * (layout.mode === "circle" ? 0.34 : 0.44))
+      const visibleRatio = Math.min(1, vp.w / Math.max(1, layout.boardW))
+      const thumbLen = Math.max(24, Math.min(trackW - 8, Math.round(trackW * visibleRatio)))
+      const rawProgX = (layout.maxPanX - this._panX) / (layout.maxPanX * 2)
+      const progressX = Math.max(0, Math.min(1, rawProgX))
+      this.scrollBarH = {
+        visible: true,
+        x: Math.round((this.screenW - trackW) / 2),
+        y: vp.y + vp.h - 6,
+        w: trackW,
+        h: 4,
+        thumbOffset: Math.round(progressX * (trackW - thumbLen)),
+        thumbLen: thumbLen
+      }
+    } else {
+      this.scrollBarH = {visible: false, x: 0, y: 0, w: 120, h: 4, thumbOffset: 0, thumbLen: 40}
+    }
+
+    if (layout.maxPanY > 0) {
+      const trackH = Math.round(vp.h * (layout.mode === "circle" ? 0.34 : 0.42))
+      const visibleRatio = Math.min(1, vp.h / Math.max(1, layout.boardH))
+      const thumbLen = Math.max(24, Math.min(trackH - 8, Math.round(trackH * visibleRatio)))
+      const rawProgY = (layout.maxPanY - this._panY) / (layout.maxPanY * 2)
+      const progressY = Math.max(0, Math.min(1, rawProgY))
+      this.scrollBarV = {
+        visible: true,
+        x: vp.x + vp.w - (layout.mode === "circle" ? 10 : 6),
+        y: Math.round(vp.y + (vp.h - trackH) / 2),
+        w: 4,
+        h: trackH,
+        thumbOffset: Math.round(progressY * (trackH - thumbLen)),
+        thumbLen: thumbLen
+      }
+    } else {
+      this.scrollBarV = {visible: false, x: 0, y: 0, w: 4, h: 120, thumbOffset: 0, thumbLen: 40}
+    }
+  },
+
+  refreshSprites() {
+    const state = this._gameState
+    const layout = this._layout
+    if (!state || !layout) return
+
+    const t = layout.tileSize
+    const pad = layout.matPad
+
+    const theme = THEMES[state.theme] || THEMES.purple
+    this.frameBorderColor = state.won ? "#5ce65c" : theme.border.toLowerCase()
+    this.boardMatColor = state.won ? "rgba(92, 230, 92, 0.65)" : "rgba(255, 255, 255, 0.14)"
+    this.updatePanTransform()
+
+    const rawRails = getRailTileSpecs(state)
+    const railsOut = []
+    for (let i = 0; i < rawRails.length; i++) {
+      const r = rawRails[i]
+      railsOut.push({
+        key: r.key,
+        src: r.src,
+        left: pad + r.x * t,
+        top: pad + r.y * t,
+        size: t
+      })
+    }
+    this.railTiles = railsOut
+
+    this.goalSprite = {
+      visible: !state.lit,
+      left: pad + state.goal.x * t,
+      top: pad + state.goal.y * t,
+      size: t
+    }
+
+    const blocksOut = []
+    for (let i = 0; i < state.blocks.length; i++) {
+      const b = state.blocks[i]
+      let bx = b.x
+      let by = b.y
+      if (this._railAnim && this._railAnim.blockId === b.id) {
+        bx = this._railAnim.x
+        by = this._railAnim.y
+      }
+      blocksOut.push({
+        uid: b.id + "_body",
+        src: getSpriteForBlock(b, state.lit),
+        left: pad + bx * t,
+        top: pad + by * t,
+        size: t
+      })
+      if (b.type === "piston" && b.extended) {
+        const d = DIRS[b.dir]
+        blocksOut.push({
+          uid: b.id + "_head",
+          src: getPistonHeadSprite(b),
+          left: pad + (bx + d.dx) * t,
+          top: pad + (by + d.dy) * t,
+          size: t
+        })
+      }
+    }
+    this.renderBlocks = blocksOut
+
+    const blastsOut = []
+    for (let i = 0; i < this._blasts.length; i++) {
+      const bm = this._blasts[i]
+      blastsOut.push({
+        key: "bm_" + i + "_" + bm.x + "_" + bm.y,
+        left: pad + bm.x * t,
+        top: pad + bm.y * t,
+        size: t
+      })
+    }
+    this.blastMarks = blastsOut
+
+    if (this._cursorGrid) {
+      this.cursorSprite = {
+        visible: true,
+        left: pad + this._cursorGrid.x * t,
+        top: pad + this._cursorGrid.y * t,
+        size: t
+      }
+    } else {
+      this.cursorSprite = {visible: false, left: 0, top: 0, size: t}
+    }
+  },
+
+  extractTouchPoint(e) {
+    const list =
+      (e && e.changedTouches && e.changedTouches.length > 0 && e.changedTouches) ||
+      (e && e.touches && e.touches.length > 0 && e.touches)
+    if (!list || !list[0]) return null
+    const pt = list[0]
+    const x =
+      typeof pt.clientX === "number"
+        ? pt.clientX
+        : typeof pt.pageX === "number"
+        ? pt.pageX
+        : pt.offsetX || 0
+    const y =
+      typeof pt.clientY === "number"
+        ? pt.clientY
+        : typeof pt.pageY === "number"
+        ? pt.pageY
+        : pt.offsetY || 0
+    return {x: x, y: y}
+  },
+
+  onBoardTouchStart(e) {
+    if (this.showMenu || this.showAllClear) return
+    const pt = this.extractTouchPoint(e)
+    if (!pt) return
+    this._touch = {
+      active: true,
+      startX: pt.x,
+      startY: pt.y,
+      startPanX: this._panX,
+      startPanY: this._panY,
+      moved: false
+    }
+  },
+
+  onBoardTouchMove(e) {
+    if (!this._touch.active || !this._layout) return
+    if (this._layout.maxPanX === 0 && this._layout.maxPanY === 0) return
+    const pt = this.extractTouchPoint(e)
+    if (!pt) return
+    const dx = pt.x - this._touch.startX
+    const dy = pt.y - this._touch.startY
+    if (!this._touch.moved && dx * dx + dy * dy > 64) {
+      this._touch.moved = true
+      this.showPanHint = false
+    }
+    if (this._touch.moved) {
+      const nextPan = clampPan(this._touch.startPanX + dx, this._touch.startPanY + dy, this._layout)
+      if (nextPan.panX !== this._panX || nextPan.panY !== this._panY) {
+        this._panX = nextPan.panX
+        this._panY = nextPan.panY
+        this.updatePanTransform()
+      }
+    }
+  },
+
+  onBoardTouchEnd(e) {
+    if (!this._touch.active) return
+    const wasMoved = this._touch.moved
+    this._touch.active = false
+    if (wasMoved || !this._layout || !this._gameState) return
+
+    const pt = this.extractTouchPoint(e) || {x: this._touch.startX, y: this._touch.startY}
+
+    if (this._gameState.won) {
+      this.advanceAfterWin()
+      return
+    }
+
+    const vp = this._layout.viewport
+    if (pt.x < vp.x || pt.x > vp.x + vp.w || pt.y < vp.y || pt.y > vp.y + vp.h) {
+      return
+    }
+
+    const grid = screenToGrid(pt.x, pt.y, this._layout, this._panX, this._panY)
+    this.handleCellTap(grid.gx, grid.gy)
+  },
+
+  onBoardTouchCancel() {
+    this._touch.active = false
+    this._touch.moved = false
+  },
+
+  handleCellTap(gx, gy) {
+    if (this._isBusy || !this._gameState || this._gameState.won) return
+    const tap = beginManualTap(this._gameState, gx, gy)
+    if (!tap.valid) return
+
+    const willMutate = Boolean(
+      tap.events.extended || (tap.events.blasts && tap.events.blasts.length > 0)
+    )
+    if (willMutate) {
+      const prevSnapshot = cloneState(this._gameState)
+      this._undoStack.push(prevSnapshot)
+      if (this._undoStack.length > MAX_UNDO) {
+        this._undoStack.shift()
+      }
+      this.canUndo = true
+    }
+
+    this._animToken += 1
+    const token = this._animToken
+    this._isBusy = true
+
+    this._cursorGrid = {x: gx, y: gy}
+    this.scheduleTimer(() => {
+      if (token !== this._animToken) return
+      this._cursorGrid = null
+      this.refreshSprites()
+    }, 180)
+
+    this.vibrateSafe(tap.events.blasts.length > 0 ? "long" : "short")
+
+    const afterExtend = () => {
+      if (token !== this._animToken) return
+      if (tap.events.extended) {
+        const ret = finishManualRetract(this._gameState, tap.pistonId)
+        this._gameState = ret.nextState
+        this._pendingManualPistonId = null
+        this._pendingChain = true
+        this.handleStepEvents(token, ret.events, () => {
+          this.scheduleTimer(() => {
+            if (token !== this._animToken) return
+            this.runChainStep(token, 0, false)
+          }, 90)
+        })
+      } else {
+        this.runChainStep(token, 0, false)
+      }
+    }
+
+    this._gameState = tap.nextState
+    if (tap.events.extended) {
+      this._pendingManualPistonId = tap.pistonId
+      this._pendingChain = false
+    } else {
+      this._pendingManualPistonId = null
+      this._pendingChain = true
+    }
+    this.handleStepEvents(token, tap.events, () => {
+      if (tap.events.extended && !tap.events.railRide) {
+        this.scheduleTimer(afterExtend, 130)
+      } else {
+        afterExtend()
+      }
+    })
+  },
+
+  handleStepEvents(token, events, onDone) {
+    if (token !== this._animToken) return
+    if (events.blasts && events.blasts.length > 0) {
+      this._blasts = events.blasts
+      this.vibrateSafe("long")
+      this.refreshSprites()
+      this.scheduleTimer(() => {
+        if (token !== this._animToken) return
+        this._blasts = []
+        this.refreshSprites()
+        onDone()
+      }, 240)
+      return
+    }
+    if (events.railRide && events.railRide.steps && events.railRide.steps.length > 0) {
+      this.animateRailRide(token, events.railRide, onDone)
+      return
+    }
+    this.refreshSprites()
+    onDone()
+  },
+
+  animateRailRide(token, railRide, onDone) {
+    const steps = railRide.steps
+    let idx = 0
+    const tick = () => {
+      if (token !== this._animToken) return
+      if (idx >= steps.length) {
+        this._railAnim = null
+        this.refreshSprites()
+        onDone()
+        return
+      }
+      this._railAnim = {
+        blockId: railRide.blockId,
+        x: steps[idx][0],
+        y: steps[idx][1]
+      }
+      this.refreshSprites()
+      idx += 1
+      this.scheduleTimer(tick, 75)
+    }
+    tick()
+  },
+
+  runChainStep(token, depth, isInit) {
+    if (token !== this._animToken) return
+    if (depth === 0) {
+      this._chainSeen = {}
+      this._chainSeen[getStateKey(this._gameState)] = true
+    }
+    if (depth >= 32) {
+      this._chainSeen = null
+      this.finishMove(token, isInit)
+      return
+    }
+    const step = stepChainReaction(this._gameState)
+    if (!step.changed) {
+      this._chainSeen = null
+      this.finishMove(token, isInit)
+      return
+    }
+    const nextKey = getStateKey(step.nextState)
+    if (this._chainSeen && this._chainSeen[nextKey]) {
+      this._chainSeen = null
+      this.finishMove(token, isInit)
+      if (!isInit) {
+        this.showToast("电路循环已自动停止", 1800)
+      }
+      return
+    }
+    if (this._chainSeen) {
+      this._chainSeen[nextKey] = true
+    }
+    this._gameState = step.nextState
+    this.handleStepEvents(token, step.events, () => {
+      this.scheduleTimer(() => {
+        if (token !== this._animToken) return
+        this.runChainStep(token, depth + 1, isInit)
+      }, 130)
+    })
+  },
+
+  finishMove(token, isInit) {
+    if (token !== this._animToken) return
+    this._gameState = checkVictory(this._gameState)
+    this._isBusy = false
+    this._pendingManualPistonId = null
+    this._pendingChain = false
+    this._pendingInitChain = false
+    this._chainSeen = null
+    this.refreshSprites()
+
+    if (!isInit && !this._gameState.won && !hasLightBlock(this._gameState)) {
+      this.showToast("灯泡被炸毁，请撤销", 2200)
+      return
+    }
+
+    if (!isInit && this._gameState.won) {
+      this.vibrateSafe("long")
+      this.clearedMap[this.currentLevel] = true
+      this.unlockedCount = countUnlockedLevels(this.clearedMap, LEVEL_COUNT)
+      const nextLevel = Math.min(LEVEL_COUNT, this.currentLevel + 1)
+      this.saveProgress(nextLevel)
+      if (this.showMenu) {
+        this._pendingWinAdvance = false
+        this.buildLevelItems()
+      } else {
+        this.showWinBanner = true
+        this._pendingWinAdvance = true
+        this.scheduleTimer(() => {
+          if (token !== this._animToken || this.showMenu) return
+          this._pendingWinAdvance = false
+          this.advanceAfterWin()
+        }, 1050)
+      }
+    }
+  },
+
+  advanceAfterWin() {
+    this._pendingWinAdvance = false
+    this.showWinBanner = false
+    if (this.currentLevel < LEVEL_COUNT) {
+      this.loadLevel(this.currentLevel + 1)
+    } else {
+      this.clearAllTimers()
+      this._animToken += 1
+      this.showAllClear = true
+    }
+  },
+
+  onUndo() {
+    if (!this._undoStack.length) return
+    this.clearAllTimers()
+    this._toastTimer = null
+    this.toastVisible = false
+    this._animToken += 1
+    this.showWinBanner = false
+    this._isBusy = false
+    this._railAnim = null
+    this._cursorGrid = null
+    this._blasts = []
+    this._pendingManualPistonId = null
+    this._pendingChain = false
+    this._pendingInitChain = false
+    this._pendingWinAdvance = false
+    this._pendingLightLostToast = false
+    this._chainSeen = null
+    this._gameState = this._undoStack.pop()
+    this.canUndo = this._undoStack.length > 0
+    this.vibrateSafe("short")
+    this.refreshSprites()
+  },
+
+  onReset() {
+    this.vibrateSafe("short")
+    this.loadLevel(this.currentLevel)
+  },
+
+  onToggleZoom() {
+    if (!this._layout || !this._layout.canZoomToggle) return
+    this._zoomPref = !this._layout.zoomed
+    this._panX = 0
+    this._panY = 0
+    this.showPanHint = false
+    this.vibrateSafe("short")
+    this.recomputeLayoutAndRender()
+  },
+
+  buildLevelItems() {
+    this.unlockedCount = countUnlockedLevels(this.clearedMap, LEVEL_COUNT)
+    const cols = this.menuBox.cols || 4
+    const rows = []
+    let curRow = null
+    for (let i = 0; i < LEVEL_COUNT; i++) {
+      if (i % cols === 0) {
+        curRow = {
+          id: "r" + Math.floor(i / cols),
+          items: []
+        }
+        rows.push(curRow)
+      }
+      const num = i + 1
+      const isCur = num === this.currentLevel
+      const isDone = Boolean(this.clearedMap[num])
+      const isUnlocked = isLevelUnlocked(num, this.clearedMap, LEVEL_COUNT)
+      let bg = "#171a26"
+      let border = "#2c3247"
+      let color = "#5c647a"
+      let opacity = 0.62
+      if (isDone) {
+        bg = "#f5b041"
+        border = isCur ? "#fff" : "#b87618"
+        color = "#1e1e24"
+        opacity = 1
+      } else if (isUnlocked) {
+        bg = "#4c72f0"
+        border = isCur ? "#ffe885" : "#2d4bb5"
+        color = "#fff"
+        opacity = 1
+      }
+      curRow.items.push({
+        num: num,
+        bg: bg,
+        border: border,
+        color: color,
+        opacity: opacity,
+        locked: !isUnlocked
+      })
+    }
+    this.levelRows = rows
+  },
+
+  openMenuModal() {
+    this._touch.active = false
+    this._touch.moved = false
+    if (this._pendingWinAdvance) {
+      this.clearAllTimers()
+      this._toastTimer = null
+      this.toastVisible = false
+      this._animToken += 1
+      this.showWinBanner = false
+      this._pendingWinAdvance = false
+    }
+    this.buildLevelItems()
+    this.showMenu = true
+  },
+
+  closeMenu() {
+    this.showMenu = false
+  },
+
+  selectLevel(num) {
+    if (!isLevelUnlocked(num, this.clearedMap, LEVEL_COUNT)) {
+      this.vibrateSafe("short")
+      this.showToast("需先通关前置关卡", 1500)
+      return
+    }
+    this.showMenu = false
+    this.vibrateSafe("short")
+    this.loadLevel(num)
+  },
+
+  onReplayAll() {
+    this.showAllClear = false
+    this.loadLevel(1)
+  },
+
+  onOpenMenuFromClear() {
+    this.showAllClear = false
+    this.openMenuModal()
+  },
+
+  onOpenGuide() {
+    this.showMenu = false
+    this.vibrateSafe("short")
+    router.push({
+      uri: "/pages/pight-guide",
+      params: {fromGame: "true"}
+    })
+  },
+
+  onGoHome() {
+    this.showMenu = false
+    this.showAllClear = false
+    this.vibrateSafe("short")
+    router.back()
+  }
+}
+</script>
+
+<style>
+.root {
+  position: relative;
+}
+
+.layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.star {
+  position: absolute;
+  background-color: #fff;
+  border-radius: 2px;
+}
+
+.frame {
+  position: absolute;
+  border-style: dashed;
+}
+
+.sprite {
+  position: absolute;
+}
+
+.board-viewport {
+  position: absolute;
+}
+
+.board-canvas {
+  position: absolute;
+}
+
+.scroll-track {
+  position: absolute;
+  background-color: rgba(255, 255, 255, 0.18);
+  border-radius: 2px;
+}
+
+.scroll-thumb {
+  position: absolute;
+  background-color: rgba(255, 255, 255, 0.78);
+  border-radius: 2px;
+}
+
+.board-mat {
+  position: absolute;
+  background-color: rgba(18, 20, 32, 0.24);
+  border-style: solid;
+  border-width: 2px;
+}
+
+.menu-dot {
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(20, 22, 34, 0.56);
+  border-color: rgba(255, 255, 255, 0.28);
+  border-style: solid;
+  border-width: 2px;
+}
+
+.level-pill {
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(20, 22, 34, 0.56);
+  border-color: rgba(255, 255, 255, 0.28);
+  border-style: solid;
+  border-width: 2px;
+}
+
+.level-text {
+  font-weight: bold;
+  color: #fff;
+  text-align: center;
+}
+
+.hud-btn {
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(20, 22, 34, 0.56);
+  border-color: rgba(255, 255, 255, 0.28);
+  border-style: solid;
+  border-width: 2px;
+}
+
+.hud-icon {
+  object-fit: contain;
+}
+
+.pan-hint {
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  background-color: rgba(20, 22, 34, 0.72);
+  border-radius: 12px;
+}
+
+.pan-hint-text {
+  font-size: 14px;
+  color: #fff;
+  text-align: center;
+}
+
+.win-banner {
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  background-color: #43b550;
+  border-color: #ffe885;
+  border-radius: 18px;
+  border-style: solid;
+  border-width: 2px;
+}
+
+.win-banner-text {
+  font-size: 17px;
+  font-weight: bold;
+  color: #fff;
+  text-align: center;
+}
+
+.modal-mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.modal-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background-color: rgba(16, 16, 22, 0.78);
+}
+
+.modal-center {
+  position: absolute;
+  top: 0;
+  left: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.menu-card {
+  flex-direction: column;
+  align-items: center;
+  background-color: #1f2332;
+  border-color: #5c6a8c;
+  border-radius: 22px;
+  border-style: solid;
+  border-width: 2px;
+}
+
+.modal-title {
+  flex-shrink: 0;
+  margin-bottom: 8px;
+  font-weight: bold;
+  color: #fff;
+  text-align: center;
+}
+
+.level-scroll {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.level-row {
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.level-cell {
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  border-style: solid;
+  border-width: 2px;
+}
+
+.cell-num {
+  font-weight: bold;
+  text-align: center;
+}
+
+.menu-actions {
+  flex-direction: row;
+  flex-shrink: 0;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.menu-action-btn {
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  border-style: solid;
+  border-width: 2px;
+}
+
+.menu-action-guide {
+  background-color: #4c72f0;
+  border-color: #2d4bb5;
+}
+
+.menu-action-home {
+  background-color: #47b854;
+  border-color: #298234;
+}
+
+.menu-action-close {
+  background-color: #4c5369;
+  border-color: #2f3445;
+}
+
+.close-text {
+  font-weight: bold;
+  color: #fff;
+}
+
+.clear-card {
+  flex-direction: column;
+  align-items: center;
+  background-color: #1f2332;
+  border-color: #f5b041;
+  border-radius: 22px;
+  border-style: solid;
+  border-width: 3px;
+}
+
+.clear-title {
+  margin-top: 8px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.clear-sub-pill {
+  align-items: center;
+  justify-content: center;
+  margin-top: 6px;
+  margin-bottom: 12px;
+  padding: 3px 12px;
+  background-color: rgba(245, 176, 65, 0.16);
+  border-color: rgba(245, 176, 65, 0.45);
+  border-radius: 12px;
+  border-style: solid;
+  border-width: 1px;
+}
+
+.clear-sub {
+  font-weight: bold;
+  color: #ffe885;
+}
+
+.clear-actions {
+  flex-direction: row;
+  justify-content: center;
+}
+
+.action-btn {
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  border-style: solid;
+  border-width: 2px;
+}
+
+.action-primary {
+  background-color: #47b854;
+  border-color: #298234;
+}
+
+.action-secondary {
+  background-color: #4c72f0;
+  border-color: #2d4bb5;
+}
+
+.action-home {
+  background-color: #4c5369;
+  border-color: #2f3445;
+}
+
+.action-text {
+  font-weight: bold;
+  color: #fff;
+}
+
+.toast-box {
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  background-color: rgba(18, 22, 34, 0.92);
+  border-color: rgba(255, 255, 255, 0.25);
+  border-radius: 14px;
+  border-style: solid;
+  border-width: 1px;
+}
+
+.toast-text {
+  font-size: 15px;
+  color: #fff;
+  text-align: center;
+}
+</style>

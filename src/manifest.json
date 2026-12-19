@@ -1,8 +1,8 @@
 {
   "package": "com.lrc.sparkbox",
   "name": "SparkBox",
-  "versionName": "1.0.56",
-  "versionCode": 156,
+  "versionName": "1.0.58",
+  "versionCode": 158,
   "minPlatformVersion": 1000,
   "icon": "/common/logo.png",
   "deviceTypeList": [
@@ -131,6 +131,10 @@
       "pages/notes": {
         "component": "notes",
         "path": "/pages/notes"
+      },
+      "pages/body-battery": {
+        "component": "body-battery",
+        "path": "/pages/body-battery"
       },
       "pages/mood": {
         "component": "mood",
@@ -351,6 +355,18 @@
       "pages/sudoku": {
         "component": "sudoku",
         "path": "/pages/sudoku"
+      },
+      "pages/pight-home": {
+        "component": "pight-home",
+        "path": "/pages/pight-home"
+      },
+      "pages/pight-game": {
+        "component": "pight-game",
+        "path": "/pages/pight-game"
+      },
+      "pages/pight-guide": {
+        "component": "pight-guide",
+        "path": "/pages/pight-guide"
       },
       "pages/collab": {
         "component": "collab",

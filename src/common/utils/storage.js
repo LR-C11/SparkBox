@@ -7,7 +7,7 @@ export const DEFAULT_SETTINGS = {
   haptic: true,
   showRecent: true,
   accentColor: "#0d6eff",
-  pinnedTools: ["calc", "flashlight", "qrcode", "calendar", "notes", "muyu"],
+  pinnedTools: ["pight", "ebook", "calc", "flashlight", "qrcode", "calendar", "notes", "muyu"],
   hiddenTools: [],
   birthYear: 2000,
   birthMonth: 1,
@@ -117,15 +117,16 @@ let settingsSaving = false
 let pendingPatch = null
 let pendingCbs = []
 
+function normSettings(raw, patch) {
+  const next = Object.assign({}, DEFAULT_SETTINGS, raw || {}, patch || {})
+  if (!Array.isArray(next.pinnedTools)) next.pinnedTools = DEFAULT_SETTINGS.pinnedTools.slice()
+  if (!Array.isArray(next.hiddenTools)) next.hiddenTools = []
+  return next
+}
+
 export function loadSettings(cb) {
   getJson("settings", DEFAULT_SETTINGS, (data) => {
-    cachedSettings = Object.assign({}, DEFAULT_SETTINGS, data || {}, pendingPatch || {})
-    if (!Array.isArray(cachedSettings.pinnedTools)) {
-      cachedSettings.pinnedTools = DEFAULT_SETTINGS.pinnedTools.slice()
-    }
-    if (!Array.isArray(cachedSettings.hiddenTools)) {
-      cachedSettings.hiddenTools = []
-    }
+    cachedSettings = normSettings(data, pendingPatch)
     settingsLoaded = true
     if (typeof cb === "function") cb(cachedSettings)
   })
@@ -143,9 +144,7 @@ function flushSettingsQueue() {
   pendingPatch = null
   pendingCbs = []
   getJson("settings", DEFAULT_SETTINGS, (base) => {
-    const next = Object.assign({}, DEFAULT_SETTINGS, base || {}, patch)
-    if (!Array.isArray(next.pinnedTools)) next.pinnedTools = DEFAULT_SETTINGS.pinnedTools.slice()
-    if (!Array.isArray(next.hiddenTools)) next.hiddenTools = []
+    const next = normSettings(base, patch)
     cachedSettings = next
     settingsLoaded = true
     setJson("settings", next, (ok) => {
