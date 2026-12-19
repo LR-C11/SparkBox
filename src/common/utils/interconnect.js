@@ -154,6 +154,7 @@ const BACKUP_KEYS = [
 const listeners = []
 const chunkSessions = {}
 const processedIds = []
+const inFlightIds = Object.create(null)
 let awakeTimer = null
 
 function setSyncScreenAwake(on) {
@@ -344,14 +345,14 @@ function getAppVersionInfo() {
     const info = app && typeof app.getInfo === "function" ? app.getInfo() : null
     if (info && typeof info === "object") {
       return {
-        ver: String(info.versionName || "1.0.46"),
-        verCode: Number(info.versionCode) || 146
+        ver: String(info.versionName || "1.0.56"),
+        verCode: Number(info.versionCode) || 156
       }
     }
   } catch (e) {
     // ignore
   }
-  return {ver: "1.0.46", verCode: 146}
+  return {ver: "1.0.56", verCode: 156}
 }
 
 function buildHelloFields() {
@@ -648,7 +649,7 @@ function handleIncomingRaw(raw) {
     }
     if (msg && typeof msg === "object") {
       if (msg.op) break
-      if (msg.data !== undefined && msg.data !== msg && typeof msg.data === "object") {
+      if (msg.data !== undefined && msg.data !== msg && (typeof msg.data === "object" || typeof msg.data === "string")) {
         msg = msg.data
         continue
       }
@@ -686,6 +687,8 @@ function handleIncomingRaw(raw) {
       sendPacket({op: "ack", id: msg.id || "", ok: true})
       return
     }
+    if (dedupKey && inFlightIds[dedupKey]) return
+    if (dedupKey) inFlightIds[dedupKey] = 1
     const kind = msg.kind || "note"
     const title = msg.title || kindLabel(kind)
     syncState.phase = "syncing"
@@ -695,6 +698,7 @@ function handleIncomingRaw(raw) {
     notify()
 
     applyIncomingPayload(kind, title, msg.data, (ok, summary) => {
+      if (dedupKey) delete inFlightIds[dedupKey]
       if (ok && dedupKey) markProcessed(dedupKey)
       syncState.phase = ok ? "success" : "failed"
       syncState.label = ok ? "同步成功" : "同步失败"
@@ -1095,7 +1099,12 @@ function applyIncomingPayload(kind, title, data, done) {
           provs = merged
         }
       }
-      const next = Object.assign({connMode: "plugin", memoryEnabled: true, autoMemory: true, webSearch: true, kbType: "QWERTY"}, cur, data, {providers: provs})
+      const ws = data.webSearch !== undefined ? data.webSearch !== false : cur.webSearch !== false
+      const ag = data.agentEnabled !== undefined ? data.agentEnabled !== false : cur.agentEnabled !== false
+      const ad = (Array.isArray(cur.agentDenied) ? cur.agentDenied : []).filter((x) => (data.webSearch === undefined || x !== "web_search") && (data.agentEnabled === undefined || x !== "master"))
+      if (data.webSearch !== undefined && !ws) ad.push("web_search")
+      if (data.agentEnabled !== undefined && !ag) ad.push("master")
+      const next = Object.assign({connMode: "plugin", memoryEnabled: true, autoMemory: true, webSearch: true, agentEnabled: true, kbType: "QWERTY"}, cur, data, {webSearch: ws, agentEnabled: ag, agentDenied: ad, providers: provs})
       setJson("ai_config", next, (ok) => done(!!ok, ok ? `AI 配置已更新 (${provs.length}/5)` : "写入失败"))
     })
   }
@@ -1106,7 +1115,7 @@ function applyIncomingPayload(kind, title, data, done) {
     for (let i = 0; i < rawItems.length && incItems.length < 5; i++) {
       const s = rawItems[i]
       if (!s || typeof s !== "object") continue
-      const prompt = String(s.prompt || s.content || "").trim().slice(0, 900)
+      const prompt = String(s.prompt || s.content || "").trim().slice(0, 1250)
       if (!prompt) continue
       incItems.push({
         id: String(s.id || "sk_" + (i + 1)).slice(0, 28),
@@ -1119,7 +1128,8 @@ function applyIncomingPayload(kind, title, data, done) {
     const mode = data && data.mode === "replace" ? "replace" : "merge"
     const incAct = data && Array.isArray(data.activeIds) ? data.activeIds : data && data.activeId ? [data.activeId] : []
     return getJson("ai_skills", null, (cur) => {
-      const merged = []
+      const merged = [], incIdMap = Object.create(null)
+      for (let i = 0; i < incItems.length; i++) incIdMap[incItems[i].id] = 1
       const pushU = (sk) => {
         if (!sk || !sk.prompt || merged.length >= 5) return
         if (!merged.some((x) => x.id === sk.id || x.name === sk.name)) merged.push(sk)
@@ -1136,7 +1146,10 @@ function applyIncomingPayload(kind, title, data, done) {
       for (let i = 0; i < incAct.length; i++) addA(incAct[i])
       if (mode !== "replace" && cur) {
         const oldAct = Array.isArray(cur.activeIds) ? cur.activeIds : cur.activeId ? [cur.activeId] : []
-        for (let i = 0; i < oldAct.length; i++) addA(oldAct[i])
+        for (let i = 0; i < oldAct.length; i++) {
+          const oid = String(oldAct[i] || "")
+          if (oid && !incIdMap[oid]) addA(oid)
+        }
       }
       setJson("ai_skills", {activeId: actIds[0] || "", activeIds: actIds, items: merged, updatedAt: now}, (ok) => done(!!ok, ok ? `已同步 ${merged.length} 个 AI Skills` : "Skills 写入失败"))
     })
@@ -1201,7 +1214,7 @@ function applyIncomingPayload(kind, title, data, done) {
           added++
         }
       }
-      if (!added && !rep) return done(false, "待办内容为空")
+      if (!added && !rep) return done(false, base.length >= 40 && raw.length > 0 ? "待办已达上限(40)" : "待办内容为空")
       setJson("todos", base.slice(0, 40), (ok) => done(!!ok, ok ? `已同步 ${added} 项待办` : "待办写入失败"))
     })
     return
@@ -1228,7 +1241,7 @@ function applyIncomingPayload(kind, title, data, done) {
           added++
         }
       }
-      if (!added) return done(false, "未解析到有效词卡")
+      if (!added) return done(false, base.length >= 120 && raw.length > 0 ? "词卡已达上限(120)" : "未解析到有效词卡")
       setJson("custom_flashcards", {deck, items: base.slice(0, 120), updatedAt: now}, (ok) => done(!!ok, ok ? `已导入 ${added} 张词卡` : "词卡写入失败"))
     })
     return

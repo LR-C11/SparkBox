@@ -144,13 +144,15 @@ export default {
   },
   consumePickedSession() {
     getJson("ai_pick_session", null, (pk) => {
-      if (!pk || !pk.id || Date.now() - (Number(pk.ts) || 0) > 60000) return
-      setJson("ai_pick_session", null, () => loadAiSessions((l) => {
-        this.sessions = Array.isArray(l) ? l : []
-        const hit = pk.id !== "__new__" && (this.sessions.find((s) => s.id === pk.id) || this.sessions[0])
-        if (hit) this.selectSession(hit.id, true)
-        else this.createNewSession(true)
-      }))
+      const has = pk && pk.id && Date.now() - (Number(pk.ts) || 0) <= 60000
+      const run = () => loadAiSessions((l) => {
+        this.sessions = l
+        const want = has ? pk.id : this.activeSessionId && !this.busy && !l.some((s) => s.id === this.activeSessionId) ? (l[0] ? l[0].id : "__new__") : ""
+        if (!want) return
+        const hit = want !== "__new__" && (l.find((s) => s.id === want) || l[0])
+        hit ? this.selectSession(hit.id, 1) : this.createNewSession(1)
+      })
+      has ? setJson("ai_pick_session", null, run) : run()
     })
   },
   applyConfig(c) {
@@ -171,10 +173,13 @@ export default {
   },
   openAgentTool(uri) { vibrateShort(); if (uri) router.push({uri: String(uri), params: {}}) },
   toggleWebSearch() {
-    vibrateShort(); this.webSearch = !this.webSearch
-    const ad = ((this._cfg && this._cfg.agentDenied) || []).filter((x) => x !== "web_search")
+    vibrateShort()
+    if (!this._cfg) return
+    this.webSearch = !this.webSearch
+    const ad = (this._cfg.agentDenied || []).filter((x) => x !== "web_search")
     if (!this.webSearch) ad.push("web_search")
-    saveAiConfig({webSearch: this.webSearch, agentDenied: ad}, (ok, norm) => { if (norm) this._cfg = norm; showToast(this.webSearch ? "已开联网" : "已关联网") })
+    this._cfg.agentDenied = ad
+    saveAiConfig({webSearch: this.webSearch, agentDenied: ad}, (ok, n) => { if (n) this._cfg = n; showToast(this.webSearch ? "已开联网" : "已关联网") })
   },
   pushLiveTrace(kind, text) {
     const clean = String(text || "").trim().slice(0, 88)
@@ -253,8 +258,8 @@ export default {
     if (!clean) return
     const cfg = this._cfg || {}, denied = this.getDenied(), memOn = cfg.memoryEnabled !== false
     const canRM = memOn && permOk(denied, "read_memory"), canWM = memOn && this.autoMemory && permOk(denied, "write_memory")
-    const canLocal = this.agentEnabled && permOk(denied, "master"), actSkills = getActiveSkills(this._skillStore)
-    const isNew = this.messages.length <= 2
+    const canLocal = this.agentEnabled && permOk(denied, "master"), actSkills = getActiveSkills(this._skillStore), isNew = this.messages.length <= 2
+    const logOk = (src, act, note) => this._turnLogs.push({src, act, res: "ok", rsn: "ok", note})
     this.liveTraces = []; this._turnLogs = []
     if (actSkills.length) this.pushLiveTrace("ok", "加载技能: " + actSkills.map((s) => s.name).join("、").slice(0, 44))
 
@@ -264,7 +269,7 @@ export default {
         const mg = mergeMemoryList(this.memoryList, extractMemoryItems(clean))
         if (mg.added.length) {
           this.memoryList = mg.list; saveAiMemory(mg.list); memAdded = true
-          this._turnLogs.push({src: "lc", act: "write_memory", res: "ok", rsn: "ok", note: "写入" + mg.added.length + "条"})
+          logOk("lc", "write_memory", "写入" + mg.added.length + "条")
           mg.added.forEach((a) => this.pushLiveTrace("call", '调用: save_memory("' + a.slice(0, 22) + '")'))
         }
       }
@@ -272,7 +277,7 @@ export default {
         relM = selectRelevantMemories(clean, this.memoryList, isNew)
         cross = buildCrossSessionDigest(this.sessions, this.activeSessionId, clean, isNew)
         if (relM.length || cross.count) {
-          this._turnLogs.push({src: "lc", act: "read_memory", res: "ok", rsn: "ok", note: "画像" + relM.length + "/历史" + cross.count})
+          logOk("lc", "read_memory", "画像" + relM.length + "/历史" + cross.count)
           this.pushLiveTrace("ok", "跨对话记忆(" + relM.length + "画像·" + cross.count + "历史)")
         }
       }
@@ -282,7 +287,7 @@ export default {
     this.messages = this.messages.concat([decMsg({role: "user", content: clean})])
     this._pendingMemSaved = memAdded; this.persistActiveMessages(); this.scrollToBottom()
 
-    const reqId = "ai_" + (Date.now() % 1e6), prov = getActiveProvider(this._cfg), self = this
+    const reqId = "ai_" + (Date.now() % 1e6), prov = getActiveProvider(cfg), self = this
     this.pendingReqId = reqId; this.busy = true; this.busyText = canLocal ? "检查状态..." : "准备请求..."
 
     function dispatch(wctx) {
@@ -290,7 +295,7 @@ export default {
       const tail = self.messages.slice(-6)
       if (self.connMode === "fetch") {
         let sys = composeSystemPrompt(cfg, actSkills, relM, cross.text)
-        if (canLocal && wctx) { sys += buildDirectAgentHint(wctx, denied); if (Object.keys(wctx).length) self._turnLogs.push({src: "dr", act: "read_all", res: "ok", rsn: "ok", note: "快照" + Object.keys(wctx).length + "项"}) }
+        if (canLocal && wctx) { sys += buildDirectAgentHint(wctx, denied, canWM); const n = Object.keys(wctx).length; if (n) logOk("dr", "read_all", "快照" + n + "项") }
         self.busyText = "直连思考中..."
         directAiChat(prov, [{role: "system", content: sys}].concat(tail.map((x) => ({role: x.role, content: String(x.content || "").slice(0, 320)}))), (res) => { if (self.pendingReqId === reqId) { res.id = reqId; self.handleAiReply(res, true) } })
         return
@@ -298,10 +303,10 @@ export default {
       const wsOk = self.webSearch && permOk(denied, "web_search")
       self.busyText = wsOk ? "联网思考中..." : "请求插件中..."
       self.clearPendingTimer()
-      self._timeoutId = setTimeout(() => { if (self.busy && self.pendingReqId === reqId) { cancelAiSend(); self.finishError("请求超时，请确认手机插件已连接。", self.activeModelLabel) } }, wsOk || canLocal ? 95000 : 65000)
+      self._timeoutId = setTimeout(() => { if (self.busy && self.pendingReqId === reqId) { cancelAiSend(); self.finishError("请求超时，请检查插件连接。", self.activeModelLabel) } }, wsOk || canLocal ? 95000 : 65000)
 
       const qHist = tail.map((x) => [x.role === "assistant" ? "a" : "u", String(x.content || "").slice(0, 220)]).filter((x) => x[1])
-      const p = {id: reqId, pid: prov ? prov.id : "", m: prov ? prov.model : "", q: qHist, ws: wsOk ? 1 : 0, ag: canLocal ? 1 : 0, memOn: canRM || canWM, autoMem: canWM}
+      const p = {id: reqId, pid: prov ? prov.id : "", m: prov ? prov.model : "", q: qHist, ws: wsOk ? 1 : 0, ag: canLocal ? 1 : 0, memOn, autoMem: canWM}
       if (denied.length) p.ad = denied
       if (prov) { if (prov.baseUrl) p.u = prov.baseUrl; if (prov.apiKey) p.k = prov.apiKey; if (prov.name) p.pn = prov.name }
       if (actSkills.length) { p.skId = actSkills[0].id; p.skIds = actSkills.map((s) => s.id); p.sys = composeSystemPrompt(cfg, actSkills, [], "").slice(0, 2400) }
@@ -316,25 +321,25 @@ export default {
       sendAiChatRequest(p, (ok, errD) => {
         if (!ok && self.pendingReqId === reqId) {
           self.clearPendingTimer(); setAiAwake(false); showToast("无法联系插件")
-          self.finishError("插件发送失败" + (errD ? "(" + errD + ")" : "") + "，请确认插件已连接。", "系统提示")
+          self.finishError("插件发送失败" + (errD ? "(" + errD + ")" : ""), "系统提示")
         }
       })
     }
     if (canLocal) collectWatchContext(denied, dispatch)
     else dispatch(null)
   },
-  finishError(text, modelLabel) {
+  finishError(text, modelLabel, tr) {
     if (this._turnLogs.length) { appendAiLogs(this._turnLogs); this._turnLogs = [] }
-    const snap = this.liveTraces.slice()
+    const snap = tr || this.liveTraces.slice()
     this.liveTraces = []; this.busy = false; this.pendingReqId = ""
     this.messages = this.messages.concat([decMsg({role: "assistant", model: modelLabel || "错误提示", content: text, traces: snap})])
     this.persistActiveMessages(); this.scrollToBottom()
   },
   handleAiReply(rep, isDirect) {
-    if (!rep || (rep.id && this.pendingReqId && rep.id !== this.pendingReqId)) return
+    if (!rep || !this.busy || !this.pendingReqId || (rep.id && rep.id !== this.pendingReqId)) return
     this.clearPendingTimer(); this.busy = false; this.pendingReqId = ""
 
-    const denied = this.getDenied(), srcTag = isDirect ? "dr" : "pl", turnLogs = this._turnLogs.slice(), canWM = permOk(denied, "write_memory")
+    const denied = this.getDenied(), srcTag = isDirect ? "dr" : "pl", turnLogs = this._turnLogs.slice(), canWM = (!this._cfg || this._cfg.memoryEnabled !== false) && permOk(denied, "write_memory")
     this._turnLogs = []
     if (Array.isArray(rep.audit)) rep.audit.forEach((a) => { if (a && a.act) turnLogs.push(Object.assign({src: srcTag}, a)) })
 
@@ -367,7 +372,7 @@ export default {
       }
     }
     this._pendingMemSaved = false
-    if (!rep.ok) { if (turnLogs.length) appendAiLogs(turnLogs); return this.finishError(String(rep.error || "模型调用失败"), "错误提示") }
+    if (!rep.ok) { if (turnLogs.length) appendAiLogs(turnLogs); return this.finishError(String(rep.error || "模型调用失败"), "错误提示", mergedTraces) }
 
     const self = this
     function commitMsg(actRes) {
@@ -394,16 +399,18 @@ export default {
 </script>
 
 <style>
-.page-stack,.scroll-body { width: 100%; height: 100%; background-color: #000000; }
-.scroll-body { flex-direction: column; }
-.fw { width: 100%; }
+.page-stack,.scroll-body,.fw,.top-glow,.bg-glow,.clist,.rbet,.bar,.rwrap,.hero,.sheen,.hero-in,.mrow,.tbox,.tln,.dock { width: 100%; }
+.page-stack,.scroll-body { height: 100%; background-color: #000000; }
+.scroll-body,.clist,.hero-in,.bai,.tbox { flex-direction: column; }
+.rbet,.bar,.rwrap,.mrow,.dock { flex-direction: row; }
+.rbet,.bar,.dock { align-items: center; justify-content: space-between; }
 .top-glow,.clist,.mrow,.bai,.hero { flex-shrink: 0; }
-.top-glow { width: 100%; background-color: #000000; }
-.bg-glow { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
-.clist { width: 100%; flex-direction: column; align-items: stretch; padding: 0 8px 104px 8px; }
-.rbet,.bar { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
+.bg-glow,.sheen { object-fit: cover; }
+.top-glow { background-color: #000000; }
+.bg-glow { position: absolute; top: 0; left: 0; height: 210px; }
+.clist { align-items: stretch; padding: 0 8px 104px 8px; }
 .bar { padding: 106px 8px 10px 8px; }
-.rwrap { width: 100%; flex-direction: row; flex-wrap: wrap; }
+.rwrap { flex-wrap: wrap; }
 .tmd,.sbtxt,.ctxt,.ntxt,.btxt,.ctxt-s,.dtxt,.ditxt { color: #ffffff; }
 .sbtxt,.stxt,.ntxt,.mmod,.ajtxt,.dtxt,.ditxt { font-weight: bold; }
 .tmd { font-size: 27px; }
@@ -412,41 +419,44 @@ export default {
 .m6 { margin-top: 6px; }
 .m8 { margin-top: 9px; }
 .sbtn,.chip,.ptag,.ajmp,.cbtn,.dbtn,.dinp { align-items: center; justify-content: center; }
-.sbtn,.chip { background-color: #1d2026; border-width: 2px; border-color: #404347; padding: 0 14px; }
+.sbtn,.chip,.hero,.bai,.dbtn,.dinp { border-width: 2px; }
+.ptag,.buser,.tbox,.ajmp { border-width: 1px; }
+.sbtn,.chip,.mtag,.stag,.dbtn,.dinp { border-color: #404347; }
+.sbtn,.chip { background-color: #1d2026; padding: 0 14px; }
 .sbtn { height: 50px; border-radius: 25px; background-color: #292929; border-color: #8f9193; }
 .sbtxt { font-size: 21px; text-align: center; }
 .chip { height: 44px; border-radius: 22px; margin: 0 8px 8px 0; }
 .ctxt { font-size: 20px; }
-.ptag { height: 36px; border-radius: 18px; border-width: 1px; padding: 0 10px; }
+.ptag { height: 36px; border-radius: 18px; padding: 0 10px; }
 .ptxt { font-size: 15px; lines: 1; text-overflow: ellipsis; }
-.mtag,.stag { background-color: #16191e; border-color: #404347; margin-right: 6px; }
+.mtag,.stag { background-color: #16191e; margin-right: 6px; }
 .mtag { flex: 1; }
 .mtxt { color: #dedfe0; }
 .stag-on { background-color: #211539; border-color: #6a5e8b; }
 .stxt { color: #d8b4fe; }
 .ntag { background-color: #071326; border-color: #47596b; }
-.hero { width: 100%; background-color: #121722; border-width: 2px; border-color: #384350; border-radius: 34px; margin-bottom: 8px; }
-.sheen { width: 100%; height: 76px; object-fit: cover; }
-.hero-in { width: 100%; flex-direction: column; padding: 18px 20px; }
-.mrow { width: 100%; flex-direction: row; margin-bottom: 10px; }
+.hero { background-color: #121722; border-color: #384350; border-radius: 34px; margin-bottom: 8px; }
+.sheen { height: 76px; }
+.hero-in { padding: 18px 20px; }
+.mrow { margin-bottom: 10px; }
 .mright { justify-content: flex-end; }
-.buser { max-width: 86%; border-radius: 24px; background-color: #08152a; border-width: 1px; border-color: #495d70; padding: 12px 16px; }
+.buser { max-width: 86%; border-radius: 24px; background-color: #08152a; border-color: #495d70; padding: 12px 16px; }
 .btxt { font-size: 22px; line-height: 30px; }
-.bai { width: 96%; flex-direction: column; border-radius: 26px; background-color: #161a1e; border-width: 2px; border-color: #3b3f43; padding: 14px 16px; }
+.bai { width: 96%; border-radius: 26px; background-color: #161a1e; border-color: #3b3f43; padding: 14px 16px; }
 .mmod { font-size: 16px; color: #a6a8aa; }
 .mmem { font-size: 15px; color: #34d399; }
-.tbox { width: 100%; flex-direction: column; border-radius: 14px; background-color: #070c11; border-width: 1px; border-color: #1d463c; padding: 7px 10px; }
-.tln { width: 100%; font-size: 15px; line-height: 21px; margin-bottom: 2px; }
+.tbox { border-radius: 14px; background-color: #070c11; border-color: #1d463c; padding: 7px 10px; }
+.tln { font-size: 15px; line-height: 21px; margin-bottom: 2px; }
 .tr-call { color: #38bdf8; }
 .tr-ok { color: #34d399; }
 .tr-err { color: #ff6b6b; }
-.ajmp { height: 42px; border-radius: 21px; background-color: #0b1c38; border-width: 1px; border-color: #4a778e; padding: 0 14px; }
+.ajmp { height: 42px; border-radius: 21px; background-color: #0b1c38; border-color: #4a778e; padding: 0 14px; }
 .ajtxt { font-size: 17px; color: #7dd3fc; }
 .mfot { font-size: 15px; color: #86888b; }
 .cbtn { height: 30px; border-radius: 15px; background-color: #b82225; padding: 0 10px; }
 .ctxt-s { font-size: 15px; }
-.dock { position: absolute; bottom: 12px; left: 0; width: 100%; padding: 0 10px; flex-direction: row; align-items: center; justify-content: space-between; }
-.dbtn,.dinp { height: 58px; border-radius: 29px; background-color: #1a1d23; border-width: 2px; border-color: #404347; }
+.dock { position: absolute; bottom: 12px; left: 0; padding: 0 10px; }
+.dbtn,.dinp { height: 58px; border-radius: 29px; background-color: #1a1d23; }
 .dbtn { margin-right: 8px; }
 .dsess { width: 72px; }
 .dweb { width: 64px; }

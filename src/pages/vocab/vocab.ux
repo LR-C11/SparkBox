@@ -507,8 +507,16 @@ export default {
     this._detailStack = []
     this._directWord = String(this.word || "").trim()
     this._resetAt = 0
+    this._todayLoaded = false
+    this._mounted = false
+    if (this._directWord) {
+      this.view = "detail"
+      this.detailWord = this._directWord
+      this.detailDef = ""
+    }
 
     this.refreshCore(() => {
+      this._mounted = true
       if (this._directWord) {
         this.openWordLookup(this._directWord, "home", false)
       }
@@ -518,12 +526,13 @@ export default {
         if (tw && tw.w) {
           this.todayWord = tw.w
           this.todayDef = tw.d || ""
+          this._todayLoaded = true
         }
       })
     }
   },
   onShow() {
-    this.refreshCore()
+    if (this._mounted) this.refreshCore()
     consumeGlassIme("vocab_search", (txt) => {
       this.runSearch(txt)
     })
@@ -539,6 +548,7 @@ export default {
   },
   onDestroy() {
     this.cancelSearchInternal()
+    this._bookToken++
     this._prog = null
     this._manual = null
     this._favs = null
@@ -616,7 +626,9 @@ export default {
       router.back()
       return
     }
-    this.view = this._detailFrom || "home"
+    const target = this._detailFrom || "home"
+    this.view = target
+    if (target === "book") this.loadBookTab(this.bookTab)
   },
   openSettingsView() {
     vibrateShort()
@@ -697,12 +709,13 @@ export default {
       if (tw && tw.w) {
         this.todayWord = tw.w
         this.todayDef = tw.d || ""
+        this._todayLoaded = true
       }
     })
   },
   openTodayDetail() {
     vibrateShort()
-    if (!this.todayWord) return
+    if (!this.todayWord || !this._todayLoaded) return
     this._detailFrom = "home"
     this._detailStack = []
     this.showDetailObject(this.todayWord, this.todayDef, false, true)
@@ -719,6 +732,10 @@ export default {
     vibrateShort()
     this._detailFrom = "book"
     this._detailStack = []
+    if (item.unhydrated) {
+      this.openWordLookup(item.w, "book", true)
+      return
+    }
     this.showDetailObject(item.w, item.d, !!item.m, true)
   },
   openWordLookup(word, fromView, pushHistory) {
@@ -831,14 +848,25 @@ export default {
   deleteCurrentManual() {
     if (!this.detailWord || !this.detailManual) return
     vibrateShort()
+    const delWl = this.detailWord.toLowerCase()
     removeManualWord(this.detailWord, (ok, map) => {
       this._manual = map || {}
       this.manualCount = Object.keys(this._manual).length
+      if (this.searchResults.length > 0) {
+        this.searchResults = this.searchResults.filter((x) => !x || !x.m || String(x.w || "").toLowerCase() !== delWl)
+      }
+      if (this._detailStack && this._detailStack.length > 0) {
+        this._detailStack = this._detailStack.filter((x) => !x || !x.m || String(x.w || "").toLowerCase() !== delWl)
+      }
       showToast("已删除自建词条")
       this.backFromDetail()
     })
   },
   // ==================== Wordbook Tabs ====================
+  isManualWord(w) {
+    const wl = String(w || "").toLowerCase()
+    return !!(this._manual && Object.prototype.hasOwnProperty.call(this._manual, wl))
+  },
   switchBookTab(tab) {
     vibrateShort()
     this.loadBookTab(tab)
@@ -853,7 +881,7 @@ export default {
       this.bookLoading = false
       this.bookEmptyTitle = "暂无收藏词条"
       this.bookEmptySub = "查词或背词时点击收藏即可归档到这里"
-      this.bookItems = (this._favs || []).slice(0, 30).map((x) => ({w: x.w, d: x.d, tag: "收藏", tagType: "fav", m: false}))
+      this.bookItems = (this._favs || []).slice(0, 30).map((x) => ({w: x.w, d: x.d, tag: "收藏", tagType: "fav", m: this.isManualWord(x.w)}))
       return
     }
     if (t === "hist") {
@@ -863,7 +891,7 @@ export default {
       loadVocabHist((list) => {
         if (tok !== this._bookToken) return
         this.bookLoading = false
-        this.bookItems = list.slice(0, 30).map((x) => ({w: x.w, d: x.d, tag: "", tagType: "", m: false}))
+        this.bookItems = list.slice(0, 30).map((x) => ({w: x.w, d: x.d, tag: "", tagType: "", m: this.isManualWord(x.w)}))
       })
       return
     }
@@ -872,7 +900,7 @@ export default {
       this.bookEmptyTitle = "暂无自建词条"
       this.bookEmptySub = "点击上方按钮添加专属专业术语或单词"
       const m = this._manual || {}
-      const keys = Object.keys(m).slice(0, 30)
+      const keys = Object.keys(m).slice(-30).reverse()
       this.bookItems = keys.map((k) => ({w: k, d: m[k], tag: "自建", tagType: "manual", m: true}))
       return
     }
@@ -907,14 +935,16 @@ export default {
           const it = map[slice[i].w]
           out.push({
             w: it ? it.w : slice[i].w,
-            d: it ? it.d : "点击查看词条详情",
+            d: it ? it.d : "点击重新检索词条释义",
             tag: "错题",
             tagType: "warn",
-            m: !!(this._manual && this._manual[slice[i].w])
+            m: this.isManualWord(slice[i].w),
+            unhydrated: !it
           })
         }
         this.bookItems = out
-      }
+      },
+      () => tok !== this._bookToken
     )
   },
   clearHistory() {

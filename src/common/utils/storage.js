@@ -20,13 +20,16 @@ export const DEFAULT_SETTINGS = {
   stockSyncMode: "plugin",
   fetchCity: "北京",
   fetchWeatherDays: 7,
-  fetchStocks: "01810.HK,000001.SH,399001.SZ"
+  fetchStocks: "01810.HK,000001.SH,399001.SZ",
+  onboardingVer: 0
 }
 
 let cachedSettings = Object.assign({}, DEFAULT_SETTINGS)
 
 export function getRaw(key, fallback, cb) {
   const fullKey = PREFIX + key
+  const done = (v) => { if (typeof cb === "function") cb(v) }
+  const onFail = () => done(Object.prototype.hasOwnProperty.call(memCache, fullKey) ? memCache[fullKey] : fallback)
   try {
     storage.get({
       key: fullKey,
@@ -34,68 +37,53 @@ export function getRaw(key, fallback, cb) {
       success(data) {
         if (data === "" || data === undefined || data === null) {
           delete memCache[fullKey]
-          if (typeof cb === "function") cb(fallback)
+          done(fallback)
           return
         }
         memCache[fullKey] = data
-        if (typeof cb === "function") cb(data)
+        done(data)
       },
-      fail() {
-        if (Object.prototype.hasOwnProperty.call(memCache, fullKey)) {
-          if (typeof cb === "function") cb(memCache[fullKey])
-          return
-        }
-        if (typeof cb === "function") cb(fallback)
-      }
+      fail: onFail
     })
   } catch (e) {
-    if (Object.prototype.hasOwnProperty.call(memCache, fullKey)) {
-      if (typeof cb === "function") cb(memCache[fullKey])
-      return
-    }
-    if (typeof cb === "function") cb(fallback)
+    onFail()
   }
 }
 
 export function setRaw(key, value, cb) {
   const fullKey = PREFIX + key
   const str = value === undefined || value === null ? "" : String(value)
+  const done = (ok) => { if (typeof cb === "function") cb(ok) }
   try {
     storage.set({
       key: fullKey,
       value: str,
       success() {
         memCache[fullKey] = str
-        if (typeof cb === "function") cb(true)
+        done(true)
       },
-      fail() {
-        if (typeof cb === "function") cb(false)
-      }
+      fail() { done(false) }
     })
   } catch (e) {
-    if (typeof cb === "function") cb(false)
+    done(false)
   }
 }
 
 export function getJson(key, fallback, cb) {
   getRaw(key, null, (raw) => {
-    if (!raw) {
-      if (typeof cb === "function") cb(cloneFallback(fallback))
-      return
-    }
+    const done = (v) => { if (typeof cb === "function") cb(v) }
+    if (!raw) return done(cloneFallback(fallback))
     try {
-      const parsed = JSON.parse(raw)
-      if (typeof cb === "function") cb(parsed)
+      done(JSON.parse(raw))
     } catch (e) {
-      if (typeof cb === "function") cb(cloneFallback(fallback))
+      done(cloneFallback(fallback))
     }
   })
 }
 
 export function setJson(key, obj, cb) {
   try {
-    const str = JSON.stringify(obj)
-    setRaw(key, str, cb)
+    setRaw(key, JSON.stringify(obj), cb)
   } catch (e) {
     if (typeof cb === "function") cb(false)
   }
@@ -104,38 +92,23 @@ export function setJson(key, obj, cb) {
 export function removeKey(key, cb) {
   const fullKey = PREFIX + key
   delete memCache[fullKey]
+  const done = (ok) => { if (typeof cb === "function") cb(ok) }
   try {
-    storage.delete({
-      key: fullKey,
-      success() {
-        if (typeof cb === "function") cb(true)
-      },
-      fail() {
-        if (typeof cb === "function") cb(false)
-      }
-    })
+    storage.delete({key: fullKey, success() { done(true) }, fail() { done(false) }})
   } catch (e) {
-    if (typeof cb === "function") cb(false)
+    done(false)
   }
 }
 
 export function clearAllStorage(cb) {
   const keys = Object.keys(memCache)
-  for (let i = 0; i < keys.length; i++) {
-    delete memCache[keys[i]]
-  }
+  for (let i = 0; i < keys.length; i++) delete memCache[keys[i]]
   cachedSettings = Object.assign({}, DEFAULT_SETTINGS)
+  const done = (ok) => { if (typeof cb === "function") cb(ok) }
   try {
-    storage.clear({
-      success() {
-        if (typeof cb === "function") cb(true)
-      },
-      fail() {
-        if (typeof cb === "function") cb(false)
-      }
-    })
+    storage.clear({success() { done(true) }, fail() { done(false) }})
   } catch (e) {
-    if (typeof cb === "function") cb(false)
+    done(false)
   }
 }
 
@@ -169,7 +142,7 @@ function flushSettingsQueue() {
   const cbs = pendingCbs
   pendingPatch = null
   pendingCbs = []
-  const writeMerged = (base) => {
+  getJson("settings", DEFAULT_SETTINGS, (base) => {
     const next = Object.assign({}, DEFAULT_SETTINGS, base || {}, patch)
     if (!Array.isArray(next.pinnedTools)) next.pinnedTools = DEFAULT_SETTINGS.pinnedTools.slice()
     if (!Array.isArray(next.hiddenTools)) next.hiddenTools = []
@@ -178,15 +151,10 @@ function flushSettingsQueue() {
     setJson("settings", next, (ok) => {
       settingsSaving = false
       for (let i = 0; i < cbs.length; i++) {
-        try {
-          cbs[i](ok, next)
-        } catch (e) {}
+        try { cbs[i](ok, next) } catch (e) {}
       }
       if (pendingPatch) flushSettingsQueue()
     })
-  }
-  getJson("settings", DEFAULT_SETTINGS, (persisted) => {
-    writeMerged(persisted)
   })
 }
 

@@ -222,6 +222,7 @@ import {getJson, setJson} from "../../common/utils/storage"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
 import {
   DEFAULT_VOCAB_CFG,
+  todayDayNum,
   pickStudySession,
   pickQuizSession,
   buildQuizOptions,
@@ -280,17 +281,35 @@ export default {
     this._progDirty = false
     this._saveTimer = null
     this._correctIdx = -1
+    this._loadToken = 0
+    this._destroyed = false
+    this._leftToDict = false
     this.bootstrap()
   },
   onShow() {
     if (this.view === "empty" && this.mode === "custom") {
       this.bootstrap()
+      return
+    }
+    if (this._leftToDict && !this._destroyed) {
+      this._leftToDict = false
+      loadVocabProg((prog) => {
+        if (this._destroyed) return
+        this._prog = prog
+        loadVocabFavs((favs) => {
+          if (this._destroyed) return
+          this._favs = favs
+          if (this.view === "study") this.syncCurrentFav()
+        })
+      })
     }
   },
   onHide() {
     this.flushProgSync()
   },
   onDestroy() {
+    this._destroyed = true
+    this._loadToken++
     this.flushProgSync()
     this._prog = null
     this._manual = null
@@ -315,15 +334,20 @@ export default {
     return "背新词"
   },
   bootstrap() {
+    const tok = ++this._loadToken
     this.pageTitle = this.getTitleForMode(this.mode)
     this.view = "loading"
     loadVocabCfg((cfg) => {
+      if (this._destroyed || tok !== this._loadToken) return
       this._cfg = cfg
       loadVocabProg((prog) => {
+        if (this._destroyed || tok !== this._loadToken) return
         this._prog = prog
         loadManualDict((manual) => {
+          if (this._destroyed || tok !== this._loadToken) return
           this._manual = manual
           loadVocabFavs((favs) => {
+            if (this._destroyed || tok !== this._loadToken) return
             this._favs = favs
             this.launchMode()
           })
@@ -332,6 +356,7 @@ export default {
     })
   },
   launchMode() {
+    const tok = ++this._loadToken
     const m = String(this.mode || "study")
     this.pageTitle = this.getTitleForMode(m)
     this.curIdx = 0
@@ -342,9 +367,11 @@ export default {
       this.view = "quiz_select"
       return
     }
+    this.view = "loading"
 
     if (m === "custom") {
       getJson("custom_flashcards", {deck: "我的词卡", items: []}, (cf) => {
+        if (this._destroyed || tok !== this._loadToken) return
         const items = cf && Array.isArray(cf.items) ? cf.items : []
         this._customDeck = cf && typeof cf === "object" ? cf : {deck: "我的词卡", items: []}
         if (items.length === 0) {
@@ -368,6 +395,7 @@ export default {
     }
 
     pickStudySession(m, this._cfg.dailyGoal || 10, this._prog, this._manual, (res) => {
+      if (this._destroyed || tok !== this._loadToken) return
       const list = res && Array.isArray(res.words) ? res.words : []
       if (list.length === 0) {
         if (m === "wrong") {
@@ -435,8 +463,11 @@ export default {
   openCurrentInDict() {
     if (!this.curWord) return
     vibrateShort()
-    this.flushProgSync()
-    router.push({uri: "/pages/vocab", params: {word: this.curWord}})
+    const w = this.curWord
+    this._leftToDict = true
+    this.flushProgSync(() => {
+      router.push({uri: "/pages/vocab", params: {word: w}})
+    })
   },
   answerCard(known) {
     vibrateShort()
@@ -466,9 +497,11 @@ export default {
   // ==================== Quiz Flow ====================
   startQuiz(qm) {
     vibrateShort()
+    const tok = ++this._loadToken
     this.quizMode = qm === "cn2en" ? "cn2en" : "en2cn"
     this.view = "loading"
     pickQuizSession(8, this._prog, this._manual, (res) => {
+      if (this._destroyed || tok !== this._loadToken) return
       const qs = res && Array.isArray(res.questions) ? res.questions : []
       const pool = res && Array.isArray(res.pool) ? res.pool : []
       if (qs.length === 0) {
@@ -543,15 +576,19 @@ export default {
       this.flushProgSync()
     }, 600)
   },
-  flushProgSync() {
+  flushProgSync(cb) {
     if (this._saveTimer) {
       clearTimeout(this._saveTimer)
       this._saveTimer = null
     }
     if (this._progDirty && this._prog) {
       this._progDirty = false
-      saveVocabProg(this._prog)
+      saveVocabProg(this._prog, () => {
+        if (typeof cb === "function") cb()
+      })
+      return
     }
+    if (typeof cb === "function") cb()
   },
   finishSession() {
     this.flushProgSync()
@@ -561,11 +598,13 @@ export default {
     this.resultTitle = this.mode === "quiz" ? "自测成绩单" : "本组学习完成"
     this.resultNote =
       acc >= 90 ? "记忆非常牢固，继续保持！" : acc >= 60 ? "稳步推进中，错题已自动归档" : "不认识的词已加入错题本，随时复习"
-    this.resultStreak = this._cfg ? Number(this._cfg.streak) || 0 : 0
+    const today = todayDayNum()
+    const lastD = this._cfg ? Number(this._cfg.lastDay) || 0 : 0
+    this.resultStreak = this._cfg && (lastD === today || lastD === today - 1) ? Number(this._cfg.streak) || 0 : 0
 
     if (this.mode !== "custom") {
       touchStudyStreak(this._cfg, (nextCfg) => {
-        if (nextCfg) {
+        if (!this._destroyed && nextCfg) {
           this._cfg = nextCfg
           this.resultStreak = Number(nextCfg.streak) || 1
         }
@@ -588,8 +627,7 @@ export default {
   },
   goBack() {
     vibrateShort()
-    this.flushProgSync()
-    router.back()
+    this.flushProgSync(() => router.back())
   }
 }
 </script>

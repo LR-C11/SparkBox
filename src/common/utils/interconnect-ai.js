@@ -49,7 +49,7 @@ function emitEvent(ev) { for (let i = 0; i < listeners.length; i++) try { listen
 
 function helloFields() {
   const p = getDeviceProfile()
-  let ver = "1.0.46", verCode = 146
+  let ver = "1.0.56", verCode = 156
   try { const i = app && app.getInfo && app.getInfo(); if (i) { ver = String(i.versionName || ver); verCode = Number(i.versionCode) || verCode } } catch (e) {}
   return {app: "SparkBox", ver, verCode, cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee,ai,ai_agent", model: p && p.info ? p.info.model : "Vela", shape: p ? p.shape : "rect", width: p ? p.width : 0, height: p ? p.height : 0}
 }
@@ -254,7 +254,7 @@ export function initAiInterconnect() {
         if (s.committing) return
         s.ts = now
         if (s.parts[seq] === undefined) { s.parts[seq] = String(msg.body || ""); s.recv++ }
-        if (s.kind === "ai_reply") emitEvent({type: "ai_progress", progress: Math.min(99, Math.round((s.recv / tot) * 100)), detail: "接收回复 " + Math.min(99, Math.round((s.recv / tot) * 100)) + "%..."})
+        if (s.kind === "ai_reply") { const pct = Math.min(99, Math.round((s.recv / tot) * 100)); emitEvent({type: "ai_progress", progress: pct, detail: "接收 " + pct + "%..."}) }
         if (s.recv < tot) {
           if (!msg.q) sendPacket({op: "chunk_ack", tx, seq})
           else if (msg.f || seq === tot - 1) sendPacket({op: "chunk_ack", tx, seq, miss: findMiss(s.parts, tot)})

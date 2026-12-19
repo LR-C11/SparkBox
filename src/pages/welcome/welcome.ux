@@ -1,0 +1,980 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+
+    <scroll id="welcomeScroll" class="scroll-clear" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- 进度条（首次引导 1/5 ~ 5/5；重看指引 1/2 ~ 2/2） -->
+        <div if="{{showProgress}}" class="prog-card">
+          <div class="row-between full-w">
+            <text class="prog-lbl">{{ stepLabel }}</text>
+            <text class="prog-num">{{ step }}/{{ totalSteps }}</text>
+          </div>
+          <div class="prog-bar-row mt-8">
+            <div class="prog-seg {{step >= 1 ? 'prog-seg-on' : ''}}"></div>
+            <div class="prog-seg {{step >= 2 ? 'prog-seg-on' : ''}}"></div>
+            <div if="{{totalSteps >= 3}}" class="prog-seg {{step >= 3 ? 'prog-seg-on' : ''}}"></div>
+            <div if="{{totalSteps >= 4}}" class="prog-seg {{step >= 4 ? 'prog-seg-on' : ''}}"></div>
+            <div if="{{totalSteps >= 5}}" class="prog-seg {{step >= 5 ? 'prog-seg-on' : ''}}"></div>
+          </div>
+        </div>
+
+        <!-- ==================== 第 1 页：欢迎来到 SparkBox ==================== -->
+        <div if="{{step === 1}}" class="step-col">
+          <div class="w-hero">
+            <image class="w-logo" src="/common/icons/sq_app_logo.png"></image>
+            <text class="w-hero-title mt-8">欢迎使用 SparkBox</text>
+            <text class="w-hero-sub mt-4">方寸之间 · 小米手环/手表全能工具箱</text>
+          </div>
+
+          <div class="w-card">
+            <div class="row-start full-w">
+              <image class="w-ic" src="/common/icons/cat_info.png"></image>
+              <text class="w-card-title flex-1">资讯与查询（12 项）</text>
+            </div>
+            <text class="w-body mt-6">离线 6.5 万中英词典与 5000 词背诵、万年历农历、垃圾分类、元素周期表与急救速查、时区换算、实时天气/新闻/股市等。</text>
+          </div>
+
+          <div class="w-card">
+            <div class="row-start full-w">
+              <image class="w-ic" src="/common/icons/cat_schedule.png"></image>
+              <text class="w-card-title flex-1">日程与记录（16 项）</text>
+            </div>
+            <text class="w-body mt-6">静心轨迹、笔记本、电子书（TXT/EPUB 断点续读）、课程表、待办清单、日常打卡、番茄钟、饮水记录、呼吸引导等。</text>
+          </div>
+
+          <div class="w-card">
+            <div class="row-start full-w">
+              <image class="w-ic" src="/common/icons/cat_utility.png"></image>
+              <text class="w-card-title flex-1">实用与系统（21 项）</text>
+            </div>
+            <text class="w-body mt-6">AI 助手、科学计算器、单位与汇率换算、咖啡因代谢、动态口令 TOTP、快捷生码、电子尺子、水平仪罗盘、手电与红光等。</text>
+          </div>
+
+          <div class="w-card">
+            <div class="row-start full-w">
+              <image class="w-ic" src="/common/icons/cat_fun.png"></image>
+              <text class="w-card-title flex-1">趣味与联动（21 项）</text>
+            </div>
+            <text class="w-body mt-6">魔方计时、赛博木鱼、答案之书、体感游戏、2048/扫雷/贪吃蛇等休闲小游戏，以及 FATEX 联动专区游戏 imaball。</text>
+          </div>
+
+          <div class="btn-primary full-w mt-8" onclick="goStep(2)">
+            <text class="btn-text">下一步 · 使用贴士 ></text>
+          </div>
+        </div>
+
+        <!-- ==================== 第 2 页：互联与使用贴士 ==================== -->
+        <div if="{{step === 2}}" class="step-col">
+          <div class="w-card w-card-blue">
+            <div class="row-start full-w">
+              <image class="w-ic" src="/common/icons/cat_sync.png"></image>
+              <text class="w-card-title flex-1">AstroBox 手机互联</text>
+            </div>
+            <text class="w-body mt-6">配合手机或电脑端 AstroBox 伴侣插件，可同步电子书、便签、课表、词卡、天气资讯、AI 配置与 Skills，并支持整机数据备份与恢复。</text>
+          </div>
+
+          <div class="w-card">
+            <div class="row-start full-w">
+              <image class="w-ic" src="/common/icons/t_ai.png"></image>
+              <text class="w-card-title flex-1">AI 助手与玻璃输入法</text>
+            </div>
+            <text class="w-body mt-6">支持自定义 AI 供应商、联网搜索、跨对话记忆与 Agent 本地工具调用；应用内所有文字输入均采用统一中英玻璃输入法。</text>
+          </div>
+
+          <div class="w-card">
+            <div class="row-start full-w">
+              <image class="w-ic" src="/common/icons/cat_settings.png"></image>
+              <text class="w-card-title flex-1">手势与个性设置</text>
+            </div>
+            <text class="w-body mt-6">各页面支持顺滑上下滚动与右滑返回；在「设置」中可按需隐藏不常用工具、调整震动反馈、切换资讯同步方式，并随时重看本引导与协议。</text>
+          </div>
+
+          <div class="btn-primary full-w mt-8" onclick="step2Next">
+            <text class="btn-text">{{ mode === "guide" ? "完成并返回" : "下一步 · 用户协议 >" }}</text>
+          </div>
+          <div class="btn-secondary full-w mt-8" onclick="goStep(1)">
+            <text class="btn-text">上一步</text>
+          </div>
+        </div>
+
+        <!-- ==================== 第 3 页：用户协议 ==================== -->
+        <div if="{{step === 3}}" class="step-col">
+          <div class="meta-bar">
+            <text class="meta-title">SparkBox 用户协议</text>
+            <text class="meta-date mt-6">最后更新日期：{{ updatedDate }}</text>
+            <text class="meta-ver mt-4">协议版本：{{ policyVer }}</text>
+          </div>
+
+          <div if="{{isUpdate}}" class="w-card w-card-blue">
+            <text class="w-hi-blue">协议条款已更新，请重新阅读并同意</text>
+            <text class="w-body mt-6">我们已完善了协议中的免费声明、联动专区、AI Skills、敏感内容免责及权限说明。请先浏览更新后的《用户协议》与《隐私政策》并重新勾选同意后继续使用。</text>
+          </div>
+
+          <div class="w-card w-card-amber">
+            <text class="w-hi-amber">【注意】静心轨迹与健康功能非医疗产品</text>
+            <text class="w-body mt-6">应用内的「静心轨迹」（心情评分、情绪记录、原因分析与减压建议），以及「咖啡因代谢」「饮水记录」「呼吸引导」「间歇训练」「急救速查」等功能，仅用于个人日常心情、生活习惯记录与科普参考，绝不构成任何医疗建议、心理诊断、治疗方案或紧急救援依据，不能代替任何医疗产品、医疗器械或专业医生。如出现持续情绪低落、焦虑、身体不适或紧急情况，请立即停止依赖本应用并尽快前往正规医院或拨打专业急救电话。</text>
+          </div>
+
+          <div class="w-card">
+            <text class="w-sec-title">1. 协议生效与更新</text>
+            <text class="w-body mt-6">勾选并点击「同意并继续」即表示你已完整阅读、理解并同意本《用户协议》与《隐私政策》的全部内容。若后续版本修订条款，应用将更新「最后更新日期」并提示重新确认；如不同意，请停止使用并卸载本应用。</text>
+          </div>
+
+          <div class="w-card w-card-green">
+            <text class="w-hi-green">2. 完全免费、开源许可与非商业用途</text>
+            <text class="w-body mt-6">SparkBox（方寸之间）本体、联动专区内容及配套 AstroBox 伴侣插件完全免费，不含任何广告、付费墙、会员订阅或应用内购买。若你通过任何渠道付费购得本应用，说明遭遇第三方倒卖，请立即申请退款并举报。</text>
+            <text class="w-body mt-6">应用内展示的自愿赞赏通道完全出于个人意愿，不属于付费购买行为，不捐赠不会限制任何功能；赞赏款项不作为商业凭证且不支持退款（法律另有规定除外），未成年人请在监护人同意下理性对待。</text>
+            <text class="w-body mt-6">若你在 AI 助手中自行配置第三方 AI 供应商的 API Key，该第三方接口可能产生的计费或流量费由对应供应商按其规则向你收取，与本应用及开发者无关。</text>
+            <text class="w-body mt-6">本项目遵循 PolyForm Noncommercial 1.0.0 开源协议，免费提供给个人用于学习、研究与非商业用途。未经授权，禁止任何形式的商业盈利、付费倒卖、捆绑售卖或冒充官方分发。因从非官方渠道下载被篡改安装包导致的任何风险与损失，由用户自行承担。</text>
+            <text class="w-body mt-6">独立开源声明：本应用为独立开源项目，与小米集团（Xiaomi）、Vela 官方、AstroBox 官方及各第三方 AI 供应商均无官方隶属、赞助或背书关系；部分基础组件遵循其各自开源许可。</text>
+          </div>
+
+          <div class="w-card w-card-blue">
+            <text class="w-hi-blue">3. 联动专区与合作方内容（含 FATEX / imaball）</text>
+            <text class="w-body mt-6">应用内「联动专区」所展示及集成的联名作品——例如由 FATEX 团队及作者 Rubbish_Z 创作的腕上游戏 imaball，以及后续新增的其他合作团队联名作品——其品牌标识（Logo）、美术素材、玩法设计与原始著作权均归对应合作团队及原作者所有。SparkBox 仅经合作授权进行联动收录与多屏幕适配集成，不构成知识产权转让。</text>
+            <text class="w-body mt-6">联动专区内的联名内容随 SparkBox 一同完全免费提供非商业体验。未经对应合作团队/原作者（如 FATEX、Rubbish_Z）及 SparkBox 书面许可，禁止单独拆包提取图片、代码或素材、去署名二次分发、付费倒卖或用于任何商业用途。</text>
+            <text class="w-body mt-6">联动作品的玩法内容、数值设定、更新维护及页面内展示的外部交流方式（例如 imaball「关于」页展示的合作方 QQ 群等）均由对应合作团队/原作者独立负责。你在外部群聊或第三方渠道中的交流、下载或交易行为请自行甄别并承担风险，SparkBox 开发者不对合作方外部渠道内容或联动作品的持续维护承担担保或连带赔偿责任。</text>
+            <text class="w-body mt-6">联动游戏存档（如 imaball 仓库、装备与升级进度）同样仅存储于你的手表/手环本地，不上传至 SparkBox 或合作方服务器；因版本升级、卸载重装、更换设备或清空数据导致的存档丢失或不兼容，SparkBox 与合作方均不承担恢复或赔偿责任。</text>
+            <text class="w-body mt-6">如因合作期满、版权调整、合规要求或技术适配原因，SparkBox 有权在提前或不另行通知的情况下对联动专区内容进行更新、调整或下架，且无需承担赔偿责任。</text>
+          </div>
+
+          <div class="w-card w-card-red">
+            <text class="w-hi-red">4. 工具精度、实时资讯、硬件与设备损坏免责</text>
+            <text class="w-body mt-6">电子尺子、水平仪、罗盘、气压海拔、计算器、单位与汇率换算、日期/万年历等结果受屏幕 PPI、传感器误差、网络延迟及算法限制，仅供参考，不得用于精密测量、金融交易、户外导航或高风险作业。</text>
+            <text class="w-body mt-6">实时股市、汇率、热点新闻与天气均来自第三方公开数据源，可能存在延迟、错误、接口变更或中断；股市行情与财经资讯绝不构成任何投资或理财建议，开发者不保证在线接口永久可用，亦不对任何投资亏损或决策失误负责。</text>
+            <text class="w-body mt-6">使用手电筒、红光、SOS 闪光、高亮二维码与常亮时钟时，请勿长时间直射人眼（儿童及光敏人群请慎用）；游玩体感游戏前请确保周围空间安全并系紧表带；使用「手机翻页」本地桥接脚本时请仅在可信局域网内运行，切勿将监听端口暴露至公网，因网络配置引发的安全风险由用户自行承担。</text>
+            <text class="w-body mt-6">设备损坏免责：因用户个人原因或操作不当（包括但不限于长时间开启最高亮度/常亮导致烧屏或发热、高频震动、运行高负载性能测试、游玩体感游戏时磕碰摔落、自行刷入非官方修改包或其他个人使用行为）导致的手环/手表任何硬件损坏、屏幕老化、耗电异常、系统卡顿、死机或数据丢失，开发者概不负责，亦不承担任何维修、更换或赔偿责任。</text>
+          </div>
+
+          <div class="w-card w-card-amber">
+            <text class="w-hi-amber">5. AI 聊天、AI Skills 合规与第三方账号免责</text>
+            <text class="w-body mt-6">使用 AI 助手聊天功能时，你必须严格遵守你所在国家/地区的法律法规，以及所接入第三方 AI 供应商/运营商的服务条款、使用规则与用户协议。</text>
+            <text class="w-body mt-6">AI 回复与操作建议均由你自行配置的第三方模型生成，可能存在错误、过时或虚构内容，不代表开发者立场，请勿作为医疗、法律、财务决策依据，AI 执行的本地操作请自行复核。</text>
+            <text class="w-body mt-6">自定义 AI Skills 责任：你通过 AstroBox 插件或本地自行导入、编辑、启用的 AI Skills（包括人格设定、提示词模板及第三方技能包），其来源合法性、版权归属与内容安全性均由你自行甄别与承担。严禁导入或使用含违法违规、侵权、恶意越狱诱导或诱导 AI 误改/清空本地数据的 Skills；启用任意 Skill 后产生的回复与 Agent 操作均视同你本人意愿。</text>
+            <text class="w-body mt-6">因用户个人提问、生成内容、不当配置、导入或使用第三方/自定义 AI Skills、违规调用或违反第三方平台规则等个人原因，导致触犯法律法规、引发侵权或合规纠纷、本地数据被误改/丢失，或导致其使用的第三方 AI 账号被限流、停用、封号、扣费的，开发者均不承担任何法律或赔偿责任。</text>
+          </div>
+
+          <div class="w-card w-card-red">
+            <text class="w-hi-red">6. 合法合规、自导入版权、敏感信息与备份责任</text>
+            <text class="w-body mt-6">禁止利用本应用（含 AI 助手、便签、跑马灯、快捷生码、远程翻页等）生成、存储或传播违法违规、侵权、涉诈或危害他人设备与网络的内容。你通过 AstroBox 插件或本地自行导入的电子书（TXT/EPUB/DOCX）、歌词、词卡与便签等内容的合法来源与著作权责任均由你自行承担。</text>
+            <text class="w-body mt-6">敏感内容外泄免责：请勿在本应用内（含便签、待办、票夹、快捷生码、电子书、AI 对话、AI Skills、动态口令 TOTP 或备份文件等任何模块）随意录入或存放银行卡号、支付密码、账号密码、身份证件号、私钥等高度敏感内容。因在本应用内添加、存储、展示、扫码分享、导出或发送敏感内容，或因设备丢失、借出、旁人窥屏等原因导致资料、隐私或任何账号外泄的，开发者不负任何责任。</text>
+            <text class="w-body mt-6">本应用所有数据均存放于设备本地，因设备重置、系统升级、硬件损坏、卸载重装、误清空数据或未及时备份导致的便签、电子书、词库进度、游戏存档或动态口令（TOTP）密钥丢失，开发者不承担恢复或赔偿责任；请务必另行妥善备份 TOTP 恢复码与重要资料。</text>
+          </div>
+
+          <div class="w-card">
+            <text class="w-sec-title">7. 未成年人、侵权反馈与责任限制</text>
+            <text class="w-body mt-6">未成年人请在监护人知情、同意与指导下使用本应用。作为免费开源项目，本软件按“现状（AS-IS）”提供，开发者不承诺无限期维护、7x24 小时技术支持或兼容所有未来系统版本；在法律允许的最大范围内，开发者不对任何直接、间接或附带损失承担责任。</text>
+            <text class="w-body mt-6">权利人反馈通道：如认为本应用内置词库、科普或联动素材存在侵权问题，请通过 GitHub 仓库（github.com/LR-C11/SparkBox）或官方 QQ 群 1077313539 联系核实后及时下架处理。若本协议个别条款被认定无效或不可执行，不影响其余条款继续有效。</text>
+          </div>
+
+          <div if="{{!isBrowse}}" class="step-col mt-8">
+            <div class="btn-primary full-w" onclick="goStep(4)">
+              <text class="btn-text">下一步 · 隐私政策 ></text>
+            </div>
+            <div if="{{!isUpdate}}" class="btn-secondary full-w mt-8" onclick="goStep(2)">
+              <text class="btn-text">上一步</text>
+            </div>
+          </div>
+
+          <div if="{{isBrowse}}" class="step-col mt-8">
+            <div class="btn-primary full-w" onclick="goStep(4)">
+              <text class="btn-text">查看《隐私政策》</text>
+            </div>
+            <div class="btn-secondary full-w mt-8" onclick="goBack">
+              <text class="btn-text">返回设置</text>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 第 4 页：隐私政策与确认 ==================== -->
+        <div if="{{step === 4}}" class="step-col">
+          <div class="meta-bar">
+            <text class="meta-title">SparkBox 隐私政策</text>
+            <text class="meta-date mt-6">最后更新日期：{{ updatedDate }}</text>
+            <text class="meta-ver mt-4">协议版本：{{ policyVer }}</text>
+          </div>
+
+          <div class="w-card w-card-green">
+            <text class="w-hi-green">请您熟知</text>
+            <text class="w-body mt-6">本应用没有开发者自建业务服务器，不设账号系统，不植入任何第三方统计、广告或行为追踪 SDK。我们不会收集、不会上传你的健康数据、心情记录（静心轨迹）、笔记、待办、日程、电子书、词库进度、动态口令（TOTP）或游戏存档等任何个人内容到我们的服务器——所有内容均仅存放于你的手环/手表本地。</text>
+          </div>
+
+          <div class="w-card w-card-blue">
+            <text class="w-hi-blue">1. AI 助手与 Skills 数据流向说明</text>
+            <text class="w-body mt-6">当你主动使用 AI 助手发送对话时，你的对话内容与已启用的自定义 AI Skills 提示词文本只会发送给你所配置并使用的对应 AI 供应商（直连模式直接发往该供应商；插件模式仅经你手机/电脑端运行的 AstroBox 插件转发至该供应商）。仅当你开启并触发 Agent 上下文读取或工具调用（如待办、笔记、静心轨迹、饮水、咖啡因、打卡、票夹、电量或长期记忆）时，对应被调用的本地数据才会随请求发送给该供应商。</text>
+            <text class="w-body mt-6">所有导入的 AI Skills 均仅存放于你的设备本地，开发者无法访问、不上传也不留存你的聊天记录、Skills 文本、本地上下文或 API Key。第三方 AI 供应商如何处理数据遵循该供应商自身隐私政策，请勿在对话或 Skills 文件中写入密码、证件号或 TOTP 密钥等敏感信息；不需要时可在「AI 设定」中随时停用或删除对应 Skill。</text>
+            <text class="w-body mt-6">若开启 AI 联网搜索，你的搜索关键词将经插件发送至第三方公开搜索或百科接口（如 Tavily、BochaAI、公开搜索/新闻/百科等）以获取摘要；关闭「联网」即可停用。</text>
+          </div>
+
+          <div class="w-card w-card-blue">
+            <text class="w-hi-blue">2. AI 权限随时可控与关闭路径</text>
+            <text class="w-body mt-6">如果你不想让 AI 读取或写入某些本地数据或调用系统功能，可随时在 AI 聊天页面右上角进入「设定」->「Agent 权限管理」，按每一项工具单独关闭对应的读取或写入权限，也可直接关闭「Agent 总开关」「记忆」或「联网搜索」；同时可在「AI 调用记录」中随时核查每次调用与拦截日志。</text>
+          </div>
+
+          <div class="w-card">
+            <text class="w-sec-title">3. 手机互联、插件权限、翻页与公开资讯</text>
+            <text class="w-body mt-6">AstroBox 伴侣插件同步：仅在你主动同步、导入电子书/词卡/Skills 或整机备份时，数据通过本地蓝牙通道在手表与你自有设备间传输，不经过开发者服务器。</text>
+            <text class="w-body mt-6">插件剪贴板与应用检测权限：配套插件仅在你主动点击「读取剪贴板快推」时单次读取剪贴板并推送至手表，绝不后台监听或上传；应用检测权限仅用于确认手表端 SparkBox 安装状态与版本号；文件选择仅读取你主动选中的本地文件。</text>
+            <text class="w-body mt-6">手机翻页：仅在你主动填写本地桥接或 Webhook 地址并触发按键时，向你指定的目标地址发送翻页指令。</text>
+            <text class="w-body mt-6">实时资讯与汇率：仅在你主动刷新或开启 Fetch 直连时，向第三方公开数据源请求你设置的城市天气、公开新闻、股市代码或汇率，不附带个人身份信息。</text>
+          </div>
+
+          <div class="w-card">
+            <text class="w-sec-title">4. 手表系统权限与传感器说明</text>
+            <text class="w-body mt-6">本地存储与文件读写：用于保存本地记录（含你主动填写的出生年月、饮水目标、心情与便签等）、读取离线词典与导入的电子书。</text>
+            <text class="w-body mt-6">设备信息、电量、系统区域与蓝牙互联：仅用于手环/方表/圆表界面自适应、系统信息显示、你授权时的 AI 电量查询，以及与你自有设备上的 AstroBox 插件建立本地握手，绝不上传至开发者服务器。</text>
+            <text class="w-body mt-6">传感器（加速度/陀螺仪/罗盘/气压）：仅在打开水平仪罗盘、答案之书、体感游戏时实时在本地运算，退出页面立即释放，绝不后台采集或上传。</text>
+            <text class="w-body mt-6">屏幕亮度/常亮与震动：仅用于手电、亮码、电子书阅读与操作反馈，离开页面自动恢复。</text>
+          </div>
+
+          <div class="w-card w-card-red">
+            <text class="w-hi-red">5. 敏感内容安全、扫码分享与本地备份提醒</text>
+            <text class="w-body mt-6">当你主动使用「便签扫码分享」「快捷生码」「静心轨迹二维码导出」或「整机备份导出 JSON」时，二维码画面与导出的备份文件包含对应明文数据，请妥善保管设备与备份文件，避免在公共场合泄露个人隐私或 TOTP 密钥。</text>
+            <text class="w-body mt-6">请勿在本应用内随意添加账号密码、支付密码、银行卡号、身份证件号或私钥等高度敏感内容；因在本应用内添加敏感内容导致个人资料或账号外泄的，开发者不负任何责任。</text>
+          </div>
+
+          <div class="w-card">
+            <text class="w-sec-title">6. 你的数据控制权与随时查阅</text>
+            <text class="w-body mt-6">你可随时在「存储空间」查看空间占用并清理缓存或清空指定模块数据，在「AI 设定」删除单条记忆或清空会话与日志；卸载本应用即可清除全部本地数据。</text>
+            <text class="w-body mt-6">你可随时在「设置」->「用户协议」/「隐私政策」（及「关于」页内）随时重新浏览两份协议的完整内容与最后更新日期。</text>
+          </div>
+
+          <!-- 首次进入确认区 -->
+          <div if="{{!isBrowse}}" class="step-col mt-8">
+            <div class="agree-row {{agreed ? 'agree-row-on' : ''}}" onclick="toggleAgree">
+              <div class="chk-box {{agreed ? 'chk-box-on' : ''}}">
+                <div if="{{agreed}}" class="chk-dot"></div>
+              </div>
+              <text class="agree-txt flex-1">我已完整阅读并同意《用户协议》与《隐私政策》</text>
+            </div>
+
+            <div class="btn-agree {{agreed ? 'btn-agree-on' : ''}} mt-8" onclick="confirmAgree">
+              <text class="btn-agree-txt {{agreed ? 'btn-agree-txt-on' : ''}}">{{ isUpdate ? "同意并进入 SparkBox" : "同意并继续 >" }}</text>
+            </div>
+
+            <div class="btn-secondary full-w mt-8" onclick="goStep(3)">
+              <text class="btn-text">上一步 · 回看用户协议</text>
+            </div>
+
+            <div class="btn-decline full-w mt-8" onclick="declineExit">
+              <text class="btn-decline-txt">暂不同意并退出</text>
+            </div>
+          </div>
+
+          <!-- 设置页查阅模式按钮 -->
+          <div if="{{isBrowse}}" class="step-col mt-8">
+            <div class="btn-primary full-w" onclick="goStep(3)">
+              <text class="btn-text">查看《用户协议》</text>
+            </div>
+            <div class="btn-secondary full-w mt-8" onclick="goBack">
+              <text class="btn-text">返回设置</text>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 第 5 页：支持与交流（自愿捐赠 + QQ 群） ==================== -->
+        <div if="{{step === 5}}" class="step-col">
+          <div class="w-card w-card-blue">
+            <text class="w-hi-blue">感谢相遇 · 坚持开源与免费</text>
+            <text class="w-body mt-6">SparkBox（方寸之间）由开发者利用业余时间持续打磨，始终坚持完全免费、无广告、无内购。如果这个小巧的腕上工具箱曾帮到过你，欢迎在力所能及的范围内自愿请开发者喝杯奶茶，鼓励我们继续适配更多手环手表、开发更好玩实用的功能。</text>
+            <text class="w-vol-note mt-6">完全自愿 · 不捐赠也能免费使用全部功能 · 未成年人请勿打赏</text>
+          </div>
+
+          <div class="qr-card-box">
+            <image class="donate-qr" src="/common/icons/donate_qr.png"></image>
+            <text class="qr-cap mt-8">微信扫一扫 · 自愿赞赏支持</text>
+          </div>
+
+          <div class="w-card">
+            <text class="w-sec-title">官方 QQ 交流群</text>
+            <text class="qq-num mt-6">1077313539</text>
+            <text class="w-body mt-6">欢迎进群反馈 Bug、许愿新功能、交流 AI 与 AstroBox 插件玩法，第一时间获取最新测试与发布动态。</text>
+          </div>
+
+          <div if="{{!isBrowse}}" class="step-col mt-8">
+            <div class="btn-primary full-w" onclick="enterHome">
+              <text class="btn-text">开始使用 SparkBox ></text>
+            </div>
+            <div class="btn-secondary full-w mt-8" onclick="goStep(4)">
+              <text class="btn-text">上一步 · 回看隐私政策</text>
+            </div>
+          </div>
+
+          <div if="{{isBrowse}}" class="step-col mt-8">
+            <div class="btn-secondary full-w" onclick="goBack">
+              <text class="btn-text">返回设置</text>
+            </div>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="{{headerTitle}}"
+      show-back="{{isBrowse}}"
+      custom-back="{{isBrowse}}"
+      onbackclick="goBack"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import app from "@system.app"
+import router from "@system.router"
+import {saveSettingsCached} from "../../common/utils/app-cache"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {POLICY_VERSION, POLICY_VER_TEXT, POLICY_UPDATED_DATE} from "../../common/utils/policy"
+
+export default {
+  protected: {
+    mode: "", // "" (首次引导) | "update" (协议更新重弹) | "guide" | "terms" | "privacy" | "support"
+    prevVer: "0"
+  },
+  private: {
+    step: 1,
+    totalSteps: 5,
+    isBrowse: false,
+    isUpdate: false,
+    showProgress: true,
+    headerTitle: "新手指引",
+    stepLabel: "欢迎介绍",
+    updatedDate: POLICY_UPDATED_DATE,
+    policyVer: POLICY_VER_TEXT,
+    agreed: false
+  },
+  onInit() {
+    this._entering = false
+    this._goHomeLock = false
+    const m = String(this.mode || "")
+    if (m === "terms") {
+      this.isBrowse = true
+      this.isUpdate = false
+      this.showProgress = false
+      this.applyStep(3)
+    } else if (m === "privacy") {
+      this.isBrowse = true
+      this.isUpdate = false
+      this.showProgress = false
+      this.applyStep(4)
+    } else if (m === "support") {
+      this.isBrowse = true
+      this.isUpdate = false
+      this.showProgress = false
+      this.applyStep(5)
+    } else if (m === "guide") {
+      this.isBrowse = true
+      this.isUpdate = false
+      this.showProgress = true
+      this.totalSteps = 2
+      this.applyStep(1)
+    } else if (m === "update") {
+      this.isBrowse = false
+      this.isUpdate = true
+      this.showProgress = false
+      this.totalSteps = 2
+      this.applyStep(3)
+    } else {
+      this.isBrowse = false
+      this.isUpdate = false
+      this.showProgress = true
+      this.totalSteps = 5
+      this.applyStep(1)
+    }
+  },
+  onDestroy() {
+    triggerGC()
+  },
+  onBackPress() {
+    if (!this.isBrowse) {
+      if (this.isUpdate) {
+        if (this.step > 3) {
+          this.applyStep(3)
+          return true
+        }
+        showToast("协议已更新，请阅读并同意后使用，或点底部退出")
+        return true
+      }
+      if (this.step > 1) {
+        this.applyStep(this.step - 1)
+        return true
+      }
+      showToast("请先完成指引并同意协议，或在第4页退出")
+      return true
+    }
+    return false
+  },
+  applyStep(n) {
+    this.step = n
+    if (n === 1) {
+      this.headerTitle = "新手指引"
+      this.stepLabel = "欢迎介绍"
+    } else if (n === 2) {
+      this.headerTitle = "使用贴士"
+      this.stepLabel = "互联与贴士"
+    } else if (n === 3) {
+      this.headerTitle = "用户协议"
+      this.stepLabel = "用户协议"
+    } else if (n === 4) {
+      this.headerTitle = "隐私政策"
+      this.stepLabel = "隐私与确认"
+    } else {
+      this.headerTitle = "支持与交流"
+      this.stepLabel = "交流与赞赏"
+    }
+    this.scrollTop()
+  },
+  scrollTop() {
+    setTimeout(() => {
+      try {
+        const el = this.$element("welcomeScroll")
+        if (el && el.scrollTo) el.scrollTo({top: 0, behavior: "instant"})
+      } catch (e) {}
+    }, 40)
+  },
+  goStep(n) {
+    vibrateShort()
+    this.applyStep(Number(n) || 1)
+  },
+  step2Next() {
+    vibrateShort()
+    if (this.mode === "guide") {
+      router.back()
+      return
+    }
+    this.applyStep(3)
+  },
+  goBack() {
+    vibrateShort()
+    router.back()
+  },
+  toggleAgree() {
+    vibrateShort()
+    this.agreed = !this.agreed
+  },
+  confirmAgree() {
+    vibrateShort()
+    if (!this.agreed) {
+      showToast("请先勾选同意《用户协议》与《隐私政策》")
+      return
+    }
+    if (this._entering) return
+    this._entering = true
+    saveSettingsCached(
+      {onboardingVer: POLICY_VERSION},
+      () => {
+        this._entering = false
+        if (this.isUpdate) {
+          this.enterHome()
+        } else {
+          this.applyStep(5)
+        }
+      },
+      this
+    )
+  },
+  enterHome() {
+    vibrateShort()
+    if (this._goHomeLock) return
+    this._goHomeLock = true
+    router.replace({uri: "/pages/home", params: {}})
+  },
+  declineExit() {
+    vibrateShort()
+    const doExit = () => {
+      try {
+        if (app && typeof app.terminate === "function") {
+          app.terminate()
+          return
+        }
+      } catch (e) {}
+      showToast("不同意协议无法使用本应用")
+    }
+    this.agreed = false
+    const fallbackVer = this.isUpdate ? Math.max(0, Math.min(POLICY_VERSION - 1, Number(this.prevVer) || 0)) : 0
+    saveSettingsCached({onboardingVer: fallbackVer}, doExit, this)
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.scroll-clear {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+}
+
+.full-w {
+  width: 100%;
+}
+
+.step-col {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.row-start {
+  flex-direction: row;
+  align-items: center;
+}
+
+.prog-card {
+  width: 100%;
+  flex-direction: column;
+  background-color: #121722;
+  border-width: 2px;
+  border-color: #313b4b;
+  border-radius: 26px;
+  padding: 12px 16px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.prog-lbl {
+  font-size: 20px;
+  font-weight: bold;
+  color: #7dd3fc;
+}
+
+.prog-num {
+  font-size: 19px;
+  font-weight: bold;
+  color: #a6a8aa;
+}
+
+.prog-bar-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+}
+
+.prog-seg {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background-color: #272c36;
+  margin: 0 3px;
+}
+
+.prog-seg-on {
+  background-color: #2b86ff;
+}
+
+.w-hero {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #101828;
+  border-width: 2px;
+  border-color: #354760;
+  border-radius: 32px;
+  padding: 18px 16px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.w-logo {
+  width: 68px;
+  height: 68px;
+  border-radius: 34px;
+}
+
+.w-hero-title {
+  width: 100%;
+  font-size: 28px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.w-hero-sub {
+  width: 100%;
+  font-size: 19px;
+  color: #9bb4d4;
+  text-align: center;
+  line-height: 26px;
+}
+
+.meta-bar {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  background-color: #121722;
+  border-width: 2px;
+  border-color: #334054;
+  border-radius: 28px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.meta-title {
+  width: 100%;
+  font-size: 26px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.meta-date {
+  width: 100%;
+  font-size: 18px;
+  color: #7dd3fc;
+  text-align: center;
+  line-height: 25px;
+}
+
+.meta-ver {
+  width: 100%;
+  font-size: 17px;
+  color: #9bb4d4;
+  text-align: center;
+  line-height: 24px;
+}
+
+.w-card {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  background-color: #161a1f;
+  border-width: 2px;
+  border-color: #333840;
+  border-radius: 28px;
+  padding: 16px 18px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.w-card-blue {
+  background-color: #0d192b;
+  border-color: #2f557f;
+}
+
+.w-card-green {
+  background-color: #091d16;
+  border-color: #266b4e;
+}
+
+.w-card-amber {
+  background-color: #21170a;
+  border-color: #7c521c;
+}
+
+.w-card-red {
+  background-color: #230f12;
+  border-color: #743239;
+}
+
+.w-ic {
+  width: 34px;
+  height: 34px;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+
+.w-card-title {
+  font-size: 23px;
+  font-weight: bold;
+  color: #ffffff;
+  line-height: 32px;
+}
+
+.w-sec-title {
+  width: 100%;
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+  line-height: 31px;
+}
+
+.w-hi-amber {
+  width: 100%;
+  font-size: 22px;
+  font-weight: bold;
+  color: #fbbf24;
+  line-height: 31px;
+}
+
+.w-hi-red {
+  width: 100%;
+  font-size: 22px;
+  font-weight: bold;
+  color: #fca5a5;
+  line-height: 31px;
+}
+
+.w-hi-green {
+  width: 100%;
+  font-size: 22px;
+  font-weight: bold;
+  color: #34d399;
+  line-height: 31px;
+}
+
+.w-hi-blue {
+  width: 100%;
+  font-size: 22px;
+  font-weight: bold;
+  color: #7dd3fc;
+  line-height: 31px;
+}
+
+.w-body {
+  width: 100%;
+  font-size: 20px;
+  color: #d6d9de;
+  line-height: 30px;
+}
+
+.agree-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  background-color: #161a1f;
+  border-width: 2px;
+  border-color: #3a404a;
+  border-radius: 26px;
+  padding: 14px 16px;
+  flex-shrink: 0;
+}
+
+.agree-row-on {
+  background-color: #0e1e36;
+  border-color: #2b86ff;
+}
+
+.chk-box {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  border-width: 2px;
+  border-color: #7a808a;
+  background-color: #10141a;
+  align-items: center;
+  justify-content: center;
+  margin-right: 12px;
+  flex-shrink: 0;
+}
+
+.chk-box-on {
+  border-color: #2b86ff;
+  background-color: #2b86ff;
+}
+
+.chk-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background-color: #ffffff;
+}
+
+.agree-txt {
+  font-size: 20px;
+  font-weight: bold;
+  color: #ffffff;
+  line-height: 28px;
+}
+
+.btn-agree {
+  width: 100%;
+  height: 58px;
+  border-radius: 29px;
+  background-color: #232730;
+  border-width: 2px;
+  border-color: #414754;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.btn-agree-on {
+  background-color: #1d6df2;
+  border-color: #60a5fa;
+}
+
+.btn-agree-txt {
+  font-size: 22px;
+  font-weight: bold;
+  color: #8c929c;
+  text-align: center;
+}
+
+.btn-agree-txt-on {
+  color: #ffffff;
+}
+
+.btn-decline {
+  height: 52px;
+  border-radius: 26px;
+  background-color: #1c1012;
+  border-width: 2px;
+  border-color: #5c272d;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.btn-decline-txt {
+  font-size: 20px;
+  font-weight: bold;
+  color: #f87171;
+  text-align: center;
+}
+
+.w-vol-note {
+  width: 100%;
+  font-size: 18px;
+  font-weight: bold;
+  color: #34d399;
+  line-height: 26px;
+}
+
+.qr-card-box {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
+  border-radius: 30px;
+  padding: 18px 16px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.donate-qr {
+  width: 224px;
+  height: 224px;
+  object-fit: contain;
+}
+
+.qr-cap {
+  width: 100%;
+  font-size: 18px;
+  font-weight: bold;
+  color: #1f242b;
+  text-align: center;
+}
+
+.qq-num {
+  width: 100%;
+  font-size: 32px;
+  font-weight: bold;
+  color: #7dd3fc;
+}
+
+@media screen and (shape: pill-shaped) {
+  .prog-card {
+    padding: 10px 10px;
+    border-radius: 20px;
+  }
+  .prog-lbl,
+  .prog-num {
+    font-size: 15px;
+  }
+  .w-hero {
+    padding: 12px 10px;
+    border-radius: 24px;
+  }
+  .w-logo {
+    width: 50px;
+    height: 50px;
+    border-radius: 25px;
+  }
+  .w-hero-title {
+    font-size: 20px;
+  }
+  .w-hero-sub,
+  .meta-date,
+  .meta-ver {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .meta-title {
+    font-size: 19px;
+  }
+  .w-card {
+    padding: 12px 12px;
+    border-radius: 22px;
+  }
+  .w-ic {
+    width: 24px;
+    height: 24px;
+    margin-right: 6px;
+  }
+  .w-card-title,
+  .w-sec-title,
+  .w-hi-amber,
+  .w-hi-red,
+  .w-hi-green,
+  .w-hi-blue {
+    font-size: 16px;
+    line-height: 23px;
+  }
+  .w-body,
+  .agree-txt {
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .agree-row {
+    padding: 10px 10px;
+    border-radius: 20px;
+  }
+  .chk-box {
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+    margin-right: 8px;
+  }
+  .chk-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+  }
+  .btn-agree {
+    height: 46px;
+    border-radius: 23px;
+  }
+  .btn-agree-txt {
+    font-size: 16px;
+  }
+  .btn-decline {
+    height: 42px;
+    border-radius: 21px;
+  }
+  .btn-decline-txt {
+    font-size: 15px;
+  }
+  .w-vol-note {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .qr-card-box {
+    border-radius: 22px;
+    padding: 12px 10px;
+  }
+  .donate-qr {
+    width: 148px;
+    height: 148px;
+  }
+  .qr-cap {
+    font-size: 13px;
+  }
+  .qq-num {
+    font-size: 21px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .content-wrap {
+    padding: 112px 44px 126px 44px;
+  }
+}
+</style>

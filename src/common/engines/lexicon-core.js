@@ -24,8 +24,13 @@ function runGCSoon() {
   }
 }
 
+function hasOwn(obj, key) {
+  return !!(obj && Object.prototype.hasOwnProperty.call(obj, key))
+}
+
 export function todayDayNum(nowMs) {
-  return Math.floor((Number(nowMs) || Date.now()) / 86400000)
+  const d = new Date(Number(nowMs) || Date.now())
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000)
 }
 
 function pad2(n) {
@@ -77,7 +82,7 @@ export function lookupWordWithReader(readAsset, word, manualMap, cb) {
   const clean = String(word || "").trim()
   const wl = clean.toLowerCase()
   if (!wl) return cb && cb(null)
-  if (manualMap && typeof manualMap[wl] === "string" && manualMap[wl]) {
+  if (hasOwn(manualMap, wl) && typeof manualMap[wl] === "string" && manualMap[wl]) {
     return cb && cb({w: clean, d: manualMap[wl], manual: true})
   }
   if (!/^[a-z]/.test(wl)) return cb && cb(null)
@@ -96,27 +101,29 @@ export function lookupWordWithReader(readAsset, word, manualMap, cb) {
 }
 
 // Hydrate definitions for a small batch reading minimal chunks 1-by-1
-export function hydrateWordsWithReader(readAsset, wordList, manualMap, cb) {
-  const out = {}
-  const groups = {}
+export function hydrateWordsWithReader(readAsset, wordList, manualMap, cb, isCancelled) {
+  const cancelled = typeof isCancelled === "function" ? isCancelled : () => false
+  const out = Object.create(null)
+  const groups = Object.create(null)
   const needed = []
   for (let i = 0; i < wordList.length; i++) {
     const wl = String(wordList[i] || "").trim().toLowerCase()
     if (!wl || out[wl]) continue
-    if (manualMap && manualMap[wl]) {
+    if (hasOwn(manualMap, wl) && typeof manualMap[wl] === "string" && manualMap[wl]) {
       out[wl] = {w: wl, d: manualMap[wl]}
       continue
     }
     if (!/^[a-z]/.test(wl)) continue
     const cid = findDictChunk(wl)
     if (!groups[cid]) {
-      groups[cid] = {}
+      groups[cid] = Object.create(null)
       needed.push(cid)
     }
     groups[cid][wl] = 1
   }
   let idx = 0
   function step() {
+    if (cancelled()) return
     if (idx >= needed.length) {
       runGCSoon()
       return cb && cb(out)
@@ -125,6 +132,7 @@ export function hydrateWordsWithReader(readAsset, wordList, manualMap, cb) {
     const want = groups[cid]
     let rem = Object.keys(want).length
     readAsset("d" + pad2(cid) + ".txt", (txt) => {
+      if (cancelled()) return
       scanLines(txt, (w, d) => {
         const wl = w.toLowerCase()
         if (want[wl]) {
@@ -153,7 +161,8 @@ export function searchLexiconWithReader(readAsset, query, opts, cb) {
   const isCn = /[\u4e00-\u9fff]/.test(q)
   const ql = q.toLowerCase()
   const results = []
-  const seen = {}
+  const seen = Object.create(null)
+  let subHits = 0
 
   function pushHit(w, d, score, isManual) {
     const wl = w.toLowerCase()
@@ -216,6 +225,7 @@ export function searchLexiconWithReader(readAsset, query, opts, cb) {
       const pct = Math.min(95, Math.round(((idx + (inExtra ? cids.length : 0)) / Math.max(1, cids.length + extraCids.length)) * 100))
       readAsset("d" + pad2(cid) + ".txt", (txt) => {
         if (cancelled()) return
+        const hiPrefix = ql + "\uffff"
         scanLines(txt, (w, d) => {
           const wl = w.toLowerCase()
           if (seen[wl]) return false
@@ -223,10 +233,16 @@ export function searchLexiconWithReader(readAsset, query, opts, cb) {
           if (wl === ql) sc = 100
           else if (wl.indexOf(ql) === 0) sc = 90
           else if (wl.indexOf(ql) > 0) sc = 70
-          if (sc > 0) {
+          if (sc >= 90) {
             pushHit(w, d, sc, false)
-            if (results.length >= maxRes * 2 && sc < 90) return true
+          } else if (sc === 70) {
+            if (subHits < maxRes) {
+              subHits++
+              pushHit(w, d, sc, false)
+            }
+            if (inExtra && results.length >= maxRes * 2) return true
           }
+          if (!inExtra && wl > hiPrefix && results.length >= maxRes) return true
           return false
         })
         if (onProg) onProg(pct)
@@ -241,6 +257,7 @@ export function searchLexiconWithReader(readAsset, query, opts, cb) {
   function nextCn() {
     if (cancelled()) return
     if (cid >= total || results.length >= maxRes) {
+      results.sort((a, b) => b.sc - a.sc)
       if (onProg) onProg(100)
       runGCSoon()
       return cb && cb(results.slice(0, maxRes))
@@ -268,33 +285,47 @@ export function lookupWordFormsWithReader(readAsset, word, cb) {
   const wl = String(word || "").trim().toLowerCase()
   if (!wl) return cb && cb([])
   readAsset("forms.txt", (txt) => {
-    let out = []
-    scanLines(txt, (base, rest) => {
-      const pairs = rest.split(",")
-      let matched = base === wl
-      if (!matched) {
-        for (let i = 0; i < pairs.length; i++) {
-          const c = pairs[i].indexOf(":")
-          if (c > 0 && pairs[i].slice(c + 1) === wl) {
-            matched = true
-            break
-          }
-        }
-      }
-      if (!matched) return false
+    let exactOut = null
+    let fallbackOut = null
+    function buildForms(base, pairs) {
       const list = []
-      if (base !== wl) list.push({type: FORM_LABELS.b, word: base})
+      const seenW = Object.create(null)
+      seenW[wl] = 1
+      if (base !== wl && !seenW[base]) {
+        seenW[base] = 1
+        list.push({type: FORM_LABELS.b, word: base})
+      }
       for (let i = 0; i < pairs.length; i++) {
         const c = pairs[i].indexOf(":")
         if (c <= 0) continue
         const k = pairs[i].slice(0, c)
         const fw = pairs[i].slice(c + 1)
-        if (fw && fw !== wl) list.push({type: FORM_LABELS[k] || k, word: fw})
+        const fwl = fw.toLowerCase()
+        if (fw && !seenW[fwl]) {
+          seenW[fwl] = 1
+          list.push({type: FORM_LABELS[k] || k, word: fw})
+        }
       }
-      out = list
-      return true
+      return list
+    }
+    scanLines(txt, (base, rest) => {
+      const pairs = rest.split(",")
+      if (base === wl) {
+        exactOut = buildForms(base, pairs)
+        return true
+      }
+      if (!fallbackOut) {
+        for (let i = 0; i < pairs.length; i++) {
+          const c = pairs[i].indexOf(":")
+          if (c > 0 && pairs[i].slice(c + 1) === wl) {
+            fallbackOut = buildForms(base, pairs)
+            break
+          }
+        }
+      }
+      return false
     })
-    cb && cb(out)
+    cb && cb(exactOut || fallbackOut || [])
   })
 }
 
@@ -401,7 +432,7 @@ export function pickStudySessionWithReader(readAsset, mode, count, progMap, manu
     readAsset("wb" + curIdx + ".txt", (txt) => {
       const avail = []
       scanLines(txt, (w, d) => {
-        if (!prog[w.toLowerCase()]) avail.push({w, d, lv: 0})
+        if (!hasOwn(prog, w.toLowerCase())) avail.push({w, d, lv: 0})
         return false
       })
       if (avail.length > 0) {
@@ -424,7 +455,7 @@ export function pickQuizSessionWithReader(readAsset, count, progMap, manualMap, 
 
   function finishWithPool(pool) {
     const clean = []
-    const seen = {}
+    const seen = Object.create(null)
     for (let i = 0; i < pool.length; i++) {
       const it = pool[i]
       if (!it || !it.w || !it.d) continue

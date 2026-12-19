@@ -2,14 +2,16 @@
 
 <template>
   <stack class="page-stack">
-    <div class="ruler-wrap">
+    <div if="{{!isCircle}}" class="ruler-wrap">
       <div class="ruler-edge"></div>
-      <div class="ruler-ticks">
-        <div class="tick-row" for="{{t in rulerTicks}}" style="height: {{tickPx}}px;">
-          <div class="tick-line {{t.major ? 'tick-major' : t.half ? 'tick-half' : 'tick-minor'}}"></div>
-          <text if="{{t.major}}" class="tick-num">{{ t.label }}</text>
+      <stack class="ruler-ticks">
+        <div class="v-ticks-col">
+          <div class="tick-row" for="{{t in rulerTicks}}" style="height: {{t.sz}}px;">
+            <div class="tick-line {{t.major ? 'tick-major' : t.half ? 'tick-half' : 'tick-minor'}}"></div>
+          </div>
         </div>
-      </div>
+        <text class="v-tick-num" for="{{m in majorLabels}}" style="top: {{m.pos}}px;">{{ m.label }}</text>
+      </stack>
 
       <div class="ruler-panel">
         <text class="text-md text-amber">{{ rulerUnit === "cm" ? "厘米 cm" : "英寸 in" }}</text>
@@ -21,7 +23,46 @@
       </div>
     </div>
 
-    <sb-header title="电子尺子" right-text="{{rightText}}" onrightclick="toggleRulerUnit"></sb-header>
+    <div if="{{isCircle}}" class="circle-ruler-wrap">
+      <div class="circle-info">
+        <text class="circle-unit">{{ rulerUnit === "cm" ? "厘米 cm" : "英寸 in" }}</text>
+        <text class="circle-meta">{{ rulerPpi }} PPI · {{ rulerScaleText }}</text>
+      </div>
+
+      <div class="h-ruler-box" style="padding-left: {{hPadLeft}}px;">
+        <div class="h-ruler-edge" style="width: {{hEdgeWidth}}px;"></div>
+        <stack class="h-ticks-stack" style="width: {{hStackWidth}}px;">
+          <div class="h-ticks-row">
+            <div class="h-tick-col" for="{{t in rulerTicks}}" style="width: {{t.sz}}px;">
+              <div class="h-tick-line {{t.major ? 'h-tick-major' : t.half ? 'h-tick-half' : 'h-tick-minor'}}"></div>
+            </div>
+          </div>
+          <text class="h-tick-num" for="{{m in majorLabels}}" style="left: {{m.pos}}px;">{{ m.label }}</text>
+        </stack>
+      </div>
+
+      <div class="circle-controls">
+        <div class="c-btn" onclick="adjustScale(-0.02)"><text class="c-btn-txt">-2%</text></div>
+        <div class="c-btn c-btn-mid" onclick="toggleRulerUnit">
+          <text class="c-btn-txt c-btn-amber">{{ rulerUnit === "cm" ? "cm / in" : "in / cm" }}</text>
+        </div>
+        <div class="c-btn" onclick="adjustScale(0.02)"><text class="c-btn-txt">+2%</text></div>
+      </div>
+
+      <div class="circle-foot">
+        <div if="{{rulerScale !== 1}}" class="c-reset" onclick="resetScale">
+          <text class="c-reset-txt">重置 100%</text>
+        </div>
+        <text if="{{rulerScale === 1}}" class="circle-tip">沿橙线对齐物体边缘测量</text>
+      </div>
+    </div>
+
+    <sb-header
+      title="电子尺子"
+      right-text="{{rightText}}"
+      hide-right-on-circle="{{true}}"
+      onrightclick="toggleRulerUnit"
+    ></sb-header>
   </stack>
 </template>
 
@@ -32,13 +73,17 @@ import {vibrateShort, triggerGC} from "../../common/utils/hardware"
 
 export default {
   private: {
+    isCircle: false,
     rightText: "cm",
     rulerUnit: "cm",
     rulerScale: 1.0,
     rulerScaleText: "100%",
     rulerPpi: 336,
-    tickPx: 13,
-    rulerTicks: []
+    hPadLeft: 28,
+    hEdgeWidth: 400,
+    hStackWidth: 420,
+    rulerTicks: [],
+    majorLabels: []
   },
   onInit() {
     this._prof = getDeviceProfile()
@@ -68,22 +113,44 @@ export default {
   },
   buildRuler() {
     const prof = this._prof || getDeviceProfile()
+    const circle = !!prof.isCircle
+    this.isCircle = circle
     this.rulerPpi = Math.round(prof.ppi * this.rulerScale)
     this.rulerScaleText = Math.round(this.rulerScale * 100) + "%"
     const isCm = this.rulerUnit === "cm"
     this.rightText = isCm ? "cm" : "in"
+
     const unitPx = isCm ? (prof.ppi / 2.54) * this.rulerScale : prof.ppi * this.rulerScale
     const stepDiv = isCm ? 10 : 8
-    const tickPx = Math.max(4, Math.round(unitPx / stepDiv))
-    this.tickPx = tickPx
-    const count = Math.min(70, Math.ceil((prof.height - 108) / tickPx))
+    const stepF = Math.max(4, unitPx / stepDiv)
+
+    const span = circle
+      ? Math.max(240, (Number(prof.width) || 466) - 56)
+      : Math.max(200, (Number(prof.height) || 480) - (prof.isPill ? 106 : 120))
+    const count = Math.min(70, Math.max(stepDiv, Math.floor(span / stepF)))
+
     const ticks = []
+    const labels = []
     for (let i = 0; i <= count; i++) {
       const major = i % stepDiv === 0
       const half = !major && i % (stepDiv / 2) === 0
-      ticks.push({major, half, label: major ? String(i / stepDiv) : ""})
+      const startPx = Math.round(i * stepF)
+      const sz = i < count ? Math.max(3, Math.round((i + 1) * stepF) - startPx) : 6
+      ticks.push({major, half, sz})
+      if (major) {
+        labels.push({
+          label: String(i / stepDiv),
+          pos: circle ? Math.max(0, startPx - (i === 0 ? 2 : 6)) : Math.max(0, startPx - (i === 0 ? 2 : 10))
+        })
+      }
     }
+    const exactSpan = Math.round(count * stepF)
+    const screenW = Number(prof.width) || 466
+    this.hPadLeft = Math.max(20, Math.floor((screenW - exactSpan) / 2))
+    this.hEdgeWidth = exactSpan + 3
+    this.hStackWidth = exactSpan + 24
     this.rulerTicks = ticks
+    this.majorLabels = labels
   },
   toggleRulerUnit() {
     vibrateShort()
@@ -94,6 +161,12 @@ export default {
     vibrateShort()
     this.rulerScale = Math.max(0.7, Math.min(1.4, Number((this.rulerScale + delta).toFixed(2))))
     saveSettings({rulerScale: this.rulerScale})
+    this.buildRuler()
+  },
+  resetScale() {
+    vibrateShort()
+    this.rulerScale = 1.0
+    saveSettings({rulerScale: 1.0})
     this.buildRuler()
   }
 }
@@ -118,6 +191,11 @@ export default {
 
 .ruler-ticks {
   width: 96px;
+  height: 100%;
+}
+
+.v-ticks-col {
+  width: 100%;
   height: 100%;
   flex-direction: column;
 }
@@ -145,14 +223,15 @@ export default {
 
 .tick-minor {
   width: 16px;
-  background-color: rgba(255, 255, 255, 0.55);
+  background-color: #8c8c8c;
 }
 
-.tick-num {
+.v-tick-num {
+  position: absolute;
+  left: 50px;
   font-size: 18px;
   font-weight: bold;
   color: #ff9f1a;
-  margin-left: 6px;
 }
 
 .ruler-panel {
@@ -161,6 +240,160 @@ export default {
   align-items: center;
   justify-content: center;
   padding: 8px;
+}
+
+.circle-ruler-wrap {
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 114px;
+}
+
+.circle-info {
+  width: 340px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.circle-unit {
+  font-size: 24px;
+  font-weight: bold;
+  color: #ff9f1a;
+  text-align: center;
+}
+
+.circle-meta {
+  font-size: 18px;
+  color: #9ea2a8;
+  margin-top: 4px;
+  text-align: center;
+}
+
+.h-ruler-box {
+  width: 100%;
+  margin-top: 22px;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.h-ruler-edge {
+  height: 3px;
+  background-color: #ff9f1a;
+}
+
+.h-ticks-stack {
+  height: 76px;
+}
+
+.h-ticks-row {
+  width: 100%;
+  height: 40px;
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.h-tick-col {
+  height: 40px;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.h-tick-line {
+  width: 2px;
+  background-color: #ffffff;
+}
+
+.h-tick-major {
+  width: 3px;
+  height: 36px;
+  background-color: #ff9f1a;
+}
+
+.h-tick-half {
+  height: 24px;
+}
+
+.h-tick-minor {
+  height: 14px;
+  background-color: #8c8c8c;
+}
+
+.h-tick-num {
+  position: absolute;
+  top: 42px;
+  font-size: 20px;
+  font-weight: bold;
+  color: #ff9f1a;
+}
+
+.circle-controls {
+  width: 336px;
+  margin-top: 24px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.c-btn {
+  width: 96px;
+  height: 50px;
+  border-radius: 25px;
+  background-color: #1a1d23;
+  border-width: 2px;
+  border-color: #404347;
+  align-items: center;
+  justify-content: center;
+}
+
+.c-btn-mid {
+  width: 120px;
+  background-color: #161a24;
+  border-color: #4b5563;
+}
+
+.c-btn-txt {
+  font-size: 20px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.c-btn-amber {
+  color: #ff9f1a;
+}
+
+.circle-foot {
+  width: 300px;
+  margin-top: 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+.circle-tip {
+  font-size: 16px;
+  color: #8e9299;
+  text-align: center;
+}
+
+.c-reset {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background-color: #1c1f26;
+  border-width: 1px;
+  border-color: #4b5563;
+  align-items: center;
+  justify-content: center;
+}
+
+.c-reset-txt {
+  font-size: 16px;
+  color: #d1d5db;
+  text-align: center;
 }
 
 @media screen and (shape: pill-shaped) {
@@ -173,11 +406,9 @@ export default {
   .tick-major {
     width: 30px;
   }
-}
-
-@media screen and (shape: circle) {
-  .ruler-wrap {
-    padding-top: 120px;
+  .v-tick-num {
+    left: 34px;
+    font-size: 15px;
   }
 }
 </style>

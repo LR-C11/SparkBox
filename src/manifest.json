@@ -1,8 +1,8 @@
 {
   "package": "com.lrc.sparkbox",
   "name": "SparkBox",
-  "versionName": "1.0.46",
-  "versionCode": 146,
+  "versionName": "1.0.56",
+  "versionCode": 156,
   "minPlatformVersion": 1000,
   "icon": "/common/logo.png",
   "deviceTypeList": [
@@ -59,6 +59,10 @@
       "pages/home": {
         "component": "home",
         "path": "/pages/home"
+      },
+      "pages/welcome": {
+        "component": "welcome",
+        "path": "/pages/welcome"
       },
       "pages/category": {
         "component": "category",
