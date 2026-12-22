@@ -1,4 +1,4 @@
-# SparkBox Companion — AstroBox 配套插件
+# SparkBox方寸之间同步器 — AstroBox 配套插件
 
 本目录为 **SparkBox（方寸之间）**（`com.lrc.sparkbox`）配套的 **AstroBox** 插件，本项目部分功能需通过该 AstroBox 插件进行同步。当前版本 **`v1.0.29`**，由开发者 **LRC** 维护，遵循 **PolyForm Noncommercial 1.0.0** 协议（详见根目录 `LICENSE`）。
 
@@ -7,7 +7,7 @@
 - `src/app.py`：**实际编译运行的主插件源码**（Python 经 `componentize-py` 编译为 WASI `dist/plugin.wasm`）。
 - `wit/`：AstroBox 宿主与 WASI HTTP 0.3.0 WIT 接口定义。
 - `manifest.json` / `icon.png`：插件元数据与图标。
-- `scripts/build_dist.py`：编译 `dist/plugin.wasm` 并打包 `SparkBox-Companion-<version>.abp` 的构建脚本。
+- `scripts/build_dist.py`：编译 `dist/plugin.wasm` 并打包 `SparkBox方寸之间同步器-<version>.abp` 的构建脚本。
 - `pc-bridge.mjs`：零依赖本地 HTTP 桥接脚本（默认监听 `0.0.0.0:8765`，支持手机局域网直连），用于接收插件转发的远程翻页/媒体/快门指令并触发系统按键。
 - `src/index.js`、`src/protocol.js`、`src/feeds.js`：早期 JS 协议/解析参考实现（供根目录 `tests/superbox.test.mjs` 单元测试复用，**不会**被打包进 `.abp`）。
 
@@ -39,4 +39,4 @@ python scripts/build_dist.py --package
 
 构建产物（已在 `.gitignore` 中排除，不提交到 Git 历史）：
 - `dist/plugin.wasm`、`dist/manifest.json`、`dist/icon.png`
-- `SparkBox-Companion-1.0.29.abp`（可直接导入手机/桌面端 AstroBox 安装）
+- `SparkBox方寸之间同步器-1.0.29.abp`（可直接导入手机/桌面端 AstroBox 安装）

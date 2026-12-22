@@ -28,17 +28,23 @@
 </template>
 
 <script>
-import {startVibrationPattern, stopVibration, triggerGC} from "../../common/utils/hardware"
+import {startVibrationSequence, stopVibration, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
 
 const VIB_PRESETS = [
-  {id: "pulse", name: "轻柔脉冲", desc: "短促柔和节奏", d: 60, iv: 240, c: 30},
-  {id: "heart", name: "心跳律动", desc: "模拟心脏搏动", d: 90, iv: 650, c: 20},
-  {id: "wave", name: "波浪按摩", desc: "舒缓长间隔", d: 280, iv: 320, c: 15},
-  {id: "fast", name: "高频微震", desc: "快速细腻触感", d: 40, iv: 60, c: 60},
-  {id: "strong", name: "强劲持续", desc: "高强度持续提醒", d: 800, iv: 150, c: 12},
-  {id: "sos", name: "紧急警报", desc: "节奏警示", d: 180, iv: 180, c: 25},
-  {id: "beat", name: "120 BPM 节拍", desc: "每半秒一次", d: 50, iv: 450, c: 30},
-  {id: "tap", name: "单次测试", desc: "测试马达响应", d: 120, iv: 100, c: 1}
+  {id: "pulse", name: "轻柔脉冲", desc: "短促柔和节奏 · 30次", seq: [["s", 320]], rep: 30},
+  {id: "heart", name: "心跳律动", desc: "模拟心脏双搏律动", seq: [["s", 180], ["s", 700]], rep: 16},
+  {id: "wave", name: "波浪按摩", desc: "由轻到重波浪交替", seq: [["s", 190], ["s", 210], ["l", 680]], rep: 12},
+  {id: "fast", name: "高频微震", desc: "快速细腻连续震动", seq: [["s", 140]], rep: 60},
+  {id: "strong", name: "强劲持续", desc: "高强度连续长震提醒", seq: [["l", 560]], rep: 18},
+  {
+    id: "sos",
+    name: "紧急警报",
+    desc: "国际 SOS 摩斯节奏",
+    seq: [["s", 200], ["s", 200], ["s", 340], ["l", 520], ["l", 520], ["l", 560], ["s", 200], ["s", 200], ["s", 850]],
+    rep: 4
+  },
+  {id: "beat", name: "120 BPM 节拍", desc: "每半秒强弱四拍", seq: [["l", 500], ["s", 500], ["s", 500], ["s", 500]], rep: 8},
+  {id: "tap", name: "单次测试", desc: "测试马达单次响应", seq: [["l", 550]], rep: 1}
 ]
 
 export default {
@@ -59,10 +65,18 @@ export default {
       return
     }
     this.vibActive = p.id
-    startVibrationPattern(p.d, p.iv, p.c, () => {})
+    setKeepScreenOn(true)
+    const id = p.id
+    startVibrationSequence(p.seq, p.rep, () => {
+      if (this.vibActive === id) {
+        this.vibActive = ""
+        setKeepScreenOn(false)
+      }
+    })
   },
   stopAllVib() {
     stopVibration()
+    setKeepScreenOn(false)
     this.vibActive = ""
   }
 }

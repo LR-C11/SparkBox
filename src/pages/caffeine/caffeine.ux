@@ -2,34 +2,30 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true" bounces="true">
-      <stack class="scroll-glow-wrap">
-        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <scroll class="scroll-clear" scroll-y="true" bounces="true">
       <div class="content-wrap">
-        <stack class="hero-caff">
-          <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
-          <div class="hero-caff-inner">
-            <div class="row-between">
-              <text class="text-xs">当前体内残留</text>
-              <div class="status-pill status-{{ level }}">
-                <text class="status-txt">{{ levelLabel }}</text>
-              </div>
-            </div>
-            <div class="row mt-6">
-              <text class="mg-big">{{ activeMg }}</text>
-              <text class="mg-unit">mg</text>
-            </div>
-            <text class="sleep-main mt-8">{{ sleepText }}</text>
-            <text class="text-xs mt-4">{{ sleepSubText }}</text>
-            <div class="bar-track mt-10">
-              <div class="bar-fill bar-{{ level }}" style="width: {{dailyPercent}}%;"></div>
-            </div>
-            <div class="row-between mt-6">
-              <text class="text-xs">今日 {{ todayTotalMg }}mg</text>
-              <text class="text-xs">上限 400mg</text>
+        <div class="hero-caff">
+          <div class="row-between">
+            <text class="text-xs">当前体内残留</text>
+            <div class="status-pill status-{{ level }}">
+              <text class="status-txt">{{ levelLabel }}</text>
             </div>
           </div>
-        </stack>
+          <div class="row mt-6">
+            <text class="mg-big">{{ activeMg }}</text>
+            <text class="mg-unit">mg</text>
+          </div>
+          <text class="sleep-main mt-8">{{ sleepText }}</text>
+          <text class="text-xs mt-4">{{ sleepSubText }}</text>
+          <div class="bar-track mt-10">
+            <div class="bar-fill bar-{{ level }}" style="width: {{dailyPercent}}%;"></div>
+          </div>
+          <div class="row-between mt-6">
+            <text class="text-xs">今日 {{ todayTotalMg }}mg</text>
+            <text class="text-xs">上限 400mg</text>
+          </div>
+        </div>
 
         <text class="section-label">饮用时间</text>
         <div class="row-wrap mb-4">
@@ -102,7 +98,6 @@
           <text class="btn-text">清空全部记录</text>
         </div>
       </div>
-      </stack>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
@@ -247,27 +242,16 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
-
 .hero-caff {
   width: 100%;
+  flex-shrink: 0;
+  flex-direction: column;
   background-color: #0e1728;
   border-width: 2px;
   border-color: #3b4757;
   border-radius: 34px;
-  margin-bottom: 8px;
-}
-
-.glass-sheen {
-  width: 100%;
-  height: 76px;
-  object-fit: cover;
-}
-
-.hero-caff-inner {
-  width: 100%;
-  flex-direction: column;
   padding: 18px 20px;
+  margin-bottom: 8px;
 }
 
 .status-pill {
@@ -318,6 +302,8 @@ export default {
   flex-direction: row;
   flex-wrap: wrap;
   justify-content: space-between;
+  flex-shrink: 0;
+  padding-bottom: 10px;
 }
 
 .drink-tile {
@@ -356,12 +342,7 @@ export default {
 @media screen and (shape: pill-shaped) {
   .hero-caff {
     border-radius: 24px;
-  }
-  .hero-caff-inner {
     padding: 12px;
-  }
-  .glass-sheen {
-    height: 52px;
   }
   .mg-big {
     font-size: 36px;

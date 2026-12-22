@@ -4,7 +4,7 @@
   <stack class="page-stack">
     <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
 
-    <scroll class="scroll-clear" scroll-y="true" bounces="true">
+    <scroll id="mainScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <!-- 主电量总览卡 -->
         <div class="bb-hero">
@@ -101,6 +101,7 @@ import {
 } from "../../common/engines/body-battery"
 import {MOOD_STORAGE_KEY} from "../../common/engines/mood"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 function pillBgFor(level) {
   if (level === "peak") return "#092b1d"
@@ -132,10 +133,21 @@ export default {
   },
   onShow() {
     this.reloadAll(false)
+    restoreScroll(this, "mainScroll", "m")
+  },
+  onHide() {
+    hideScroll(this)
   },
   onDestroy() {
+    cancelScrollRestore(this)
     this._loadSeq++
     triggerGC()
+  },
+  onPageScroll(e) {
+    trackScroll(this, e, "m")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   reloadAll(manual) {
     if (manual) vibrateShort()

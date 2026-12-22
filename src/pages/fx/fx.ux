@@ -2,7 +2,7 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true" bounces="true">
+    <scroll id="mainScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <!-- 主换算显示卡片 -->
         <div class="card fx-hero">
@@ -75,6 +75,7 @@ import router from "@system.router"
 import {getJson} from "../../common/utils/storage"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 const CURRENCIES = [
   {code: "CNY", name: "人民币"},
@@ -124,8 +125,19 @@ export default {
   onShow() {
     initInterconnect(true)
     this.loadRates()
+    restoreScroll(this, "mainScroll", "m")
+  },
+  onHide() {
+    hideScroll(this)
+  },
+  onPageScroll(e) {
+    trackScroll(this, e, "m")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   onDestroy() {
+    cancelScrollRestore(this)
     if (this._unsub) {
       this._unsub()
       this._unsub = null

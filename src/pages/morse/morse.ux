@@ -2,7 +2,7 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true" bounces="true">
+    <scroll id="mainScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <div class="row-wrap mb-6">
           <div class="chip" onclick="loadMorsePreset('SOS')"><text class="chip-text">SOS</text></div>
@@ -58,6 +58,7 @@ import {
   restoreScreenBrightness,
   triggerGC
 } from "../../common/utils/hardware"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 export default {
   private: {
@@ -75,15 +76,24 @@ export default {
       this.morseText = txt.slice(0, 24)
       this.syncMorse()
     })
+    restoreScroll(this, "mainScroll", "m")
+  },
+  onPageScroll(e) {
+    trackScroll(this, e, "m")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   openMorseIme() {
     vibrateShort()
     openGlassIme({target: "morse", initial: this.morseText, placeholder: "输入英文或数字...", sendLabel: "确定"})
   },
   onHide() {
+    hideScroll(this)
     this.stopMorseTx()
   },
   onDestroy() {
+    cancelScrollRestore(this)
     this.stopMorseTx()
     triggerGC()
   },

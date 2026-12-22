@@ -8,7 +8,7 @@ import {
   chapterStorageKey,
   tocStorageKey,
   readBookToc
-} from "./ebook-sync"
+} from "./ebook-core"
 
 export {EBOOK_INDEX_KEY, sanitizeText, readBookToc}
 
@@ -43,47 +43,28 @@ export function deleteBookFiles(m, cb) {
       }
     }
   }
-  const runBatchKv = (cbKv) => {
-    if (!kvKeys.length) return cbKv()
+  const batchRun = (list, fn, onEnd) => {
+    if (!list.length) return onEnd()
     let pos = 0
-    const nextBatch = () => {
-      if (pos >= kvKeys.length) return cbKv()
-      const end = Math.min(kvKeys.length, pos + 8)
+    const next = () => {
+      if (pos >= list.length) return onEnd()
+      const end = Math.min(list.length, pos + 8)
       let left = end - pos
-      const tick = () => {
-        if (--left <= 0) nextBatch()
-      }
-      for (let i = pos; i < end; i++) removeKey(kvKeys[i], tick)
+      const tick = () => { if (--left <= 0) next() }
+      for (let i = pos; i < end; i++) fn(list[i], tick)
       pos = end
     }
-    nextBatch()
+    next()
   }
   const runDel = (extra) => {
     const uniq = []
     const all = uris.concat(extra || [])
     for (let i = 0; i < all.length; i++) if (all[i] && uniq.indexOf(all[i]) < 0) uniq.push(all[i])
-    const delFiles = () => {
-      if (!uniq.length) return done(true)
-      let pos = 0
-      const nextBatch = () => {
-        if (pos >= uniq.length) return done(true)
-        const end = Math.min(uniq.length, pos + 8)
-        let left = end - pos
-        const fin = () => {
-          if (--left <= 0) nextBatch()
-        }
-        for (let i = pos; i < end; i++) {
-          try {
-            file.delete({uri: uniq[i], success: fin, fail: fin})
-          } catch (e) {
-            fin()
-          }
-        }
-        pos = end
-      }
-      nextBatch()
-    }
-    runBatchKv(delFiles)
+    batchRun(kvKeys, removeKey, () => {
+      batchRun(uniq, (u, fin) => {
+        try { file.delete({uri: u, success: fin, fail: fin}) } catch (e) { fin() }
+      }, () => done(true))
+    })
   }
   if (pfx) {
     try {
@@ -184,29 +165,158 @@ export function loadEbookIndex(cb, fallbackSample) {
   })
 }
 
-export function updateEbookProgress(id, chapterIdx, progress, cb) {
-  getJson(EBOOK_INDEX_KEY, null, (arr) => {
-    if (!Array.isArray(arr)) {
-      if (typeof cb === "function") cb(false)
-      return
+const POS_FILE_URI = "internal://files/sb_eb_pos.json"
+const posBox = (vm) => (vm && vm.$app && vm.$app.$def) || (typeof global !== "undefined" && (global.__sbAppDef || global)) || null
+const pickNewer = (a, b) => {
+  if (!a || typeof a !== "object") return b && typeof b === "object" ? b : null
+  if (!b || typeof b !== "object") return a
+  const ta = Number(a.ts) || 0, tb = Number(b.ts) || 0
+  if (ta !== tb) return tb > ta ? b : a
+  const ca = Number(a.chapterIdx) || 0, cb = Number(b.chapterIdx) || 0
+  if (ca !== cb) return cb > ca ? b : a
+  return (Number(b.scrollY) || 0) >= (Number(a.scrollY) || 0) ? b : a
+}
+const mergePosMaps = (maps) => {
+  const out = {}
+  for (let i = 0; i < maps.length; i++) {
+    const m = maps[i]
+    if (!m || typeof m !== "object") continue
+    const ks = Object.keys(m)
+    for (let j = 0; j < ks.length; j++) {
+      const k = ks[j], rec = m[k]
+      if (rec && typeof rec === "object") out[k] = pickNewer(out[k], rec)
     }
+  }
+  return out
+}
+const syncSessionWithPos = (sess, pos) => {
+  if (!sess || !sess.bookId || !pos || !pos[sess.bookId]) return sess || null
+  const r = pos[sess.bookId], st = Number(sess.ts) || 0, rt = Number(r.ts) || 0
+  if (rt > st || (rt === st && (Number(r.chapterIdx) || 0) > (Number(sess.chapterIdx) || 0))) {
+    return Object.assign({}, sess, {chapterIdx: Number(r.chapterIdx) || 0, scrollY: Number(r.scrollY) || 0, fontSize: Number(r.fontSize) || Number(sess.fontSize) || 26, ts: rt})
+  }
+  return sess
+}
+
+let _posWriteBusy = 0, _posWriteNext = null
+function flushPosFile() {
+  if (_posWriteBusy || !_posWriteNext) return
+  _posWriteBusy = 1
+  const text = _posWriteNext
+  _posWriteNext = null
+  const end = () => { _posWriteBusy = 0; if (_posWriteNext) flushPosFile() }
+  try {
+    file.writeText({
+      uri: POS_FILE_URI,
+      text,
+      encoding: "UTF-8",
+      append: false,
+      success: end,
+      fail() {
+        try {
+          file.mkdir({
+            uri: "internal://files",
+            recursive: true,
+            complete() {
+              try {
+                file.writeText({uri: POS_FILE_URI, text, encoding: "UTF-8", append: false, success: end, fail: end})
+              } catch (e) {
+                end()
+              }
+            }
+          })
+        } catch (e) {
+          end()
+        }
+      }
+    })
+  } catch (e) { end() }
+}
+
+export function loadEbookPosState(vm, cb) {
+  const bx = posBox(vm), mem = (bx && bx._sbEbState) || (typeof global !== "undefined" && global._sbEbState) || null
+  let left = 3, fData = null, kvPos = null, kvSess = null
+  const fin = () => {
+    if (--left > 0) return
+    const curMem = (bx && bx._sbEbState) || (typeof global !== "undefined" && global._sbEbState) || mem
+    const pos = mergePosMaps([kvPos, fData && fData.pos, curMem && curMem.pos])
+    let sess = pickNewer(pickNewer(kvSess, fData && fData.sess), curMem && curMem.sess)
+    sess = syncSessionWithPos(sess, pos)
+    const state = {pos, sess}
+    if (bx) bx._sbEbState = state
+    if (typeof global !== "undefined") global._sbEbState = state
+    if (typeof cb === "function") cb(state)
+  }
+  getJson("ebook_read_pos", null, (m) => { kvPos = m && typeof m === "object" ? m : null; fin() })
+  getJson("ebook_last_session", null, (s) => { kvSess = s && typeof s === "object" ? s : null; fin() })
+  try {
+    file.readText({
+      uri: POS_FILE_URI, encoding: "UTF-8",
+      success(d) {
+        try { fData = d && d.text ? JSON.parse(d.text) : null } catch (e) { fData = null }
+        fin()
+      },
+      fail: fin
+    })
+  } catch (e) { fin() }
+}
+
+export function saveEbookPosState(vm, posMap, sessObj) {
+  const bx = posBox(vm), prev = (bx && bx._sbEbState) || (typeof global !== "undefined" && global._sbEbState) || {}
+  const pos = mergePosMaps([prev.pos, posMap])
+  const sess = sessObj !== undefined ? sessObj : prev.sess || null
+  const state = {pos, sess}
+  if (bx) bx._sbEbState = state
+  if (typeof global !== "undefined") global._sbEbState = state
+  try { _posWriteNext = JSON.stringify(state); flushPosFile() } catch (e) {}
+  setJson("ebook_read_pos", pos)
+  if (sessObj !== undefined) setJson("ebook_last_session", sessObj)
+}
+
+export function clearEbookPosForId(vm, id) {
+  if (!id) return
+  const bx = posBox(vm), cur = (bx && bx._sbEbState) || (typeof global !== "undefined" && global._sbEbState) || {}
+  const pos = Object.assign({}, cur.pos || {})
+  delete pos[id]
+  const sess = cur.sess && cur.sess.bookId === id ? null : cur.sess || null
+  const state = {pos, sess}
+  if (bx) bx._sbEbState = state
+  if (typeof global !== "undefined") global._sbEbState = state
+  saveEbookPosState(vm, pos, sess)
+}
+
+let _progBusy = 0, _progPending = {}, _progCbs = []
+function flushProgQueue() {
+  if (_progBusy) return
+  const ids = Object.keys(_progPending)
+  if (!ids.length) return
+  _progBusy = 1
+  const batch = _progPending, cbs = _progCbs
+  _progPending = {}; _progCbs = []
+  const finish = (ok) => {
+    _progBusy = 0
+    for (let i = 0; i < cbs.length; i++) try { cbs[i](ok) } catch (e) {}
+    if (Object.keys(_progPending).length) flushProgQueue()
+  }
+  getJson(EBOOK_INDEX_KEY, null, (arr) => {
+    if (!Array.isArray(arr)) return finish(false)
     let changed = false
     const next = arr.map((item) => {
-      if (!item || item.id !== id) return item
+      if (!item || !batch[item.id]) return item
       changed = true
-      return Object.assign({}, item, {
-        chapterIdx: Math.max(0, Number(chapterIdx) || 0),
-        progress: Math.max(0, Math.min(100, Number(progress) || 0))
-      })
+      const p = batch[item.id]
+      return Object.assign({}, item, {chapterIdx: p.c, progress: p.p})
     })
-    if (!changed) {
-      if (typeof cb === "function") cb(false)
-      return
-    }
-    setJson(EBOOK_INDEX_KEY, next, (ok) => {
-      if (typeof cb === "function") cb(!!ok)
-    })
+    if (!changed) return finish(false)
+    setJson(EBOOK_INDEX_KEY, next, (ok) => finish(!!ok))
   })
+}
+
+export function updateEbookProgress(id, chapterIdx, progress, cb) {
+  if (!id) return typeof cb === "function" && cb(false)
+  _progPending[id] = {c: Math.max(0, Number(chapterIdx) || 0), p: Math.max(0, Math.min(100, Number(progress) || 0))}
+  if (typeof cb === "function") _progCbs.push(cb)
+  flushProgQueue()
 }
 
 export function deleteEbookById(id, cb) {

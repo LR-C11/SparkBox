@@ -3,6 +3,10 @@ import file from "@system.file"
 import {loadSettingsCached, saveSettingsCached} from "./app-cache"
 import {POLICY_VERSION, ACK_KV_KEY, ACK_FILE_URI} from "./policy"
 
+let memAckVer = -1
+let readInFlight = false
+let readWaiters = []
+
 function getAppDef(vm) {
   if (!vm || typeof vm !== "object") return null
   if (vm.$app && vm.$app.$def) return vm.$app.$def
@@ -42,40 +46,69 @@ function writeAckKv(ver, cb) {
   }
 }
 
-function writeAckFile(ver, cb) {
-  const done = (ok) => {
-    if (typeof cb === "function") cb(ok)
-  }
+function writeAckFileOnce(ver, cb) {
   try {
     file.writeText({
       uri: ACK_FILE_URI,
       text: String(ver),
       success() {
-        done(true)
+        cb(true)
       },
       fail() {
-        done(false)
+        cb(false)
       }
     })
   } catch (e) {
-    done(false)
+    cb(false)
   }
+}
+
+function writeAckFile(ver, cb) {
+  const done = (ok) => {
+    if (typeof cb === "function") cb(ok)
+  }
+  writeAckFileOnce(ver, (ok) => {
+    if (ok) {
+      done(true)
+      return
+    }
+    try {
+      if (typeof file.mkdir === "function") {
+        file.mkdir({
+          uri: "internal://files/",
+          recursive: true,
+          success() {
+            writeAckFileOnce(ver, done)
+          },
+          fail() {
+            writeAckFileOnce(ver, done)
+          }
+        })
+        return
+      }
+    } catch (e) {}
+    done(false)
+  })
 }
 
 export function getPolicyAckImmediate(vm) {
   const appDef = getAppDef(vm)
-  if (appDef && typeof appDef._sbPolicyAckVer === "number") {
-    return appDef._sbPolicyAckVer
-  }
-  return -1
+  const appV = appDef && typeof appDef._sbPolicyAckVer === "number" ? appDef._sbPolicyAckVer : -1
+  return Math.max(appV, memAckVer)
 }
 
 export function readPolicyAck(cb, vm) {
   const appDef = getAppDef(vm)
-  if (appDef && typeof appDef._sbPolicyAckVer === "number" && appDef._sbPolicyAckVer >= POLICY_VERSION) {
-    if (typeof cb === "function") cb(appDef._sbPolicyAckVer)
+  const imm = getPolicyAckImmediate(vm)
+  if (imm >= POLICY_VERSION) {
+    if (appDef) appDef._sbPolicyAckVer = imm
+    if (typeof cb === "function") cb(imm)
     return
   }
+
+  if (typeof cb === "function") readWaiters.push(cb)
+  if (readInFlight) return
+  readInFlight = true
 
   let pending = 3
   let finished = false
@@ -83,33 +116,52 @@ export function readPolicyAck(cb, vm) {
   let fileVer = 0
   let cfgVer = 0
 
-  const finish = () => {
+  const flush = (best, allDone) => {
     if (finished) return
     finished = true
-    const best = Math.max(kvVer, fileVer, cfgVer)
-    if (appDef) appDef._sbPolicyAckVer = best
-    if (best > 0) {
-      if (kvVer < best) writeAckKv(best)
-      if (fileVer < best) writeAckFile(best)
+    readInFlight = false
+    clearTimeout(guardTimer)
+    const finalV = Math.max(best, memAckVer > 0 ? memAckVer : 0)
+    memAckVer = finalV
+    if (appDef) appDef._sbPolicyAckVer = finalV
+    if (allDone && finalV > 0) {
+      if (kvVer < finalV) writeAckKv(finalV)
+      if (fileVer < finalV) writeAckFile(finalV)
     }
-    if (typeof cb === "function") cb(best)
+    const q = readWaiters
+    readWaiters = []
+    for (let i = 0; i < q.length; i++) {
+      try {
+        q[i](finalV)
+      } catch (e) {}
+    }
   }
 
   const guardTimer = setTimeout(() => {
-    finish()
-  }, 800)
+    flush(Math.max(kvVer, fileVer, cfgVer), false)
+  }, 2500)
 
   const stepDone = () => {
+    const curBest = Math.max(kvVer, fileVer, cfgVer)
     pending--
+    // Early-resolve as soon as ANY persistence layer proves user already agreed!
+    if (curBest >= POLICY_VERSION && !finished) {
+      flush(curBest, pending <= 0)
+    }
     if (pending <= 0) {
-      clearTimeout(guardTimer)
-      finish()
+      if (!finished) {
+        flush(curBest, true)
+      } else if (curBest > 0) {
+        if (kvVer < curBest) writeAckKv(curBest)
+        if (fileVer < curBest) writeAckFile(curBest)
+      }
     }
   }
 
   try {
     storage.get({
       key: ACK_KV_KEY,
+      default: "",
       success(data) {
         kvVer = parseAckVer(data)
         stepDone()
@@ -145,6 +197,7 @@ export function readPolicyAck(cb, vm) {
 
 export function savePolicyAck(ver, cb, vm) {
   const target = Math.max(0, Number(ver) || 0)
+  memAckVer = target
   const appDef = getAppDef(vm)
   if (appDef) appDef._sbPolicyAckVer = target
 
@@ -160,7 +213,7 @@ export function savePolicyAck(ver, cb, vm) {
 
   const guardTimer = setTimeout(() => {
     finish()
-  }, 800)
+  }, 2000)
 
   const doneOne = (ok) => {
     if (ok) anyOk = true

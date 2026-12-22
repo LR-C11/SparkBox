@@ -2,30 +2,26 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true" bounces="true">
-      <stack class="scroll-glow-wrap">
-        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <scroll id="mainScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
-        <stack class="hero-glass" onclick="openSync">
-          <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
-          <div class="hero-inner row-between">
-            <div class="col flex-1">
-              <text class="hero-date">{{ todayText }}</text>
-              <text class="text-xs mt-4">{{ lunarText }}</text>
-            </div>
-            <div class="sync-badge {{syncConnected ? 'sync-badge-on' : ''}}">
-              <div class="sync-dot {{syncConnected ? 'sync-dot-on' : ''}}"></div>
-              <text class="sync-txt">{{ syncConnected ? "已连" : "互联" }}</text>
-            </div>
+        <div class="hero-glass row-between" onclick="openSync">
+          <div class="col flex-1 mr-6">
+            <text class="hero-date {{narrowRect ? 'hero-date-sm' : ''}}">{{ todayText }}</text>
+            <text class="text-xs mt-4">{{ lunarText }}</text>
           </div>
-        </stack>
+          <div class="sync-badge {{syncConnected ? 'sync-badge-on' : ''}}">
+            <div class="sync-dot {{syncConnected ? 'sync-dot-on' : ''}}"></div>
+            <text class="sync-txt">{{ syncConnected ? "已连" : "互联" }}</text>
+          </div>
+        </div>
 
-        <div if="{{recentList.length > 0}}" class="col-full">
+        <div if="{{recentRows.length > 0}}" class="col-full">
           <text class="section-label">最近使用</text>
-          <div class="row-wrap mb-4">
+          <div class="rec-row" for="{{row in recentRows}}">
             <div
               class="chip recent-chip"
-              for="{{r in recentList}}"
+              for="{{r in row}}"
               tid="id"
               onclick="openTool(r)"
             >
@@ -104,7 +100,6 @@
           <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
         </div>
       </div>
-      </stack>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
@@ -130,9 +125,11 @@ import {
   recordRecentCached
 } from "../../common/utils/app-cache"
 import {vibrateShort} from "../../common/utils/hw-core"
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
 import {POLICY_VERSION} from "../../common/utils/policy"
 import {getPolicyAckImmediate, readPolicyAck} from "../../common/utils/policy-store"
 import {touchDailyFirstOpen} from "../../common/utils/daily-activity"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 export default {
   private: {
@@ -140,7 +137,9 @@ export default {
     lunarText: "",
     syncConnected: false,
     syncStatusText: "点此进入手机互联同步",
+    narrowRect: false,
     recentList: [],
+    recentRows: [],
     pinnedList: [],
     categories: [],
     totalToolCount: TOOLS.length
@@ -150,7 +149,14 @@ export default {
     this._pinSig = null
     this._catSig = null
     this._recSig = null
+    this._recCols = 2
     this._welcomeRedirected = false
+    this.syncLayoutMode(getDeviceProfile())
+    initDeviceProfile((prof) => {
+      if (this.syncLayoutMode(prof)) {
+        this.rebuildRecentRows(this.recentList)
+      }
+    })
     this.refreshDate()
     this.syncConnectionBadge()
     // Synchronous Frame-0 population from shared app cache (ZERO loading delay!)
@@ -168,12 +174,26 @@ export default {
     const immAck = getPolicyAckImmediate(this)
     if (immAck >= POLICY_VERSION) {
       this.syncHomeData()
+      restoreScroll(this, "mainScroll", "m")
       return
     }
     readPolicyAck((ver) => {
       if (this.checkOnboardingVer(ver)) return
       this.syncHomeData()
+      restoreScroll(this, "mainScroll", "m")
     }, this)
+  },
+  onHide() {
+    hideScroll(this)
+  },
+  onDestroy() {
+    cancelScrollRestore(this)
+  },
+  onPageScroll(e) {
+    trackScroll(this, e, "m")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   syncHomeData() {
     const s = getSettingsImmediate(this)
@@ -285,11 +305,46 @@ export default {
       this.totalToolCount = total
     }
   },
+  syncLayoutMode(prof) {
+    const w = prof && Number(prof.width) ? Number(prof.width) : 336
+    const isPill = !!(prof && prof.isPill)
+    const isCircle = !!(prof && prof.isCircle)
+    const nextNarrow = !isPill && !isCircle && w < 396
+    const nextRowW = isPill ? Math.max(150, w - 12) : isCircle ? Math.max(280, w - 96) : Math.max(280, w - 20)
+    const changed = nextNarrow !== this.narrowRect || nextRowW !== this._recRowW || isPill !== this._isPill
+    this.narrowRect = nextNarrow
+    this._recRowW = nextRowW
+    this._isPill = isPill
+    return changed
+  },
+  rebuildRecentRows(list) {
+    const src = Array.isArray(list) ? list : []
+    const maxW = Number(this._recRowW) || 316
+    const chW = this._isPill ? 16 : 21
+    const padW = this._isPill ? 28 : 40
+    const rows = []
+    let cur = []
+    let used = 0
+    for (let i = 0; i < src.length; i++) {
+      const it = src[i]
+      const est = String(it.name || "").length * chW + padW
+      if (cur.length > 0 && used + est > maxW) {
+        rows.push(cur)
+        cur = []
+        used = 0
+      }
+      cur.push(it)
+      used += est
+    }
+    if (cur.length > 0) rows.push(cur)
+    this.recentRows = rows
+  },
   applyRecentDiff(cfg, recIds) {
     if (cfg && cfg.showRecent === false) {
       if (this._recSig !== "OFF") {
         this._recSig = "OFF"
         this.recentList = []
+        this.recentRows = []
       }
       return
     }
@@ -306,6 +361,7 @@ export default {
       }
     }
     this.recentList = rec
+    this.rebuildRecentRows(rec)
   },
   refreshDate() {
     const now = new Date()
@@ -348,36 +404,44 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
-
 .hero-glass {
   width: 100%;
+  flex-shrink: 0;
   background-color: #101a2d;
   border-width: 2px;
   border-color: #3b4757;
   border-radius: 34px;
-  margin-bottom: 8px;
-}
-
-.glass-sheen {
-  width: 100%;
-  height: 76px;
-  object-fit: cover;
-}
-
-.hero-inner {
-  width: 100%;
   padding: 18px 18px 18px 20px;
+  margin-bottom: 8px;
 }
 
 .hero-date {
   font-size: 27px;
   font-weight: bold;
   color: #ffffff;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.hero-date-sm {
+  font-size: 22px;
+}
+
+.rec-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  margin-bottom: 8px;
+}
+
+.recent-chip {
+  margin: 0 8px 0 0;
 }
 
 .sync-badge {
   height: 40px;
+  flex-shrink: 0;
   border-radius: 20px;
   background-color: #1a2438;
   border: 1px solid #45484c;
@@ -412,6 +476,7 @@ export default {
 
 .pin-card {
   width: 100%;
+  flex-shrink: 0;
   background-color: #161a1f;
   border-width: 2px;
   border-color: #3b3f43;
@@ -471,15 +536,16 @@ export default {
 @media screen and (shape: pill-shaped) {
   .hero-glass {
     border-radius: 24px;
-  }
-  .hero-inner {
     padding: 12px;
-  }
-  .glass-sheen {
-    height: 52px;
   }
   .hero-date {
     font-size: 18px;
+  }
+  .rec-row {
+    margin-bottom: 6px;
+  }
+  .recent-chip {
+    margin: 0 5px 0 0;
   }
   .sync-badge {
     height: 30px;

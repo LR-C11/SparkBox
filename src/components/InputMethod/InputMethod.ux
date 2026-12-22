@@ -537,6 +537,9 @@ export default {
       expanded.push(this.resultList[i]);
     }
     this.resultList2 = expanded;
+    const waitCh = this.lastWaitingStr && this.lastWaitingStr[this.waitingIndex] ? this.lastWaitingStr[this.waitingIndex] : "";
+    const pending = this.lang === "cn" && !this.numFlag ? (row0[0] || (this.cval + waitCh)) : (waitCh ? (this.upperFlag ? waitCh.toUpperCase() : waitCh.toLowerCase()) : "");
+    this.$emit("compose", { pending: String(pending || "") });
   },
   getResultByWord(val) {
     const that = this;

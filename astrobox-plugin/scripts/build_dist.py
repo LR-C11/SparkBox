@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build SparkBox Companion AstroBox plugin into dist/plugin.wasm and .abp package."""
+"""Build SparkBox方寸之间同步器 AstroBox plugin into dist/plugin.wasm and .abp package."""
 
 import argparse
 import json
@@ -29,7 +29,7 @@ def resolve_componentize_py(explicit: str | None) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build SparkBox Companion AstroBox plugin")
+    parser = argparse.ArgumentParser(description="Build SparkBox方寸之间同步器 AstroBox plugin")
     parser.add_argument("--package", action="store_true", help="Create installable .abp package")
     parser.add_argument(
         "--componentize-py",

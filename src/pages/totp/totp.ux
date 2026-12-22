@@ -2,7 +2,7 @@
 
 <template>
   <stack class="page-stack">
-    <scroll id="totpScroll" class="scroll-body" scroll-y="true" bounces="true">
+    <scroll id="totpScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <!-- 1. 口令列表（默认支持外面显示，可点进详情单独切换显示/隐藏或删除） -->
         <div if="{{view === 'list'}}" class="col-full">
@@ -121,6 +121,7 @@ import {getJson, setJson} from "../../common/utils/storage"
 import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore, resetScrollPos} from "../../common/utils/scroll-keep"
 
 const DEFAULT_TOTP = [
   {id: "demo_rfc", issuer: "SparkBox Demo", secret: "JBSWY3DPEHPK3PXP", showInList: true}
@@ -161,12 +162,21 @@ export default {
       this.view = "add"
       this.headerTitle = "添加口令"
     })
+    if (this.view === "list") restoreScroll(this, "totpScroll", "list")
+    else this._skHid = 0
+  },
+  onPageScroll(e) {
+    if (this.view === "list") trackScroll(this, e, "list")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   openTotpIme() {
     vibrateShort()
     openGlassIme({target: "totp", initial: this.newTotpSecret, placeholder: "输入 Base32 密钥...", sendLabel: "填入"})
   },
   onHide() {
+    hideScroll(this)
     this.stopTimer()
   },
   startTimer() {
@@ -180,10 +190,7 @@ export default {
     }
   },
   resetScroll() {
-    try {
-      const el = this.$element("totpScroll")
-      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
-    } catch (e) {}
+    resetScrollPos(this, "totpScroll")
   },
   onBackPress() {
     if (this.view !== "list") {
@@ -193,6 +200,7 @@ export default {
     return false
   },
   onDestroy() {
+    cancelScrollRestore(this)
     this.stopTimer()
     if (this._unsubSync) {
       this._unsubSync()
@@ -291,7 +299,7 @@ export default {
     this.view = "list"
     this.headerTitle = "动态口令"
     this.refreshCodes()
-    this.resetScroll()
+    restoreScroll(this, "totpScroll", "list", true)
   },
   toggleShowInList() {
     vibrateShort()

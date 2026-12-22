@@ -2,9 +2,8 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true" bounces="true">
-      <stack class="scroll-glow-wrap">
-        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <scroll id="mainScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <div if="{{pinMode}}" class="pin-banner">
           <text class="text-xs text-center">点击卡片即可置顶或取消首页快捷入口</text>
@@ -35,7 +34,6 @@
           <text class="text-xs mt-4">可在设置「功能配置」中重新开启</text>
         </div>
       </div>
-      </stack>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
@@ -58,6 +56,7 @@ import {
   recordRecentCached
 } from "../../common/utils/app-cache"
 import {vibrateShort, showToast} from "../../common/utils/hw-core"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 export default {
   protected: {
@@ -84,6 +83,19 @@ export default {
         this.applyListDiff(cfg)
       }, this)
     }
+    restoreScroll(this, "mainScroll", "m")
+  },
+  onHide() {
+    hideScroll(this)
+  },
+  onDestroy() {
+    cancelScrollRestore(this)
+  },
+  onPageScroll(e) {
+    trackScroll(this, e, "m")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   applyListDiff(cfg) {
     const hidden = (cfg && cfg.hiddenTools) || []
@@ -143,10 +155,9 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
-
 .pin-banner {
   width: 100%;
+  flex-shrink: 0;
   background-color: #161a1f;
   border-width: 2px;
   border-color: #3b3f43;

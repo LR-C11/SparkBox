@@ -2,7 +2,7 @@
 
 <template>
   <stack class="page-stack">
-    <scroll id="codesScroll" class="scroll-body" scroll-y="true" bounces="true">
+    <scroll id="codesScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <!-- 1. Saved Codes List -->
         <div if="{{view === 'list'}}" class="col-full">
@@ -89,6 +89,7 @@ import {
   restoreScreenBrightness,
   triggerGC
 } from "../../common/utils/hardware"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore, resetScrollPos} from "../../common/utils/scroll-keep"
 
 const DEFAULT_CODES = [
   {id: "qr_repo", label: "SparkBox 开源项目", value: "https://github.com/LR-C11/SuperBox", format: "qrcode"},
@@ -128,10 +129,13 @@ export default {
     })
   },
   resetScroll() {
-    try {
-      const el = this.$element("codesScroll")
-      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
-    } catch (e) {}
+    resetScrollPos(this, "codesScroll")
+  },
+  onPageScroll(e) {
+    if (this.view === "list") trackScroll(this, e, "list")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   onShow() {
     initInterconnect(true)
@@ -141,15 +145,19 @@ export default {
       this.newVal = txt.slice(0, maxLen)
       this.view = "add"
     })
+    if (this.view === "list") restoreScroll(this, "codesScroll", "list")
+    else this._skHid = 0
   },
   openCodeIme() {
     vibrateShort()
     openGlassIme({target: "codes", initial: this.newVal, placeholder: "输入二维码或条码内容...", sendLabel: "填入"})
   },
   onHide() {
+    hideScroll(this)
     restoreScreenBrightness()
   },
   onDestroy() {
+    cancelScrollRestore(this)
     restoreScreenBrightness()
     if (this._unsubSync) {
       this._unsubSync()
@@ -168,7 +176,7 @@ export default {
     restoreScreenBrightness()
     this._confirmDelAt = 0
     this.view = "list"
-    this.resetScroll()
+    restoreScroll(this, "codesScroll", "list", true)
   },
   openCode(c) {
     vibrateShort()

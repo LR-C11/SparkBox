@@ -1,4 +1,4 @@
-"""SparkBox Companion — Official AstroBox Plugin (WASI Preview 3).
+"""SparkBox方寸之间同步器 — Official AstroBox Plugin (WASI Preview 3).
 
 Target Xiaomi Vela QuickApp: `com.lrc.sparkbox`
 Features (100% real data & real networking via WASI Preview 3 HTTP client):
@@ -3609,7 +3609,7 @@ async def _search_wiki_baike(query: str, max_results: int = 3) -> List[Dict[str,
             "GET",
             f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch={url_parse.quote(query)}&utf8=&format=json&srlimit={max_results}",
             headers={
-                "user-agent": "SparkBoxCompanion/1.0 (https://github.com/sparkbox; vela-quickapp)",
+                "user-agent": "SparkBoxCompanion/1.0 (https://github.com/LR-C11/SparkBox; vela-quickapp)",
                 "accept-encoding": "identity",
             },
             timeout_secs=6,
@@ -8275,9 +8275,9 @@ def render_ui_tree(element_id: str) -> None:
         .gap(6)
         .width_full()
         .child(
-            ui.Element(ui.ElementType.P, "SparkBox · 方寸之间")
+            ui.Element(ui.ElementType.P, "SparkBox方寸之间同步器")
             .text_color("#FFFFFF")
-            .size(17)
+            .size(15)
             .flex_grow(1.0)
         )
         .child(_pill(f"v{PLUGIN_VERSION}", "#162544", "#60A5FA", "#264278"))

@@ -3,7 +3,7 @@
 **SparkBox（方寸之间）** 是一款面向 **Xiaomi Vela OS** 手环/手表打造的高稳定、低内存、60Hz 满帧流畅、全形态自适应的多功能工具箱快应用，本项目部分功能需通过 **AstroBox** 插件进行同步。
 
 - 开发者：**LayerCraft · TXCN Studio · FATEX**
-- 当前版本：手表端 **`v1.0.58`** · 配套插件 **`SparkBox Companion v1.0.29`**
+- 当前版本：手表端 **`v1.0.60`** · 配套插件 **`SparkBox方寸之间同步器 v1.0.29`**
 
 ---
 
@@ -20,7 +20,7 @@
   - **词典与背词（免费融合 BandLingo Neo + 5000 词背诵）**：65,398 离线中英词典 + 569 组双向词形联动 + 5,000 词分级背诵/智能复习/错题专练/自测闯关 + AstroBox 自定义词卡；63 分片单块 `<= 38 KB` 零缓存流式读取，极致省运存。
   - **静心轨迹（MoodPress 融合）**：心情评分、16 项心情标签、状态分析与减压建议、近 3 日情绪报告与扫码导出，支持 AI 助手读取与写入。
   - **联动专区**：接入 **FATEX** 联名独立腕上游戏 **`imaball`**（已全屏适配手环/方表/圆表）。
-- **AstroBox 插件同步 + Fetch 直连**：内置 `astrobox-plugin/` 配套插件 **`SparkBox Companion v1.0.29`**，支持 AI 联网中转与 Skills 导入、电子书（TXT/EPUB/DOCX 章节同步 + 断点续读）、便签与剪贴板快推、长文/歌词分片、课表/打卡/词卡/票夹/待办/生码/TOTP/汇率/整机备份恢复、天气/新闻/股市中转及远程翻页控制。
+- **AstroBox 插件同步 + Fetch 直连**：内置 `astrobox-plugin/` 配套插件 **`SparkBox方寸之间同步器 v1.0.29`**，支持 AI 联网中转与 Skills 导入、电子书（TXT/EPUB/DOCX 章节同步 + 断点续读）、便签与剪贴板快推、长文/歌词分片、课表/打卡/词卡/票夹/待办/生码/TOTP/汇率/整机备份恢复、天气/新闻/股市中转及远程翻页控制。
 - **稳定性**：所有 94 个页面编译后 `.jsc` 字节码均严格 `< 80 KB`，所有传感器、定时器、震动、屏幕亮度/常亮均在 `onHide` / `onDestroy` 自动释放与恢复。
 
 ---
@@ -43,7 +43,7 @@
 ```text
 SparkBox/
 ├── src/
-│   ├── manifest.json                 # Vela 清单（com.lrc.sparkbox, SparkBox v1.0.58, 94 语义路由）
+│   ├── manifest.json                 # Vela 清单（com.lrc.sparkbox, SparkBox v1.0.60, 94 语义路由）
 │   ├── app.ux                        # 全局生命周期初始化
 │   ├── components/
 │   │   ├── sb-header.ux              # HyperOS4 多屏自适应玻璃顶栏
@@ -59,7 +59,7 @@ SparkBox/
 │   │   └── data/                     # 紧凑离线知识与查询词库
 │   └── pages/                        # 94 个完全独立的语义化页面（单页 .jsc 严格 < 80 KB）
 ├── quickapp.config.js                # Vela 低内存构建配置（关闭内联 sourcemap + SWC 压缩 + JSC 字节码打包）
-├── astrobox-plugin/                  # 配套 AstroBox 插件源码（SparkBox Companion, Python -> WASI, v1.0.29）
+├── astrobox-plugin/                  # 配套 AstroBox 插件源码（SparkBox方寸之间同步器, Python -> WASI, v1.0.29）
 ├── tests/superbox.test.mjs           # 23 项核心引擎、词库分片、协议、字体与 CSS 安全门禁测试
 ├── CONTRIBUTING.md
 └── LICENSE                           # PolyForm Noncommercial License 1.0.0
@@ -77,7 +77,7 @@ npm test
 
 ### 2. 构建小米 Vela `.rpk` 安装包
 ```bash
-npm run build      # 低内存优化调试包 -> dist/com.lrc.sparkbox.debug.1.0.58.rpk
+npm run build      # 低内存优化调试包 -> dist/com.lrc.sparkbox.debug.1.0.60.rpk
 npm run release    # 正式发布包（需配置 sign/ 签名证书）
 npm run build:jsc  # 正式发布包（QuickJS 字节码模式）
 ```

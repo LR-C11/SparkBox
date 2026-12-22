@@ -2,9 +2,8 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true" bounces="true">
-      <stack class="scroll-glow-wrap">
-        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <scroll id="mainScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <div if="{{mode !== 'memory' && mode !== 'skills' && mode !== 'sessions'}}" class="col-full">
         <text class="section-label">联网方式</text>
@@ -179,7 +178,6 @@
         </div>
         </div>
       </div>
-      </stack>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
@@ -190,6 +188,7 @@
 <script>
 import router from "@system.router"
 import {getJson, setJson} from "../../common/utils/storage"
+import {consumeGlassIme} from "../../common/utils/ime"
 import {
   loadAiConfig,
   saveAiConfig,
@@ -209,6 +208,7 @@ import {
   subscribeAiEvents
 } from "../../common/utils/interconnect-ai"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 export default {
   protected: {
@@ -258,13 +258,24 @@ export default {
     this.linkDiagText = getAiLinkDiag().summary
     this.reload()
     this.consumeImeMemory()
+    restoreScroll(this, "mainScroll", "m")
+  },
+  onHide() {
+    hideScroll(this)
   },
   onDestroy() {
+    cancelScrollRestore(this)
     if (this._unsub) {
       this._unsub()
       this._unsub = null
     }
     triggerGC()
+  },
+  onPageScroll(e) {
+    trackScroll(this, e, "m")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   reload() {
     loadAiConfig((cfg) => this.applyConfig(cfg))
@@ -441,21 +452,18 @@ export default {
     })
   },
   consumeImeMemory() {
-    getJson("ime_result", null, (res) => {
-      if (!res || res.target !== "ai_memory_settings" || !res.text || Date.now() - (Number(res.ts) || 0) > 60000) return
-      const txt = String(res.text).trim().slice(0, 60)
-      setJson("ime_result", null, () => {
-        if (txt.length >= 2) {
-          loadAiMemory((cur) => {
-            const merged = mergeMemoryList(cur, [txt])
-            saveAiMemory(merged.list, (ok, safe) => {
-              this.applyMemoryList(safe)
-              showToast(merged.added.length ? "已添加新记忆" : "该记忆已存在")
-            })
+    consumeGlassIme("ai_memory_settings", (rawTxt) => {
+      const txt = String(rawTxt || "").trim().slice(0, 60)
+      if (txt.length >= 2) {
+        loadAiMemory((cur) => {
+          const merged = mergeMemoryList(cur, [txt])
+          saveAiMemory(merged.list, (ok, safe) => {
+            this.applyMemoryList(safe)
+            showToast(merged.added.length ? "已添加新记忆" : "该记忆已存在")
           })
-        }
-      })
-    })
+        })
+      }
+    }, this)
   },
   deleteMemoryAt(idx) {
     vibrateShort()
@@ -544,8 +552,6 @@ export default {
 
 <style>
 @import "../../common/styles/base.css";
-
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
 
 .url-line {
   lines: 1;

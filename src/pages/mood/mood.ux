@@ -4,34 +4,30 @@
   <stack class="page-stack">
     <!-- ==================== 1. 静心轨迹主页 ==================== -->
     <stack if="{{view === 'main'}}" class="page-stack">
-      <scroll class="scroll-body" scroll-y="true" bounces="true">
-        <stack class="scroll-glow-wrap">
-          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-          <div class="content-wrap">
-            <!-- 状态评分卡 -->
-            <stack class="hero-mood" onclick="openScoreDetail">
-              <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
-              <div class="hero-mood-inner">
-                <div class="row-between">
-                  <text class="text-xs flex-1 mr-6">静心状态评分</text>
-                  <div class="lv-pill lv-{{ scoreLevel }}">
-                    <text class="lv-txt lv-txt-{{ scoreLevel }}">{{ scoreTitle }}</text>
-                  </div>
-                </div>
-                <div class="row mt-6">
-                  <text class="score-big">{{ recordCount > 0 ? score : "--" }}</text>
-                  <text class="score-unit">/100</text>
-                </div>
-                <text class="hero-msg wrap-txt mt-6">{{ scoreMessage }}</text>
-                <div class="bar-track mt-10">
-                  <div class="bar-fill bar-{{ scoreLevel }}" style="width: {{scoreBarPct}}%;"></div>
-                </div>
-                <div class="row-between mt-8">
-                  <text class="text-xs">{{ recordCount }} 条轨迹</text>
-                  <text class="hero-link">分析与减压 ></text>
-                </div>
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll id="mainScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onMainScroll" ontouchstart="onPageTouch">
+        <div class="content-wrap">
+          <!-- 状态评分卡 -->
+          <div class="hero-mood" onclick="openScoreDetail">
+            <div class="row-between">
+              <text class="text-xs flex-1 mr-6">静心状态评分</text>
+              <div class="lv-pill lv-{{ scoreLevel }}">
+                <text class="lv-txt lv-txt-{{ scoreLevel }}">{{ scoreTitle }}</text>
               </div>
-            </stack>
+            </div>
+            <div class="row mt-6">
+              <text class="score-big">{{ recordCount > 0 ? score : "--" }}</text>
+              <text class="score-unit">/100</text>
+            </div>
+            <text class="hero-msg wrap-txt mt-6">{{ scoreMessage }}</text>
+            <div class="bar-track mt-10">
+              <div class="bar-fill bar-{{ scoreLevel }}" style="width: {{scoreBarPct}}%;"></div>
+            </div>
+            <div class="row-between mt-8">
+              <text class="text-xs">{{ recordCount }} 条轨迹</text>
+              <text class="hero-link">分析与减压 ></text>
+            </div>
+          </div>
 
             <!-- 一键记录主按钮 -->
             <div class="btn-zen mt-4 mb-8" onclick="openAddView">
@@ -75,7 +71,6 @@
               <text if="{{item.text}}" class="mood-desc wrap-txt mt-4">{{ item.text }}</text>
             </div>
           </div>
-        </stack>
       </scroll>
       <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
       <sb-header title="静心轨迹" right-icon="plus" right-type="success" onrightclick="openAddView"></sb-header>
@@ -83,10 +78,9 @@
 
     <!-- ==================== 2. 添加心情视图 ==================== -->
     <stack if="{{view === 'add'}}" class="page-stack">
-      <scroll class="scroll-body" scroll-y="true" bounces="true">
-        <stack class="scroll-glow-wrap">
-          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-          <div class="content-wrap">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll id="addScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onAddScroll" ontouchstart="onPageTouch">
+        <div class="content-wrap">
             <text class="mood-sec-lbl">记录类型</text>
             <div class="row-between mb-6">
               <div
@@ -164,7 +158,6 @@
               <text class="btn-text wrap-txt">取消返回</text>
             </div>
           </div>
-        </stack>
       </scroll>
       <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
       <sb-header
@@ -179,10 +172,9 @@
 
     <!-- ==================== 3. 单条心情详情 ==================== -->
     <stack if="{{view === 'detail'}}" class="page-stack">
-      <scroll class="scroll-body" scroll-y="true" bounces="true">
-        <stack class="scroll-glow-wrap">
-          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-          <div class="content-wrap">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
             <div class="card">
               <div class="row-between">
                 <div class="rec-tag">
@@ -226,7 +218,6 @@
               </div>
             </div>
           </div>
-        </stack>
       </scroll>
       <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
       <sb-header
@@ -241,28 +232,24 @@
 
     <!-- ==================== 4. 评分详情与减压建议 ==================== -->
     <stack if="{{view === 'score'}}" class="page-stack">
-      <scroll class="scroll-body" scroll-y="true" bounces="true">
-        <stack class="scroll-glow-wrap">
-          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-          <div class="content-wrap">
-            <stack class="hero-mood">
-              <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
-              <div class="hero-mood-inner">
-                <div class="row-between">
-                  <text class="text-xs flex-1 mr-6">综合情绪评分</text>
-                  <div class="lv-pill lv-{{ scoreLevel }}">
-                    <text class="lv-txt lv-txt-{{ scoreLevel }}">{{ scoreTitle }}</text>
-                  </div>
-                </div>
-                <div class="row mt-6">
-                  <text class="score-big">{{ recordCount > 0 ? score : "--" }}</text>
-                  <text class="score-unit">/100</text>
-                </div>
-                <text class="text-xs wrap-txt mt-4">区间：{{ scoreRange }}</text>
-                <text class="hero-msg wrap-txt mt-6">{{ scoreMessage }}</text>
-                <text class="body-sub wrap-txt mt-6">建议：{{ scoreSuggestion }}</text>
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll id="scoreScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onScoreScroll" ontouchstart="onPageTouch">
+        <div class="content-wrap">
+          <div class="hero-mood">
+            <div class="row-between">
+              <text class="text-xs flex-1 mr-6">综合情绪评分</text>
+              <div class="lv-pill lv-{{ scoreLevel }}">
+                <text class="lv-txt lv-txt-{{ scoreLevel }}">{{ scoreTitle }}</text>
               </div>
-            </stack>
+            </div>
+            <div class="row mt-6">
+              <text class="score-big">{{ recordCount > 0 ? score : "--" }}</text>
+              <text class="score-unit">/100</text>
+            </div>
+            <text class="text-xs wrap-txt mt-4">区间：{{ scoreRange }}</text>
+            <text class="hero-msg wrap-txt mt-6">{{ scoreMessage }}</text>
+            <text class="body-sub wrap-txt mt-6">建议：{{ scoreSuggestion }}</text>
+          </div>
 
             <div class="card-row mt-4" onclick="openBreatheTool">
               <div class="col flex-1 mr-8">
@@ -289,7 +276,6 @@
               <text class="body-sub">本评分与分析仅作日常情绪自我觉察参考，不能替代专业医疗诊断。若持续低落或感到难以承受，请及时向亲友或专业医生寻求帮助。</text>
             </div>
           </div>
-        </stack>
       </scroll>
       <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
       <sb-header title="状态分析" custom-back="{{true}}" onbackclick="backToMain"></sb-header>
@@ -297,10 +283,9 @@
 
     <!-- ==================== 5. 近3日情绪报告 ==================== -->
     <stack if="{{view === 'report'}}" class="page-stack">
-      <scroll class="scroll-body" scroll-y="true" bounces="true">
-        <stack class="scroll-glow-wrap">
-          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-          <div class="content-wrap">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll id="repScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onRepScroll" ontouchstart="onPageTouch">
+        <div class="content-wrap">
             <div class="card">
               <text class="text-xs wrap-txt">统计范围</text>
               <text class="card-title mt-4">{{ reportRangeText }}</text>
@@ -344,7 +329,6 @@
               <text class="btn-text wrap-txt">精简码扫码导出</text>
             </div>
           </div>
-        </stack>
       </scroll>
       <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
       <sb-header title="近3日报告" custom-back="{{true}}" onbackclick="backToMain"></sb-header>
@@ -352,10 +336,9 @@
 
     <!-- ==================== 6. 二维码导出视图 ==================== -->
     <stack if="{{view === 'qr'}}" class="page-stack">
-      <scroll class="scroll-body" scroll-y="true" bounces="true">
-        <stack class="scroll-glow-wrap">
-          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-          <div class="content-wrap col-center">
+      <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap col-center">
             <div class="qr-card mt-8">
               <qrcode value="{{qrValue}}" style="width: {{qrSize}}px; height: {{qrSize}}px; color: #000000; background-color: #ffffff;"></qrcode>
             </div>
@@ -365,7 +348,6 @@
               <text class="btn-text wrap-txt">返回报告</text>
             </div>
           </div>
-        </stack>
       </scroll>
       <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
       <sb-header title="扫码导出" custom-back="{{true}}" onbackclick="backToReport"></sb-header>
@@ -402,6 +384,7 @@ import {
   buildDetailedExportText,
   buildCompactExportCode
 } from "../../common/engines/mood"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 export default {
   private: {
@@ -486,13 +469,35 @@ export default {
       this.recountDraft()
       showToast("已添加描述")
     })
+    if (this.view === "main") restoreScroll(this, "mainScroll", "main")
+    else if (this.view === "add") restoreScroll(this, "addScroll", "add")
+    else if (this.view === "score") restoreScroll(this, "scoreScroll", "score")
+    else if (this.view === "report") restoreScroll(this, "repScroll", "rep")
+    else this._skHid = 0
   },
   onHide() {
+    hideScroll(this)
     if (this.view === "qr") restoreScreenBrightness()
   },
   onDestroy() {
+    cancelScrollRestore(this)
     restoreScreenBrightness()
     triggerGC()
+  },
+  onMainScroll(e) {
+    if (this.view === "main") trackScroll(this, e, "main")
+  },
+  onAddScroll(e) {
+    if (this.view === "add") trackScroll(this, e, "add")
+  },
+  onScoreScroll(e) {
+    if (this.view === "score") trackScroll(this, e, "score")
+  },
+  onRepScroll(e) {
+    if (this.view === "report") trackScroll(this, e, "rep")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   onBackPress() {
     if (this.view === "main") return false
@@ -502,8 +507,11 @@ export default {
   },
   setView(v) {
     if (this.view === "qr" && v !== "qr") restoreScreenBrightness()
+    const prev = this.view
     this.view = v
     this.confirmDel = false
+    if (v === "main" && prev !== "main") restoreScroll(this, "mainScroll", "main", true)
+    else if (v === "report" && prev === "qr") restoreScroll(this, "repScroll", "rep", true)
   },
   loadRecords() {
     getJson(MOOD_STORAGE_KEY, [], (raw) => {
@@ -790,9 +798,7 @@ export default {
 .card-title { width: 100%; font-size: 24px; font-weight: bold; color: #ffffff; line-height: 31px; }
 .body-txt { width: 100%; font-size: 20px; color: #c7cdd4; line-height: 28px; }
 .body-sub { width: 100%; font-size: 18px; color: #96a0aa; line-height: 25px; }
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
-.hero-mood { width: 100%; flex-shrink: 0; border-radius: 28px; background-color: #0b171b; border-width: 1px; border-color: #294945; margin-bottom: 10px; }
-.hero-mood-inner { width: 100%; flex-direction: column; padding: 18px 18px 16px 18px; }
+.hero-mood { width: 100%; flex-shrink: 0; flex-direction: column; border-radius: 28px; background-color: #0b171b; border-width: 1px; border-color: #294945; padding: 18px 18px 16px 18px; margin-bottom: 10px; }
 .score-big { font-size: 52px; font-weight: bold; color: #ffffff; line-height: 56px; }
 .score-unit { font-size: 20px; color: #88a39f; margin-left: 6px; margin-top: 22px; }
 .hero-msg { font-size: 20px; color: #d7e8e3; line-height: 28px; }
@@ -859,8 +865,7 @@ export default {
   .card-title { font-size: 17px; line-height: 23px; }
   .body-txt { font-size: 15px; line-height: 21px; }
   .body-sub { font-size: 13px; line-height: 18px; }
-  .hero-mood { border-radius: 20px; }
-  .hero-mood-inner { padding: 12px 12px 12px 12px; }
+  .hero-mood { border-radius: 20px; padding: 12px 12px 12px 12px; }
   .score-big { font-size: 38px; line-height: 42px; }
   .score-unit { font-size: 15px; margin-top: 14px; }
   .hero-msg { font-size: 15px; line-height: 21px; }

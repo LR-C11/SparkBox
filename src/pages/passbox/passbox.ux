@@ -4,7 +4,7 @@
   <stack class="page-stack">
     <!-- 1. 列表视图 -->
     <stack if="{{view === 'list'}}" class="page-stack">
-      <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <scroll id="listScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onListScroll" ontouchstart="onPageTouch">
         <div class="content-wrap">
           <div class="row-between mb-6 full-w">
             <div class="btn-sm flex-1 mr-6 {{filter === 'active' ? 'btn-sm-active' : ''}}" onclick="setFilter('active')">
@@ -93,6 +93,7 @@ import router from "@system.router"
 import {getJson, setJson} from "../../common/utils/storage"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 function decorate(it) {
   const k = String((it && it.kind) || "pickup")
@@ -131,12 +132,19 @@ export default {
   onShow() {
     initInterconnect(true)
     this.loadItems()
-    if (this.view === "detail") setKeepScreenOn(true)
+    if (this.view === "detail") {
+      setKeepScreenOn(true)
+      this._skHid = 0
+    } else {
+      restoreScroll(this, "listScroll", "list")
+    }
   },
   onHide() {
+    hideScroll(this)
     setKeepScreenOn(false)
   },
   onDestroy() {
+    cancelScrollRestore(this)
     setKeepScreenOn(false)
     if (this._unsub) {
       this._unsub()
@@ -185,11 +193,18 @@ export default {
     this.view = "detail"
     setKeepScreenOn(true)
   },
+  onListScroll(e) {
+    if (this.view === "list") trackScroll(this, e, "list")
+  },
+  onPageTouch() {
+    touchScroll(this)
+  },
   closeDetail() {
     vibrateShort()
     setKeepScreenOn(false)
     this.confirmDel = false
     this.view = "list"
+    restoreScroll(this, "listScroll", "list", true)
   },
   saveAndRefresh(nextArr) {
     const clean = nextArr.map((x) => ({

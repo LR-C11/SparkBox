@@ -40,7 +40,7 @@
     </stack>
 
     <!-- ==================== 2. 弹幕设置面板 ==================== -->
-    <scroll if="{{!marqueeFull}}" class="scroll-body" scroll-y="true" bounces="true">
+    <scroll if="{{!marqueeFull}}" id="mainScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <div class="card preview-card" onclick="enterMarqueeFull">
           <text class="preview-txt" style="color: {{marqueeColor}};">{{ marqueeText }}</text>
@@ -136,6 +136,7 @@ import {getJson} from "../../common/utils/storage"
 import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {setKeepScreenOn, vibrateShort, triggerGC} from "../../common/utils/hardware"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 const NARROW_ASCII = ".,:;!|'\"ilI1()[]{}"
 
@@ -261,17 +262,28 @@ export default {
     if (this.marqueeFull) {
       setKeepScreenOn(true)
       this.startAnim()
+      this._skHid = 0
+    } else {
+      restoreScroll(this, "mainScroll", "m")
     }
+  },
+  onPageScroll(e) {
+    if (!this.marqueeFull) trackScroll(this, e, "m")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   openMarqueeIme() {
     vibrateShort()
     openGlassIme({target: "marquee", placeholder: "输入弹幕文字...", sendLabel: "应用"})
   },
   onHide() {
+    hideScroll(this)
     this.stopAnim()
     setKeepScreenOn(false)
   },
   onDestroy() {
+    cancelScrollRestore(this)
     this.stopAnim()
     setKeepScreenOn(false)
     this._allGlyphs = []
@@ -416,6 +428,7 @@ export default {
     setKeepScreenOn(false)
     this.visibleGlyphs = []
     this.marqueeFull = false
+    restoreScroll(this, "mainScroll", "m", true)
   }
 }
 </script>

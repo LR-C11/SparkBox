@@ -1,4 +1,4 @@
-import {DEFAULT_SETTINGS, loadSettings, saveSettings, getJson, recordRecentTool, clearAllStorage} from "./storage"
+import {DEFAULT_SETTINGS, loadSettings, saveSettings, getJson, setJson, clearAllStorage} from "./storage"
 
 function norm(raw) {
   const next = Object.assign({}, DEFAULT_SETTINGS, raw || {})
@@ -103,7 +103,14 @@ export function recordRecentCached(toolId, cb, vm) {
     cache.recentIds = list.slice(0, 12)
     cache.recentReady = true
   }
-  recordRecentTool(idStr, cb)
+  loadSettings((cfg) => {
+    if (cfg && cfg.showRecent === false) return cb && cb(false)
+    getJson("recent_tools", [], (arr) => {
+      const list = Array.isArray(arr) ? arr.filter((x) => x && x !== idStr) : []
+      list.unshift(idStr)
+      setJson("recent_tools", list.slice(0, 12), cb)
+    })
+  })
 }
 
 export function clearAllStorageCached(cb, vm) {

@@ -118,7 +118,7 @@ export default {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 94px 12px 14px 12px;
+  padding: 110px 12px 14px 12px;
 }
 
 .score-bar {
@@ -180,7 +180,7 @@ export default {
 
 @media screen and (shape: pill-shaped) {
   .g2048-body {
-    padding: 96px 6px 28px 6px;
+    padding: 102px 6px 28px 6px;
   }
   .score-bar {
     width: 100%;

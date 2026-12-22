@@ -5,7 +5,7 @@
     <!-- ==================== 1. 主页：词典与背词 ==================== -->
     <stack if="{{view === 'home'}}" class="page-stack">
       <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+      <scroll id="homeScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onHomeScroll" ontouchstart="onPageTouch">
         <div class="content-wrap">
             <!-- 玻璃查词入口 -->
             <div class="search-bar" onclick="openSearchIme">
@@ -16,44 +16,41 @@
             </div>
 
             <!-- 液态玻璃进度主卡 -->
-            <stack class="hero-vocab">
-              <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
-              <div class="hero-vocab-inner">
-                <div class="row-between">
-                  <text class="text-xs flex-1 mr-6">今日背词目标</text>
-                  <div class="streak-pill {{streak > 0 ? 'streak-on' : ''}} no-shrink">
-                    <text class="streak-txt {{streak > 0 ? 'streak-txt-on' : ''}}">连签 {{ streak }} 天</text>
-                  </div>
-                </div>
-
-                <div class="row-between mt-6">
-                  <div class="row">
-                    <text class="hero-num">{{ todayDone }}</text>
-                    <text class="hero-goal">/ {{ dailyGoal }} 词</text>
-                  </div>
-                  <text class="hero-pct no-shrink">本周 {{ weekPct }}%</text>
-                </div>
-
-                <div class="bar-track mt-10">
-                  <div class="bar-fill bar-blue" style="width: {{todayPct}}%;"></div>
-                </div>
-
-                <div class="row-between mt-10">
-                  <div class="stat-cell flex-1 mr-6">
-                    <text class="stat-val">{{ learnedCount }}</text>
-                    <text class="stat-lbl">已学/{{ bankTotal }}</text>
-                  </div>
-                  <div class="stat-cell flex-1 mr-6">
-                    <text class="stat-val text-green">{{ masteredCount }}</text>
-                    <text class="stat-lbl">已掌握</text>
-                  </div>
-                  <div class="stat-cell flex-1">
-                    <text class="stat-val text-amber">{{ wrongCount }}</text>
-                    <text class="stat-lbl">错题待修</text>
-                  </div>
+            <div class="hero-vocab">
+              <div class="row-between">
+                <text class="text-xs flex-1 mr-6">今日背词目标</text>
+                <div class="streak-pill {{streak > 0 ? 'streak-on' : ''}} no-shrink">
+                  <text class="streak-txt {{streak > 0 ? 'streak-txt-on' : ''}}">连签 {{ streak }} 天</text>
                 </div>
               </div>
-            </stack>
+
+              <div class="row-between mt-6">
+                <div class="row">
+                  <text class="hero-num">{{ todayDone }}</text>
+                  <text class="hero-goal">/ {{ dailyGoal }} 词</text>
+                </div>
+                <text class="hero-pct no-shrink">本周 {{ weekPct }}%</text>
+              </div>
+
+              <div class="bar-track mt-10">
+                <div class="bar-fill bar-blue" style="width: {{todayPct}}%;"></div>
+              </div>
+
+              <div class="row-between mt-10">
+                <div class="stat-cell flex-1 mr-6">
+                  <text class="stat-val">{{ learnedCount }}</text>
+                  <text class="stat-lbl">已学/{{ bankTotal }}</text>
+                </div>
+                <div class="stat-cell flex-1 mr-6">
+                  <text class="stat-val text-green">{{ masteredCount }}</text>
+                  <text class="stat-lbl">已掌握</text>
+                </div>
+                <div class="stat-cell flex-1">
+                  <text class="stat-val text-amber">{{ wrongCount }}</text>
+                  <text class="stat-lbl">错题待修</text>
+                </div>
+              </div>
+            </div>
 
             <!-- 核心功能四宫格（背词 / 复习 / 自测 / 生词本） -->
             <div class="row-between mt-4 mb-8">
@@ -128,7 +125,7 @@
     <!-- ==================== 2. 查词结果视图 ==================== -->
     <stack if="{{view === 'search'}}" class="page-stack">
       <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+      <scroll id="searchScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onSearchScroll" ontouchstart="onPageTouch">
         <div class="content-wrap">
             <div class="card">
               <div class="row-between">
@@ -198,22 +195,19 @@
       <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
       <scroll class="scroll-clear" scroll-y="true" bounces="true">
         <div class="content-wrap">
-            <stack class="hero-vocab">
-              <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
-              <div class="hero-vocab-inner">
-                <div class="row-between">
-                  <div class="src-pill {{detailManual ? 'src-manual' : ''}} no-shrink">
-                    <text class="src-txt">{{ detailManual ? '自建词条' : '离线词典' }}</text>
-                  </div>
-                  <div class="lv-pill lv-{{ detailStatusType }} no-shrink">
-                    <text class="lv-txt">{{ detailStatusLabel }}</text>
-                  </div>
+            <div class="hero-vocab">
+              <div class="row-between">
+                <div class="src-pill {{detailManual ? 'src-manual' : ''}} no-shrink">
+                  <text class="src-txt">{{ detailManual ? '自建词条' : '离线词典' }}</text>
                 </div>
-                <text class="detail-word wrap-txt mt-10">{{ detailWord }}</text>
-                <div class="thin-line mt-10 mb-10"></div>
-                <text class="detail-def wrap-txt">{{ detailDef || '正在查找词典释义...' }}</text>
+                <div class="lv-pill lv-{{ detailStatusType }} no-shrink">
+                  <text class="lv-txt">{{ detailStatusLabel }}</text>
+                </div>
               </div>
-            </stack>
+              <text class="detail-word wrap-txt mt-10">{{ detailWord }}</text>
+              <div class="thin-line mt-10 mb-10"></div>
+              <text class="detail-def wrap-txt">{{ detailDef || '正在查找词典释义...' }}</text>
+            </div>
 
             <!-- 收藏与背词联动按钮 -->
             <div class="row-between mt-4 mb-8">
@@ -265,7 +259,7 @@
     <!-- ==================== 4. 生词本与记录视图 ==================== -->
     <stack if="{{view === 'book'}}" class="page-stack">
       <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-      <scroll class="scroll-clear" scroll-y="true" bounces="true">
+      <scroll id="bookScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onBookScroll" ontouchstart="onPageTouch">
         <div class="content-wrap">
             <!-- 四标签栏 -->
             <div class="row-between mb-8">
@@ -417,6 +411,7 @@ import router from "@system.router"
 import {getJson, setJson} from "../../common/utils/storage"
 import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 import {
   DICT_TOTAL,
   BANK_TOTAL,
@@ -542,11 +537,17 @@ export default {
     consumeGlassIme("vocab_add_cn", (txt) => {
       this.draftCn = String(txt || "").trim().slice(0, 140)
     })
+    if (this.view === "home") restoreScroll(this, "homeScroll", "home")
+    else if (this.view === "search") restoreScroll(this, "searchScroll", "search")
+    else if (this.view === "book") restoreScroll(this, "bookScroll", "book")
+    else this._skHid = 0
   },
   onHide() {
+    hideScroll(this)
     this.cancelSearchInternal()
   },
   onDestroy() {
+    cancelScrollRestore(this)
     this.cancelSearchInternal()
     this._bookToken++
     this._prog = null
@@ -609,11 +610,16 @@ export default {
     vibrateShort()
     router.push({uri: "/pages/vocab-study", params: {mode: String(mode || "study")}})
   },
+  onHomeScroll(e) { if (this.view === "home") trackScroll(this, e, "home") },
+  onSearchScroll(e) { if (this.view === "search") trackScroll(this, e, "search") },
+  onBookScroll(e) { if (this.view === "book") trackScroll(this, e, "book") },
+  onPageTouch() { touchScroll(this) },
   backFromSub() {
     vibrateShort()
     this.cancelSearchInternal()
     this._bookToken++
     this.view = "home"
+    restoreScroll(this, "homeScroll", "home", true)
   },
   backFromDetail() {
     vibrateShort()
@@ -628,7 +634,14 @@ export default {
     }
     const target = this._detailFrom || "home"
     this.view = target
-    if (target === "book") this.loadBookTab(this.bookTab)
+    if (target === "book") {
+      this.loadBookTab(this.bookTab)
+      restoreScroll(this, "bookScroll", "book", true)
+    } else if (target === "search") {
+      restoreScroll(this, "searchScroll", "search", true)
+    } else {
+      restoreScroll(this, "homeScroll", "home", true)
+    }
   },
   openSettingsView() {
     vibrateShort()
@@ -1065,8 +1078,7 @@ export default {
 .wrap-txt { width: 100%; }
 .no-shrink { flex-shrink: 0; }
 .full-w { width: 100%; }
-.scroll-clear { width: 100%; height: 100%; flex-direction: column; background-color: transparent; }
-.content-wrap,.search-bar,.daily-card,.res-card,.card,.card-row,.btn-primary,.btn-secondary,.btn-danger,.btn-sm { flex-shrink: 0; }
+.search-bar,.daily-card,.res-card { flex-shrink: 0; }
 .mr-4 { margin-right: 4px; }
 .sec-lbl { width: 100%; font-size: 20px; color: #8a8e94; line-height: 26px; padding: 0 10px; margin: 12px 0 8px 0; }
 .row-title { font-size: 24px; font-weight: bold; color: #ffffff; line-height: 31px; }
@@ -1101,14 +1113,14 @@ export default {
 .hero-vocab {
   width: 100%;
   flex-shrink: 0;
+  flex-direction: column;
   border-radius: 30px;
   background-color: #0f1520;
   border-width: 2px;
   border-color: #334052;
+  padding: 16px 18px;
   margin-bottom: 10px;
 }
-.glass-sheen { width: 100%; height: 74px; object-fit: cover; }
-.hero-vocab-inner { width: 100%; flex-direction: column; padding: 16px 18px; }
 
 .streak-pill {
   height: 32px;
@@ -1279,8 +1291,7 @@ export default {
   .search-pill { height: 26px; border-radius: 13px; padding: 0 7px; margin-right: 6px; }
   .search-pill-txt { font-size: 12px; }
   .search-ph { font-size: 13px; line-height: 18px; }
-  .hero-vocab { border-radius: 20px; }
-  .hero-vocab-inner { padding: 11px 10px; }
+  .hero-vocab { border-radius: 20px; padding: 11px 10px; }
   .hero-num { font-size: 32px; line-height: 36px; }
   .hero-goal { font-size: 13px; margin-top: 12px; }
   .hero-pct { font-size: 12px; }

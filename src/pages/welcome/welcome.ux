@@ -4,25 +4,24 @@
   <stack class="page-stack">
     <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
 
-    <scroll id="welcomeScroll" class="scroll-clear" scroll-y="true" bounces="true">
-      <div class="content-wrap">
-        <!-- 进度条（首次引导 1/5 ~ 5/5；重看指引 1/2 ~ 2/2） -->
-        <div if="{{showProgress}}" class="prog-card">
-          <div class="row-between full-w">
-            <text class="prog-lbl">{{ stepLabel }}</text>
-            <text class="prog-num">{{ step }}/{{ totalSteps }}</text>
+    <stack class="page-stack">
+      <!-- ==================== 第 1 页：欢迎来到 SparkBox ==================== -->
+      <scroll if="{{step === 1}}" class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div if="{{showProgress}}" class="prog-card">
+            <div class="row-between full-w">
+              <text class="prog-lbl">{{ stepLabel }}</text>
+              <text class="prog-num">{{ step }}/{{ totalSteps }}</text>
+            </div>
+            <div class="prog-bar-row mt-8">
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg"></div>
+              <div if="{{totalSteps >= 3}}" class="prog-seg"></div>
+              <div if="{{totalSteps >= 4}}" class="prog-seg"></div>
+              <div if="{{totalSteps >= 5}}" class="prog-seg"></div>
+            </div>
           </div>
-          <div class="prog-bar-row mt-8">
-            <div class="prog-seg {{step >= 1 ? 'prog-seg-on' : ''}}"></div>
-            <div class="prog-seg {{step >= 2 ? 'prog-seg-on' : ''}}"></div>
-            <div if="{{totalSteps >= 3}}" class="prog-seg {{step >= 3 ? 'prog-seg-on' : ''}}"></div>
-            <div if="{{totalSteps >= 4}}" class="prog-seg {{step >= 4 ? 'prog-seg-on' : ''}}"></div>
-            <div if="{{totalSteps >= 5}}" class="prog-seg {{step >= 5 ? 'prog-seg-on' : ''}}"></div>
-          </div>
-        </div>
 
-        <!-- ==================== 第 1 页：欢迎来到 SparkBox ==================== -->
-        <div if="{{step === 1}}" class="step-col">
           <div class="w-hero">
             <image class="w-logo" src="/common/logo.png"></image>
             <text class="w-hero-title mt-8">欢迎使用 SparkBox</text>
@@ -65,9 +64,25 @@
             <text class="btn-text">下一步 · 使用贴士 ></text>
           </div>
         </div>
+      </scroll>
 
-        <!-- ==================== 第 2 页：互联与使用贴士 ==================== -->
-        <div if="{{step === 2}}" class="step-col">
+      <!-- ==================== 第 2 页：互联与使用贴士 ==================== -->
+      <scroll if="{{step === 2}}" class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div if="{{showProgress}}" class="prog-card">
+            <div class="row-between full-w">
+              <text class="prog-lbl">{{ stepLabel }}</text>
+              <text class="prog-num">{{ step }}/{{ totalSteps }}</text>
+            </div>
+            <div class="prog-bar-row mt-8">
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg prog-seg-on"></div>
+              <div if="{{totalSteps >= 3}}" class="prog-seg"></div>
+              <div if="{{totalSteps >= 4}}" class="prog-seg"></div>
+              <div if="{{totalSteps >= 5}}" class="prog-seg"></div>
+            </div>
+          </div>
+
           <div class="w-card w-card-blue">
             <div class="row-start full-w">
               <image class="w-ic" src="/common/icons/cat_sync.png"></image>
@@ -99,9 +114,25 @@
             <text class="btn-text">上一步</text>
           </div>
         </div>
+      </scroll>
 
-        <!-- ==================== 第 3 页：用户协议 ==================== -->
-        <div if="{{step === 3}}" class="step-col">
+      <!-- ==================== 第 3 页：用户协议 ==================== -->
+      <scroll if="{{step === 3}}" class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div if="{{showProgress}}" class="prog-card">
+            <div class="row-between full-w">
+              <text class="prog-lbl">{{ stepLabel }}</text>
+              <text class="prog-num">{{ step }}/{{ totalSteps }}</text>
+            </div>
+            <div class="prog-bar-row mt-8">
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg prog-seg-on"></div>
+              <div if="{{totalSteps >= 4}}" class="prog-seg"></div>
+              <div if="{{totalSteps >= 5}}" class="prog-seg"></div>
+            </div>
+          </div>
+
           <div class="meta-bar">
             <text class="meta-title">SparkBox 用户协议</text>
             <text class="meta-date mt-6">最后更新日期：{{ updatedDate }}</text>
@@ -110,12 +141,14 @@
 
           <div if="{{isUpdate}}" class="w-card w-card-blue">
             <text class="w-hi-blue">协议条款已更新，请重新阅读并同意</text>
-            <text class="w-body mt-6">我们已完善了协议中的身体电量健康摘要、推方块游戏、免费声明、联动专区、AI Skills、敏感内容免责及权限说明。请先浏览更新后的《用户协议》与《隐私政策》并重新勾选同意后继续使用。</text>
+            <text class="w-body mt-6">我们已完善了协议中的身体电量健康摘要、推方块游戏、免费声明、联动专区、AI Skills、敏感内容免责及权限说明。</text>
+            <text class="w-body mt-6">请先浏览更新后的《用户协议》与《隐私政策》并重新勾选同意后继续使用。</text>
           </div>
 
           <div class="w-card w-card-amber">
             <text class="w-hi-amber">【注意】静心轨迹、身体电量与健康功能非医疗产品</text>
-            <text class="w-body mt-6">应用内的「静心轨迹」（心情评分、情绪记录、原因分析与减压建议）、「身体电量」（依据本地心情、饮水时间、每日首次使用时间、咖啡因代谢与呼吸打卡等估算的健康摘要），以及「咖啡因代谢」「饮水记录」「呼吸引导」「间歇训练」「急救速查」等功能，仅用于个人日常心情、生活节律记录与科普参考，绝不构成任何医疗建议、心理诊断、生理指标监测、治疗方案或紧急救援依据，不能代替任何医疗产品、医疗器械或专业医生。如出现持续情绪低落、焦虑、身体不适或紧急情况，请立即停止依赖本应用并尽快前往正规医院或拨打专业急救电话。</text>
+            <text class="w-body mt-6">应用内的「静心轨迹」（心情评分、情绪记录、原因分析与减压建议）、「身体电量」（依据本地心情、饮水时间、每日首次使用时间、咖啡因代谢与呼吸打卡等估算的健康摘要），以及「咖啡因代谢」「饮水记录」「呼吸引导」「间歇训练」「急救速查」等功能，仅用于个人日常心情、生活节律记录与科普参考。</text>
+            <text class="w-body mt-6">上述功能绝不构成任何医疗建议、心理诊断、生理指标监测、治疗方案或紧急救援依据，不能代替任何医疗产品、医疗器械或专业医生。如出现持续情绪低落、焦虑、身体不适或紧急情况，请立即停止依赖本应用并尽快前往正规医院或拨打专业急救电话。</text>
           </div>
 
           <div class="w-card">
@@ -134,8 +167,9 @@
 
           <div class="w-card w-card-blue">
             <text class="w-hi-blue">3. 联动专区与合作方内容（含 FATEX / imaball）</text>
-            <text class="w-body mt-6">应用内「联动专区」所展示及集成的联名作品——例如由 FATEX 团队及作者 Rubbish_Z 创作的腕上游戏 imaball，以及后续新增的其他合作团队联名作品——其品牌标识（Logo）、美术素材、玩法设计与原始著作权均归对应合作团队及原作者所有。SparkBox 仅经合作授权进行联动收录与多屏幕适配集成，不构成知识产权转让。</text>
-            <text class="w-body mt-6">联动专区内的联名内容随 SparkBox 一同完全免费提供非商业体验。未经对应合作团队/原作者（如 FATEX、Rubbish_Z）及 SparkBox 书面许可，禁止单独拆包提取图片、代码或素材、去署名二次分发、付费倒卖或用于任何商业用途。</text>
+            <text class="w-body mt-6">应用内「联动专区」所展示及集成的联名作品——例如由 FATEX 团队及作者 Rubbish_Z 创作的腕上游戏 imaball，以及后续新增的其他合作团队联名作品——其品牌标识（Logo）、美术素材、玩法设计与原始著作权均归对应合作团队及原作者所有。</text>
+            <text class="w-body mt-6">SparkBox 仅经合作授权进行联动收录与多屏幕适配集成，不构成知识产权转让。联动专区内的联名内容随 SparkBox 一同完全免费提供非商业体验。</text>
+            <text class="w-body mt-6">未经对应合作团队/原作者（如 FATEX、Rubbish_Z）及 SparkBox 书面许可，禁止单独拆包提取图片、代码或素材、去署名二次分发、付费倒卖或用于任何商业用途。</text>
             <text class="w-body mt-6">联动作品的玩法内容、数值设定、更新维护及页面内展示的外部交流方式（例如 imaball「关于」页展示的合作方 QQ 群等）均由对应合作团队/原作者独立负责。你在外部群聊或第三方渠道中的交流、下载或交易行为请自行甄别并承担风险，SparkBox 开发者不对合作方外部渠道内容或联动作品的持续维护承担担保或连带赔偿责任。</text>
             <text class="w-body mt-6">联动游戏存档（如 imaball 仓库、装备与升级进度）同样仅存储于你的手表/手环本地，不上传至 SparkBox 或合作方服务器；因版本升级、卸载重装、更换设备或清空数据导致的存档丢失或不兼容，SparkBox 与合作方均不承担恢复或赔偿责任。</text>
             <text class="w-body mt-6">如因合作期满、版权调整、合规要求或技术适配原因，SparkBox 有权在提前或不另行通知的情况下对联动专区内容进行更新、调整或下架，且无需承担赔偿责任。</text>
@@ -145,7 +179,8 @@
             <text class="w-hi-red">4. 工具精度、实时资讯、硬件与设备损坏免责</text>
             <text class="w-body mt-6">电子尺子、水平仪、罗盘、气压海拔、计算器、单位与汇率换算、日期/万年历等结果受屏幕 PPI、传感器误差、网络延迟及算法限制，仅供参考，不得用于精密测量、金融交易、户外导航或高风险作业。</text>
             <text class="w-body mt-6">实时股市、汇率、热点新闻与天气均来自第三方公开数据源，可能存在延迟、错误、接口变更或中断；股市行情与财经资讯绝不构成任何投资或理财建议，开发者不保证在线接口永久可用，亦不对任何投资亏损或决策失误负责。</text>
-            <text class="w-body mt-6">使用手电筒、红光、SOS 闪光、高亮二维码与常亮时钟时，请勿长时间直射人眼（儿童及光敏人群请慎用）；游玩体感游戏前请确保周围空间安全并系紧表带；使用「手机翻页」本地桥接脚本时请仅在可信局域网内运行，切勿将监听端口暴露至公网，因网络配置引发的安全风险由用户自行承担。</text>
+            <text class="w-body mt-6">使用手电筒、红光、SOS 闪光、高亮二维码与常亮时钟时，请勿长时间直射人眼（儿童及光敏人群请慎用）；游玩体感游戏前请确保周围空间安全并系紧表带。</text>
+            <text class="w-body mt-6">使用「手机翻页」本地桥接脚本时请仅在可信局域网内运行，切勿将监听端口暴露至公网，因网络配置引发的安全风险由用户自行承担。</text>
             <text class="w-body mt-6">设备损坏免责：因用户个人原因或操作不当（包括但不限于长时间开启最高亮度/常亮导致烧屏或发热、高频震动、运行高负载性能测试、游玩体感游戏时磕碰摔落、自行刷入非官方修改包或其他个人使用行为）导致的手环/手表任何硬件损坏、屏幕老化、耗电异常、系统卡顿、死机或数据丢失，开发者概不负责，亦不承担任何维修、更换或赔偿责任。</text>
           </div>
 
@@ -153,14 +188,16 @@
             <text class="w-hi-amber">5. AI 聊天、AI Skills 合规与第三方账号免责</text>
             <text class="w-body mt-6">使用 AI 助手聊天功能时，你必须严格遵守你所在国家/地区的法律法规，以及所接入第三方 AI 供应商/运营商的服务条款、使用规则与用户协议。</text>
             <text class="w-body mt-6">AI 回复与操作建议均由你自行配置的第三方模型生成，可能存在错误、过时或虚构内容，不代表开发者立场，请勿作为医疗、法律、财务决策依据，AI 执行的本地操作请自行复核。</text>
-            <text class="w-body mt-6">自定义 AI Skills 责任：你通过 AstroBox 插件或本地自行导入、编辑、启用的 AI Skills（包括人格设定、提示词模板及第三方技能包），其来源合法性、版权归属与内容安全性均由你自行甄别与承担。严禁导入或使用含违法违规、侵权、恶意越狱诱导或诱导 AI 误改/清空本地数据的 Skills；启用任意 Skill 后产生的回复与 Agent 操作均视同你本人意愿。</text>
+            <text class="w-body mt-6">自定义 AI Skills 责任：你通过 AstroBox 插件或本地自行导入、编辑、启用的 AI Skills（包括人格设定、提示词模板及第三方技能包），其来源合法性、版权归属与内容安全性均由你自行甄别与承担。</text>
+            <text class="w-body mt-6">严禁导入或使用含违法违规、侵权、恶意越狱诱导或诱导 AI 误改/清空本地数据的 Skills；启用任意 Skill 后产生的回复与 Agent 操作均视同你本人意愿。</text>
             <text class="w-body mt-6">因用户个人提问、生成内容、不当配置、导入或使用第三方/自定义 AI Skills、违规调用或违反第三方平台规则等个人原因，导致触犯法律法规、引发侵权或合规纠纷、本地数据被误改/丢失，或导致其使用的第三方 AI 账号被限流、停用、封号、扣费的，开发者均不承担任何法律或赔偿责任。</text>
           </div>
 
           <div class="w-card w-card-red">
             <text class="w-hi-red">6. 合法合规、自导入版权、敏感信息与备份责任</text>
             <text class="w-body mt-6">禁止利用本应用（含 AI 助手、便签、跑马灯、快捷生码、远程翻页等）生成、存储或传播违法违规、侵权、涉诈或危害他人设备与网络的内容。你通过 AstroBox 插件或本地自行导入的电子书（TXT/EPUB/DOCX）、歌词、词卡与便签等内容的合法来源与著作权责任均由你自行承担。</text>
-            <text class="w-body mt-6">敏感内容外泄免责：请勿在本应用内（含便签、待办、票夹、快捷生码、电子书、AI 对话、AI Skills、动态口令 TOTP 或备份文件等任何模块）随意录入或存放银行卡号、支付密码、账号密码、身份证件号、私钥等高度敏感内容。因在本应用内添加、存储、展示、扫码分享、导出或发送敏感内容，或因设备丢失、借出、旁人窥屏等原因导致资料、隐私或任何账号外泄的，开发者不负任何责任。</text>
+            <text class="w-body mt-6">敏感内容外泄免责：请勿在本应用内（含便签、待办、票夹、快捷生码、电子书、AI 对话、AI Skills、动态口令 TOTP 或备份文件等任何模块）随意录入或存放银行卡号、支付密码、账号密码、身份证件号、私钥等高度敏感内容。</text>
+            <text class="w-body mt-6">因在本应用内添加、存储、展示、扫码分享、导出或发送敏感内容，或因设备丢失、借出、旁人窥屏等原因导致资料、隐私或任何账号外泄的，开发者不负任何责任。</text>
             <text class="w-body mt-6">本应用所有数据均存放于设备本地，因设备重置、系统升级、硬件损坏、卸载重装、误清空数据或未及时备份导致的便签、电子书、词库进度、身体电量与日常记录、推方块/联动游戏存档或动态口令（TOTP）密钥丢失，开发者不承担恢复或赔偿责任；请务必另行妥善备份 TOTP 恢复码与重要资料。</text>
           </div>
 
@@ -170,27 +207,39 @@
             <text class="w-body mt-6">权利人反馈通道：如认为本应用内置词库、科普或联动素材存在侵权问题，请通过 GitHub 仓库（github.com/LR-C11/SparkBox）或官方 QQ 群 1077313539 联系核实后及时下架处理。若本协议个别条款被认定无效或不可执行，不影响其余条款继续有效。</text>
           </div>
 
-          <div if="{{!isBrowse}}" class="step-col mt-8">
-            <div class="btn-primary full-w" onclick="goStep(4)">
-              <text class="btn-text">下一步 · 隐私政策 ></text>
-            </div>
-            <div if="{{!isUpdate}}" class="btn-secondary full-w mt-8" onclick="goStep(2)">
-              <text class="btn-text">上一步</text>
-            </div>
+          <div if="{{!isBrowse}}" class="btn-primary full-w mt-8" onclick="goStep(4)">
+            <text class="btn-text">下一步 · 隐私政策 ></text>
+          </div>
+          <div if="{{!isBrowse && !isUpdate}}" class="btn-secondary full-w mt-8" onclick="goStep(2)">
+            <text class="btn-text">上一步</text>
           </div>
 
-          <div if="{{isBrowse}}" class="step-col mt-8">
-            <div class="btn-primary full-w" onclick="goStep(4)">
-              <text class="btn-text">查看《隐私政策》</text>
-            </div>
-            <div class="btn-secondary full-w mt-8" onclick="goBack">
-              <text class="btn-text">返回设置</text>
-            </div>
+          <div if="{{isBrowse}}" class="btn-primary full-w mt-8" onclick="goStep(4)">
+            <text class="btn-text">查看《隐私政策》</text>
+          </div>
+          <div if="{{isBrowse}}" class="btn-secondary full-w mt-8" onclick="goBack">
+            <text class="btn-text">返回设置</text>
           </div>
         </div>
+      </scroll>
 
-        <!-- ==================== 第 4 页：隐私政策与确认 ==================== -->
-        <div if="{{step === 4}}" class="step-col">
+      <!-- ==================== 第 4 页：隐私政策与确认 ==================== -->
+      <scroll if="{{step === 4}}" class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div if="{{showProgress}}" class="prog-card">
+            <div class="row-between full-w">
+              <text class="prog-lbl">{{ stepLabel }}</text>
+              <text class="prog-num">{{ step }}/{{ totalSteps }}</text>
+            </div>
+            <div class="prog-bar-row mt-8">
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg prog-seg-on"></div>
+              <div if="{{totalSteps >= 5}}" class="prog-seg"></div>
+            </div>
+          </div>
+
           <div class="meta-bar">
             <text class="meta-title">SparkBox 隐私政策</text>
             <text class="meta-date mt-6">最后更新日期：{{ updatedDate }}</text>
@@ -199,12 +248,14 @@
 
           <div class="w-card w-card-green">
             <text class="w-hi-green">请您熟知</text>
-            <text class="w-body mt-6">本应用没有开发者自建业务服务器，不设账号系统，不植入任何第三方统计、广告或行为追踪 SDK。我们不会收集、不会上传你的健康数据、身体电量摘要、每日首次使用时间、心情记录（静心轨迹）、饮水时间、咖啡因与呼吸记录、笔记、待办、日程、电子书、词库进度、动态口令（TOTP）或推方块/小游戏存档等任何个人内容到我们的服务器——所有内容均仅存放于你的手环/手表本地。</text>
+            <text class="w-body mt-6">本应用没有开发者自建业务服务器，不设账号系统，不植入任何第三方统计、广告或行为追踪 SDK。</text>
+            <text class="w-body mt-6">我们不会收集、不会上传你的健康数据、身体电量摘要、每日首次使用时间、心情记录（静心轨迹）、饮水时间、咖啡因与呼吸记录、笔记、待办、日程、电子书、词库进度、动态口令（TOTP）或推方块/小游戏存档等任何个人内容到我们的服务器——所有内容均仅存放于你的手环/手表本地。</text>
           </div>
 
           <div class="w-card w-card-blue">
             <text class="w-hi-blue">1. AI 助手与 Skills 数据流向说明</text>
-            <text class="w-body mt-6">当你主动使用 AI 助手发送对话时，你的对话内容与已启用的自定义 AI Skills 提示词文本只会发送给你所配置并使用的对应 AI 供应商（直连模式直接发往该供应商；插件模式仅经你手机/电脑端运行的 AstroBox 插件转发至该供应商）。仅当你开启并触发 Agent 上下文读取或工具调用（如待办、笔记、静心轨迹、饮水、咖啡因、打卡、票夹、电量或长期记忆）时，对应被调用的本地数据才会随请求发送给该供应商。</text>
+            <text class="w-body mt-6">当你主动使用 AI 助手发送对话时，你的对话内容与已启用的自定义 AI Skills 提示词文本只会发送给你所配置并使用的对应 AI 供应商（直连模式直接发往该供应商；插件模式仅经你手机/电脑端运行的 AstroBox 插件转发至该供应商）。</text>
+            <text class="w-body mt-6">仅当你开启并触发 Agent 上下文读取或工具调用（如待办、笔记、静心轨迹、饮水、咖啡因、打卡、票夹、电量或长期记忆）时，对应被调用的本地数据才会随请求发送给该供应商。</text>
             <text class="w-body mt-6">所有导入的 AI Skills 均仅存放于你的设备本地，开发者无法访问、不上传也不留存你的聊天记录、Skills 文本、本地上下文或 API Key。第三方 AI 供应商如何处理数据遵循该供应商自身隐私政策，请勿在对话或 Skills 文件中写入密码、证件号或 TOTP 密钥等敏感信息；不需要时可在「AI 设定」中随时停用或删除对应 Skill。</text>
             <text class="w-body mt-6">若开启 AI 联网搜索，你的搜索关键词将经插件发送至第三方公开搜索或百科接口（如 Tavily、BochaAI、公开搜索/新闻/百科等）以获取摘要；关闭「联网」即可停用。</text>
           </div>
@@ -224,7 +275,8 @@
 
           <div class="w-card">
             <text class="w-sec-title">4. 手表系统权限与传感器说明</text>
-            <text class="w-body mt-6">本地存储与文件读写：用于保存本地记录（含你主动填写的出生年月、饮水目标与喝水时间、心情记录、咖啡因、呼吸轮次、每日首次打开时间、推方块关卡进度及便签等）、纯本地计算「身体电量」健康摘要、读取离线词典与导入的电子书；每日首次打开时间仅在你主动启动本应用时记入本地近 7 日节律，绝不后台静默采集或上传。</text>
+            <text class="w-body mt-6">本地存储与文件读写：用于保存本地记录（含你主动填写的出生年月、饮水目标与喝水时间、心情记录、咖啡因、呼吸轮次、每日首次打开时间、推方块关卡进度及便签等）、纯本地计算「身体电量」健康摘要、读取离线词典与导入的电子书。</text>
+            <text class="w-body mt-6">每日首次打开时间仅在你主动启动本应用时记入本地近 7 日节律，绝不后台静默采集或上传。</text>
             <text class="w-body mt-6">设备信息、电量、系统区域与蓝牙互联：仅用于手环/方表/圆表界面自适应、系统信息显示、你授权时的 AI 电量查询，以及与你自有设备上的 AstroBox 插件建立本地握手，绝不上传至开发者服务器。</text>
             <text class="w-body mt-6">传感器（加速度/陀螺仪/罗盘/气压）：仅在打开水平仪罗盘、答案之书、体感游戏时实时在本地运算，退出页面立即释放，绝不后台采集或上传。</text>
             <text class="w-body mt-6">屏幕亮度/常亮与震动：仅用于手电、亮码、电子书阅读与操作反馈，离开页面自动恢复。</text>
@@ -243,40 +295,52 @@
           </div>
 
           <!-- 首次进入确认区 -->
-          <div if="{{!isBrowse}}" class="step-col mt-8">
-            <div class="agree-row {{agreed ? 'agree-row-on' : ''}}" onclick="toggleAgree">
-              <div class="chk-box {{agreed ? 'chk-box-on' : ''}}">
-                <div if="{{agreed}}" class="chk-dot"></div>
-              </div>
-              <text class="agree-txt flex-1">我已完整阅读并同意《用户协议》与《隐私政策》</text>
+          <div if="{{!isBrowse}}" class="agree-row {{agreed ? 'agree-row-on' : ''}} mt-8" onclick="toggleAgree">
+            <div class="chk-box {{agreed ? 'chk-box-on' : ''}}">
+              <div if="{{agreed}}" class="chk-dot"></div>
             </div>
+            <text class="agree-txt flex-1">我已完整阅读并同意《用户协议》与《隐私政策》</text>
+          </div>
 
-            <div class="btn-agree {{agreed ? 'btn-agree-on' : ''}} mt-8" onclick="confirmAgree">
-              <text class="btn-agree-txt {{agreed ? 'btn-agree-txt-on' : ''}}">{{ isUpdate ? "同意并进入 SparkBox" : "同意并继续 >" }}</text>
-            </div>
+          <div if="{{!isBrowse}}" class="btn-agree {{agreed ? 'btn-agree-on' : ''}} mt-8" onclick="confirmAgree">
+            <text class="btn-agree-txt {{agreed ? 'btn-agree-txt-on' : ''}}">{{ isUpdate ? "同意并进入 SparkBox" : "同意并继续 >" }}</text>
+          </div>
 
-            <div class="btn-secondary full-w mt-8" onclick="goStep(3)">
-              <text class="btn-text">上一步 · 回看用户协议</text>
-            </div>
+          <div if="{{!isBrowse}}" class="btn-secondary full-w mt-8" onclick="goStep(3)">
+            <text class="btn-text">上一步 · 回看用户协议</text>
+          </div>
 
-            <div class="btn-decline full-w mt-8" onclick="declineExit">
-              <text class="btn-decline-txt">暂不同意并退出</text>
-            </div>
+          <div if="{{!isBrowse}}" class="btn-decline full-w mt-8" onclick="declineExit">
+            <text class="btn-decline-txt">暂不同意并退出</text>
           </div>
 
           <!-- 设置页查阅模式按钮 -->
-          <div if="{{isBrowse}}" class="step-col mt-8">
-            <div class="btn-primary full-w" onclick="goStep(3)">
-              <text class="btn-text">查看《用户协议》</text>
-            </div>
-            <div class="btn-secondary full-w mt-8" onclick="goBack">
-              <text class="btn-text">返回设置</text>
-            </div>
+          <div if="{{isBrowse}}" class="btn-primary full-w mt-8" onclick="goStep(3)">
+            <text class="btn-text">查看《用户协议》</text>
+          </div>
+          <div if="{{isBrowse}}" class="btn-secondary full-w mt-8" onclick="goBack">
+            <text class="btn-text">返回设置</text>
           </div>
         </div>
+      </scroll>
 
-        <!-- ==================== 第 5 页：支持与交流（自愿捐赠 + QQ 群） ==================== -->
-        <div if="{{step === 5}}" class="step-col">
+      <!-- ==================== 第 5 页：支持与交流（自愿捐赠 + QQ 群） ==================== -->
+      <scroll if="{{step === 5}}" class="scroll-clear" scroll-y="true" bounces="true">
+        <div class="content-wrap">
+          <div if="{{showProgress}}" class="prog-card">
+            <div class="row-between full-w">
+              <text class="prog-lbl">{{ stepLabel }}</text>
+              <text class="prog-num">{{ step }}/{{ totalSteps }}</text>
+            </div>
+            <div class="prog-bar-row mt-8">
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg prog-seg-on"></div>
+              <div class="prog-seg prog-seg-on"></div>
+            </div>
+          </div>
+
           <div class="w-card w-card-blue">
             <text class="w-hi-blue">感谢相遇 · 坚持开源与免费</text>
             <text class="w-body mt-6">SparkBox（方寸之间）由开发者利用业余时间持续打磨，始终坚持完全免费、无广告、无内购。如果这个小巧的腕上工具箱曾帮到过你，欢迎在力所能及的范围内自愿请开发者喝杯奶茶，鼓励我们继续适配更多手环手表、开发更好玩实用的功能。</text>
@@ -294,23 +358,19 @@
             <text class="w-body mt-6">欢迎进群反馈 Bug、许愿新功能、交流 AI 与 AstroBox 插件玩法，第一时间获取最新测试与发布动态。</text>
           </div>
 
-          <div if="{{!isBrowse}}" class="step-col mt-8">
-            <div class="btn-primary full-w" onclick="enterHome">
-              <text class="btn-text">开始使用 SparkBox ></text>
-            </div>
-            <div class="btn-secondary full-w mt-8" onclick="goStep(4)">
-              <text class="btn-text">上一步 · 回看隐私政策</text>
-            </div>
+          <div if="{{!isBrowse}}" class="btn-primary full-w mt-8" onclick="enterHome">
+            <text class="btn-text">开始使用 SparkBox ></text>
+          </div>
+          <div if="{{!isBrowse}}" class="btn-secondary full-w mt-8" onclick="goStep(4)">
+            <text class="btn-text">上一步 · 回看隐私政策</text>
           </div>
 
-          <div if="{{isBrowse}}" class="step-col mt-8">
-            <div class="btn-secondary full-w" onclick="goBack">
-              <text class="btn-text">返回设置</text>
-            </div>
+          <div if="{{isBrowse}}" class="btn-secondary full-w mt-8" onclick="goBack">
+            <text class="btn-text">返回设置</text>
           </div>
         </div>
-      </div>
-    </scroll>
+      </scroll>
+    </stack>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
     <sb-header
@@ -430,15 +490,6 @@ export default {
       this.headerTitle = "支持与交流"
       this.stepLabel = "交流与赞赏"
     }
-    this.scrollTop()
-  },
-  scrollTop() {
-    setTimeout(() => {
-      try {
-        const el = this.$element("welcomeScroll")
-        if (el && el.scrollTo) el.scrollTo({top: 0, behavior: "instant"})
-      } catch (e) {}
-    }, 40)
   },
   goStep(n) {
     vibrateShort()
@@ -486,7 +537,14 @@ export default {
     vibrateShort()
     if (this._goHomeLock) return
     this._goHomeLock = true
-    router.replace({uri: "/pages/home", params: {}})
+    const go = () => {
+      router.replace({uri: "/pages/home", params: {}})
+    }
+    if (this._agreedSaved) {
+      savePolicyAck(POLICY_VERSION, go, this)
+    } else {
+      go()
+    }
   },
   declineExit() {
     vibrateShort()

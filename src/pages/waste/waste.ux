@@ -2,7 +2,7 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true" bounces="true">
+    <scroll id="mainScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <div class="row-wrap">
           <div class="chip {{wasteCat === 'all' ? 'chip-active' : ''}}" onclick="setWasteCat('all')">
@@ -59,6 +59,7 @@
 import {WASTE_CATEGORIES, getAllWasteItems, searchWasteItems} from "../../common/data/waste"
 import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {vibrateShort, triggerGC} from "../../common/utils/hardware"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 export default {
   private: {
@@ -84,12 +85,23 @@ export default {
       this._wasteLimit = 24
       this.refreshWaste()
     })
+    restoreScroll(this, "mainScroll", "m")
+  },
+  onHide() {
+    hideScroll(this)
+  },
+  onPageScroll(e) {
+    trackScroll(this, e, "m")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   openWasteIme() {
     vibrateShort()
     openGlassIme({target: "waste", initial: this.wasteKeyword, placeholder: "输入物品名称搜索...", sendLabel: "搜索"})
   },
   onDestroy() {
+    cancelScrollRestore(this)
     triggerGC()
   },
   setWasteCat(catId) {

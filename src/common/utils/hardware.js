@@ -6,50 +6,71 @@ import {showToast, vibrateShort, vibrateLong, setKeepScreenOn, getBatteryInfo, t
 export {showToast, vibrateShort, vibrateLong, setKeepScreenOn, getBatteryInfo, triggerGC}
 
 let activeVibId = null
-let vibCancelled = false
+let vibTimer = null
+let vibGen = 0
 let savedBrightness = null
 let boostActive = false
 let boostTimer = null
 
-export function startVibrationPattern(duration, interval, count, cb) {
-  stopVibration()
-  vibCancelled = false
-  try {
-    if (typeof vibrator.start === "function") {
-      vibrator.start({
-        duration: Math.max(10, Math.round(duration)),
-        interval: Math.max(10, Math.round(interval)),
-        count: Math.max(1, Math.round(count)),
-        success(data) {
-          const id = data && data.id !== undefined ? data.id : null
-          if (vibCancelled) {
-            if (id !== null && typeof vibrator.stop === "function") {
-              try {
-                vibrator.stop(id)
-              } catch (e) {}
-            }
-            if (typeof cb === "function") cb(false, null)
-            return
-          }
-          activeVibId = id
-          if (typeof cb === "function") cb(true, activeVibId)
-        },
-        fail() {
-          if (!vibCancelled) vibrateLong(true)
-          if (typeof cb === "function") cb(false, null)
-        }
-      })
-    } else {
-      vibrateLong(true)
-      if (typeof cb === "function") cb(false, null)
-    }
-  } catch (e) {
-    if (typeof cb === "function") cb(false, null)
+function fireVibBeat(mode, durMs) {
+  if (mode === "l") vibrateLong(true)
+  else if (mode === "s") vibrateShort(true)
+  else if (typeof vibrator.start === "function") {
+    try { vibrator.start({duration: Math.max(20, Math.round(durMs || 80)), interval: 10, count: 1}) } catch (e) {}
   }
 }
 
+/**
+ * Reliable multi-pulse vibration sequencer across ALL Xiaomi Vela 3.x & 4.0 devices.
+ * Uses standard @system.vibrator.vibrate({mode: "short" | "long"}) driven by a JS timer chain
+ * because vibrator.start() is absent or single-shot on many Vela watches & bands.
+ * @param {Array<[string, number]>} steps - Array of [mode ("s"|"l"|""), waitMsAfterBeat]
+ * @param {number} repeat - Number of full sequence cycles
+ * @param {Function} onDone - Called when sequence finishes naturally (not on manual stop)
+ */
+export function startVibrationSequence(steps, repeat, onDone) {
+  stopVibration()
+  const seq = Array.isArray(steps) && steps.length > 0 ? steps : [["l", 500]]
+  const reps = Math.max(1, Math.round(Number(repeat) || 1))
+  const total = seq.length * reps
+  const gen = ++vibGen
+  let idx = 0
+
+  const tick = () => {
+    if (gen !== vibGen) return
+    if (idx >= total) {
+      vibTimer = null
+      if (typeof onDone === "function") onDone()
+      return
+    }
+    const item = seq[idx % seq.length]
+    const mode = Array.isArray(item) ? item[0] : "s"
+    const waitMs = Math.max(110, Math.round(Number(Array.isArray(item) ? item[1] : item) || 300))
+    idx++
+    if (mode) fireVibBeat(mode, waitMs)
+    vibTimer = setTimeout(tick, waitMs)
+  }
+  tick()
+  return true
+}
+
+export function startVibrationPattern(duration, interval, count, cb) {
+  const d = Math.max(20, Math.round(Number(duration) || 100))
+  const iv = Math.max(40, Math.round(Number(interval) || 200))
+  const c = Math.max(1, Math.round(Number(count) || 1))
+  const mode = d >= 200 ? "l" : "s"
+  const period = Math.max(130, d + iv)
+  startVibrationSequence([[mode, period]], c, () => {
+    if (typeof cb === "function") cb(true, null)
+  })
+}
+
 export function stopVibration() {
-  vibCancelled = true
+  vibGen++
+  if (vibTimer) {
+    clearTimeout(vibTimer)
+    vibTimer = null
+  }
   try {
     if (activeVibId !== null && typeof vibrator.stop === "function") {
       vibrator.stop(activeVibId)

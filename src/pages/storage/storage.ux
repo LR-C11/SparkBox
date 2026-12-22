@@ -148,7 +148,7 @@
 </template>
 
 <script>
-import {getStorageInfo, formatBytes} from "../../common/utils/device"
+import device from "@system.device"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
 import {clearAllStorageCached} from "../../common/utils/app-cache"
 import {
@@ -158,6 +158,29 @@ import {
   clearDocsAndEbooks,
   clearAllDataAndFiles
 } from "../../common/utils/storage-audit"
+
+function getStorageInfo(cb) {
+  const res = {total: 0, available: 0, supported: false}
+  let done = 0
+  const fin = () => { if (++done >= 2 && typeof cb === "function") cb(res) }
+  const ask = (fn, k, outK) => {
+    try {
+      if (typeof device[fn] === "function") device[fn]({success(d) { res[outK] = Number(d && d[k]) || 0; res.supported = true; fin() }, fail: fin})
+      else fin()
+    } catch (e) { fin() }
+  }
+  ask("getTotalStorage", "totalStorage", "total")
+  ask("getAvailableStorage", "availableStorage", "available")
+}
+
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0
+  if (n <= 0) return "0 B"
+  if (n < 1024) return `${n} B`
+  if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`
+  if (n < 1073741824) return `${(n / 1048576).toFixed(2)} MB`
+  return `${(n / 1073741824).toFixed(2)} GB`
+}
 
 export default {
   private: {

@@ -4,7 +4,7 @@
   <stack class="page-stack">
     <!-- ==================== 1. Notes List ==================== -->
     <stack if="{{view === 'list'}}" class="page-stack">
-      <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <scroll id="listScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onListScroll" ontouchstart="onPageTouch">
         <div class="content-wrap-fab">
           <div class="card" for="{{item in notes}}" tid="id" onclick="openNote(item)">
             <text class="text-md note-title">{{ item.title }}</text>
@@ -162,6 +162,7 @@ import {
   restoreScreenBrightness,
   triggerGC
 } from "../../common/utils/hardware"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 const DEFAULT_NOTES = [
   {
@@ -208,15 +209,25 @@ export default {
       this.draftText = txt
       this.view = "edit"
     })
+    if (this.view === "list") restoreScroll(this, "listScroll", "list")
+    else this._skHid = 0
+  },
+  onListScroll(e) {
+    if (this.view === "list") trackScroll(this, e, "list")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   openNoteIme() {
     vibrateShort()
     openGlassIme({target: "notes", initial: this.draftText, placeholder: "输入便签内容...", sendLabel: "填入"})
   },
   onHide() {
+    hideScroll(this)
     restoreScreenBrightness()
   },
   onDestroy() {
+    cancelScrollRestore(this)
     restoreScreenBrightness()
     if (this._unsubSync) {
       this._unsubSync()
@@ -246,6 +257,7 @@ export default {
   backToList() {
     restoreScreenBrightness()
     this.view = "list"
+    restoreScroll(this, "listScroll", "list", true)
   },
   backToDetail() {
     restoreScreenBrightness()

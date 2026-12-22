@@ -1,11 +1,12 @@
 <script>
 import {initDeviceProfile} from "./common/utils/device"
-import {initInterconnect, registerEbookHandler, subscribeSyncState} from "./common/utils/interconnect"
+import {initInterconnect, registerEbookHandler, subscribeSyncState, cancelAwakeTimer} from "./common/utils/interconnect"
 import {handleEbookMessage} from "./common/utils/ebook-sync"
 import {bindAppCache} from "./common/utils/app-cache"
 import {touchDailyFirstOpen} from "./common/utils/daily-activity"
 import {readPolicyAck} from "./common/utils/policy-store"
 import {createDefaultImaballData} from "./common/imaball/game-save"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore, resetScrollPos} from "./common/utils/scroll-keep-core"
 
 export default {
   imaball: createDefaultImaballData(),
@@ -13,11 +14,26 @@ export default {
   _sbPolicyAckVer: -1,
   _sbDailyOpenDay: "",
   _sbSyncConnected: false,
+  _sbImeResult: null,
+  _sbLastImeId: "",
+  _sbEbState: null,
+  _sbIc: null,
+  _sbSk: null,
   onCreate() {
     this.imaball = createDefaultImaballData()
     this._sbPolicyAckVer = -1
     this._sbDailyOpenDay = ""
     this._sbSyncConnected = false
+    this._sbImeResult = null
+    this._sbLastImeId = ""
+    this._sbEbState = null
+    this._sbIc = {initInterconnect, subscribeSyncState, cancelAwakeTimer}
+    this._sbSk = {track: trackScroll, touch: touchScroll, hide: hideScroll, restore: restoreScroll, cancel: cancelScrollRestore, reset: resetScrollPos}
+    if (typeof global !== "undefined") {
+      try {
+        global.__sbAppDef = this
+      } catch (e) {}
+    }
     bindAppCache(this)
     readPolicyAck(null, this)
     touchDailyFirstOpen(this)

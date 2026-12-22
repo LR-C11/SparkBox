@@ -44,104 +44,71 @@ export function permOk(denied, id) {
 }
 
 export function appendAiLogs(entries, cb) {
-  const arr = []
-  if (Array.isArray(entries)) {
-    for (let i = 0; i < entries.length; i++) if (entries[i] && entries[i].act) arr.push(entries[i])
-  }
+  const arr = Array.isArray(entries) ? entries.filter((x) => x && x.act) : []
   if (!arr.length) return cb && cb()
-  getJson("ai_audit_log", null, function (raw) {
+  getJson("ai_audit_log", null, (raw) => {
     const box = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {seq: 0, items: []}
     let seq = Number(box.seq) || 0
-    const items = Array.isArray(box.items) ? box.items.slice(0, 50) : []
-    const now = Date.now()
-    for (let i = 0; i < arr.length; i++) {
-      const e = arr[i]
-      items.unshift({
-        seq: ++seq,
-        ts: Number(e.ts) || now,
-        src: str(e.src, 4, "pl"),
-        act: str(e.act, 20),
-        res: str(e.res, 8, "ok"),
-        rsn: str(e.rsn, 12, e.res === "denied" ? "perm" : "ok"),
-        perm: str(e.perm, 20),
-        note: str(e.note, 40)
-      })
-    }
+    const items = Array.isArray(box.items) ? box.items.slice(0, 50) : [], now = Date.now()
+    arr.forEach((e) => items.unshift({seq: ++seq, ts: Number(e.ts) || now, src: str(e.src, 4, "pl"), act: str(e.act, 20), res: str(e.res, 8, "ok"), rsn: str(e.rsn, 12, e.res === "denied" ? "perm" : "ok"), perm: str(e.perm, 20), note: str(e.note, 40)}))
     setJson("ai_audit_log", {seq, items: items.slice(0, 50)}, cb)
   })
 }
 
 function cafStats(arr, now) {
-  let a = 0
-  let t = 0
+  let a = 0, t = 0
   const td = fmtDay(now)
-  for (let i = 0; i < arr.length; i++) {
-    const e = arr[i]
-    if (!e || typeof e.ts !== "number" || e.ts > now) continue
-    const mg = Number(e.mg) || 0
-    const h = (now - e.ts) / 3600000
+  if (Array.isArray(arr)) arr.forEach((e) => {
+    if (!e || typeof e.ts !== "number" || e.ts > now) return
+    const mg = Number(e.mg) || 0, h = (now - e.ts) / 36e5
     if (mg > 0 && h <= 48) a += mg * Math.pow(0.5, h / 5)
     if (fmtDay(e.ts) === td) t += mg
-  }
+  })
   return [Math.round(a), Math.round(t)]
 }
 
 export function resolveWatchTool(q) {
   const s = str(q, 32).toLowerCase()
   if (!s) return null
-  const alias = s === "calc" ? "calculator" : s === "livefeed" ? "live-feed" : /心情|情绪|静心/.test(s) ? "mood" : s
-  const rows = TOOLS_STR.split(",")
-  for (let i = 0; i < rows.length; i++) {
-    const p = rows[i].split(":")
-    const uri = "/pages/" + p[0]
-    if (alias === p[0] || alias === uri || p[1].indexOf(alias) >= 0 || alias.indexOf(p[1].slice(0, 2)) >= 0) {
-      return {id: p[0], name: p[1], uri}
-    }
-  }
-  return null
+  const a = s === "calc" ? "calculator" : s === "livefeed" ? "live-feed" : /心情|情绪|静心/.test(s) ? "mood" : s
+  const r = TOOLS_STR.split(",").find((x) => { const p = x.split(":"); return a === p[0] || a === "/pages/" + p[0] || p[1].indexOf(a) >= 0 || a.indexOf(p[1].slice(0, 2)) >= 0 })
+  if (!r) return null
+  const p = r.split(":")
+  return {id: p[0], name: p[1], uri: "/pages/" + p[0]}
 }
 
 export function collectWatchContext(dOrCb, mCb) {
-  const denied = typeof dOrCb === "function" ? [] : Array.isArray(dOrCb) ? dOrCb : []
-  const cb = typeof dOrCb === "function" ? dOrCb : mCb
+  const denied = typeof dOrCb === "function" ? [] : Array.isArray(dOrCb) ? dOrCb : [], cb = typeof dOrCb === "function" ? dOrCb : mCb
   if (!permOk(denied, "master")) return cb && cb({})
-  const ctx = {}
-  const bag = {}
-  const td = fmtDay(Date.now())
-  const ok = {}
-  const defs = "water_log:read_water,caffeine_log:read_caffeine,todos:read_todos,habits:read_habits,notes:read_notes,mood_records:read_mood,targets:read_targets,passbox:read_passbox".split(",")
-  const keys = []
-  for (let i = 0; i < defs.length; i++) {
-    const kv = defs[i].split(":")
+  const ctx = {}, bag = {}, ok = {}, keys = [], td = fmtDay(Date.now())
+  "water_log:read_water,caffeine_log:read_caffeine,todos:read_todos,habits:read_habits,notes:read_notes,mood_records:read_mood,targets:read_targets,passbox:read_passbox".split(",").forEach((d) => {
+    const kv = d.split(":")
     if (permOk(denied, kv[1])) { keys.push(kv[0]); ok[kv[0]] = 1 }
-  }
+  })
   const rBat = permOk(denied, "read_battery")
-  let left = keys.length + (rBat ? 1 : 0) + (ok.water_log ? 1 : 0)
+  let left = keys.length + (rBat ? 1 : 0) + (ok.water_log ? 1 : 0), done = 0
   if (!left) return cb && cb(ctx)
-
-  function fin() {
-    if (--left > 0) return
-    const tk = (a, n, fn) => { const r = []; if (Array.isArray(a)) for (let i = 0; i < a.length && r.length < n; i++) { const v = a[i] && fn(a[i]); if (v) r.push(v) } return r }
+  const tm = setTimeout(fin, 1800, 1)
+  function fin(force) {
+    if (done || (!force && --left > 0)) return
+    done = 1; clearTimeout(tm)
+    const tk = (a, n, fn) => (Array.isArray(a) ? a.map((x) => x && fn(x)).filter(Boolean).slice(0, n) : [])
     if (ok.water_log) ctx.water = bag.water_log && bag.water_log.date === td ? Number(bag.water_log.ml) || 0 : 0
-    if (ok.caffeine_log) { const cf = cafStats(Array.isArray(bag.caffeine_log) ? bag.caffeine_log : [], Date.now()); if (cf[0] || cf[1]) ctx.caf = cf[0] + "mg残留/" + cf[1] + "mg今日" }
-    if (ok.todos) {
-      const tds = Array.isArray(bag.todos) ? bag.todos : [], o = tk(tds, 40, (x) => !x.done && str(x.text, 16))
-      ctx.todoOpen = o.length; if (tds.length) ctx.todos = o.slice(0, 6).join(",") || "(全完)"
-    }
+    if (ok.caffeine_log) { const cf = cafStats(bag.caffeine_log, Date.now()); if (cf[0] || cf[1]) ctx.caf = cf[0] + "mg残留/" + cf[1] + "mg今日" }
+    if (ok.todos) { const tds = Array.isArray(bag.todos) ? bag.todos : [], o = tk(tds, 40, (x) => !x.done && str(x.text, 16)); ctx.todoOpen = o.length; if (tds.length) ctx.todos = o.slice(0, 6).join(",") || "(全完)" }
     if (ok.habits) { const hs = tk(bag.habits, 5, (h) => (h.lastDate === td ? "[v]" : "[ ]") + str(h.name, 10)); if (hs.length) ctx.habits = hs.join(",") }
     if (ok.notes) { const ns = tk(bag.notes, 4, (n) => str(n.title || n.content, 14)); if (ns.length) ctx.notes = ns.join(",") }
     if (ok.mood_records && Array.isArray(bag.mood_records) && bag.mood_records.length) {
-      const ms = bag.mood_records, top = tk(ms, 3, (m) => m.type && String(m.time || "").slice(5, 16) + "[" + str(m.type, 10) + "]" + (m.text ? str(m.text, 10) : ""))
-      ctx.mood = "评分" + moodAvg(ms) + "|共" + ms.length + "条|" + top.join(";")
+      const ms = bag.mood_records
+      ctx.mood = "评分" + moodAvg(ms) + "|共" + ms.length + "条|" + tk(ms, 3, (m) => m.type && String(m.time || "").slice(5, 16) + "[" + str(m.type, 10) + "]" + (m.text ? str(m.text, 10) : "")).join(";")
     }
     if (ok.targets) { const ts = tk(bag.targets, 4, (t) => str(t.name, 10) + "(" + (t.date || "") + ")"); if (ts.length) ctx.targets = ts.join(",") }
     if (ok.passbox) { const ps = tk(bag.passbox, 3, (x) => !x.done && (x.place || "") + ":" + (x.code || "")); if (ps.length) ctx.pass = ps.join(",") }
     cb && cb(ctx)
   }
-
-  if (rBat) getBatteryInfo(function (b) { if (b && b.supported) ctx.bat = b.level + "%" + (b.charging ? "充" : ""); fin() })
-  if (ok.water_log) loadSettings(function (c) { ctx.wGoal = Number(c && c.waterGoal) || 2000; fin() })
-  for (let i = 0; i < keys.length; i++) { const k = keys[i]; getJson(k, null, function (v) { bag[k] = v; fin() }) }
+  if (rBat) getBatteryInfo((b) => { if (b && b.supported) ctx.bat = b.level + "%" + (b.charging ? "充" : ""); fin() })
+  if (ok.water_log) loadSettings((c) => { ctx.wGoal = Number(c && c.waterGoal) || 2000; fin() })
+  keys.forEach((k) => getJson(k, null, (v) => { bag[k] = v; fin() }))
 }
 
 export function buildDirectAgentHint(c, d, canMem) {
@@ -264,32 +231,18 @@ export function executeAgentActions(actions, dOrCb, sOrCb, mCb) {
   const denied = typeof dOrCb === "function" ? [] : Array.isArray(dOrCb) ? dOrCb : []
   const src = typeof sOrCb === "string" ? sOrCb : "pl"
   const cb = typeof dOrCb === "function" ? dOrCb : typeof sOrCb === "function" ? sOrCb : mCb
-  const list = Array.isArray(actions) ? actions.slice(0, 6) : []
-  const traces = []
-  const logs = []
-  let openTarget = null
-  let okCount = 0
-  let idx = 0
-
-  function next() {
-    if (idx >= list.length) {
-      if (okCount > 0) vibrateShort()
-      return cb && cb({traces, openTarget, count: okCount, logs})
-    }
-    const act = list[idx++]
-    const op = str(act && act.op, 20)
-    const pId = opPerm(op)
-    if (!pId) {
-      logs.push({src, act: op || "unknown", res: "skip", rsn: "unsupported"})
-      return next()
-    }
+  const list = Array.isArray(actions) ? actions.slice(0, 6) : [], traces = [], logs = []
+  let openTarget = null, okCount = 0, idx = 0
+  const next = () => {
+    if (idx >= list.length) { if (okCount) vibrateShort(); return cb && cb({traces, openTarget, count: okCount, logs}) }
+    const act = list[idx++], op = str(act && act.op, 20), pId = opPerm(op)
+    if (!pId) { logs.push({src, act: op || "unknown", res: "skip", rsn: "unsupported"}); return next() }
     if (!permOk(denied, pId)) {
-      const blk = denied.indexOf("master") >= 0 ? "master" : pId
       traces.push({k: "err", t: "已拦截: " + op + " (权限关闭)"})
-      logs.push({src, act: op, res: "denied", rsn: "perm", perm: blk})
+      logs.push({src, act: op, res: "denied", rsn: "perm", perm: denied.indexOf("master") >= 0 ? "master" : pId})
       return next()
     }
-    runOne(act, function (msg, openObj, rc, rsn, note) {
+    runOne(act, (msg, openObj, rc, rsn, note) => {
       const ok = (rc || "ok") === "ok"
       if (ok) okCount++
       if (msg) traces.push({k: ok ? "ok" : "err", t: (ok ? "执行: " : "未执行: ") + msg})

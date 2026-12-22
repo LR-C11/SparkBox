@@ -11,7 +11,7 @@ let conn = null, preferStr = false, routeGuardAt = 0, awakeTimer = null, activeS
 const activeExports = {}, listeners = [], sessions = {}, doneIds = []
 const state = {connected: false}
 const linkDiag = {rs: -1, diag: "", rx: 0, txOk: 0, txFail: 0, lastOp: "", lastErr: "", mode: "obj"}
-const noop = () => {}
+const noop = () => {}, S = (v) => String(v || ""), N = (v) => Number(v) || 0
 
 function utf8ToBase64(str) {
   const s = String(str || ""), b = []
@@ -45,11 +45,14 @@ export function setAiAwake(on) {
   if (on) awakeTimer = setTimeout(() => { awakeTimer = null; setAiAwake(false) }, 90000)
 }
 
-function emitEvent(ev) { for (let i = 0; i < listeners.length; i++) try { listeners[i](ev) } catch (e) {} }
+function emit(type, o) {
+  const ev = o ? Object.assign({type}, o) : {type}
+  for (let i = 0; i < listeners.length; i++) try { listeners[i](ev) } catch (e) {}
+}
 
 function helloFields() {
   const p = getDeviceProfile()
-  let ver = "1.0.58", verCode = 158
+  let ver = "1.0.60", verCode = 160
   try { const i = app && app.getInfo && app.getInfo(); if (i) { ver = String(i.versionName || ver); verCode = Number(i.versionCode) || verCode } } catch (e) {}
   return {app: "SparkBox", ver, verCode, cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee,ai,ai_agent", model: p && p.info ? p.info.model : "Vela", shape: p ? p.shape : "rect", width: p ? p.width : 0, height: p ? p.height : 0}
 }
@@ -87,9 +90,9 @@ function runAiDiagnosis(cb, force) {
         const r = d && typeof d === "object" ? (d.status !== undefined ? d.status : JSON.stringify(d)) : d
         linkDiag.diag = String(r !== undefined && r !== "" ? r : "ok").slice(0, 20)
         if (linkDiag.diag === "ok" || linkDiag.diag === "0") { state.connected = true; linkDiag.rs = 1 }
-        emitEvent({type: "diag", diag: getAiLinkDiag()}); fin(linkDiag.diag)
+        emit("diag", {diag: getAiLinkDiag()}); fin(linkDiag.diag)
       },
-      fail(d, c) { linkDiag.diag = `${c !== undefined ? c : "err"}${d ? ":" + String(d).slice(0, 12) : ""}`; emitEvent({type: "diag", diag: getAiLinkDiag()}); fin(linkDiag.diag) }
+      fail(d, c) { linkDiag.diag = `${c !== undefined ? c : "err"}${d ? ":" + String(d).slice(0, 12) : ""}`; emit("diag", {diag: getAiLinkDiag()}); fin(linkDiag.diag) }
     })
   } catch (e) { fin("exc") }
 }
@@ -106,7 +109,10 @@ function sendPacket(payload, cb) {
       conn.send({
         data: useStr ? JSON.stringify(msg) : msg,
         success() { preferStr = useStr; linkDiag.mode = useStr ? "str" : "obj"; linkDiag.txOk++; state.connected = true; cb && cb(true) },
-        fail(d, c) { onErr(`${c !== undefined ? c : ""} ${d || ""}`.trim()) }
+        fail(d, c) {
+          const dm = d && typeof d === "object" ? d.data || d.message || d.errMsg || d.code || "" : d || ""
+          onErr(`${c !== undefined ? c : ""} ${dm}`.trim() || "send_fail")
+        }
       })
       return true
     } catch (e) { onErr(e && e.message); return false }
@@ -123,13 +129,13 @@ function forwardToSync(key, msg) {
 }
 
 function handleAiPayload(kind, data, done) {
-  if (kind === "ai_cfg") return mergeSyncedAiConfig(data, (ok, config) => { if (ok) emitEvent({type: "ai_cfg", config}); done(!!ok) })
-  if (kind === "ai_skills") return mergeSyncedAiSkills(data, (ok, skills) => { if (ok) emitEvent({type: "ai_skills", skills}); done(!!ok) })
-  if (kind === "ai_memory") return mergeSyncedAiMemory(data, (ok, memory) => { if (ok) emitEvent({type: "ai_memory", memory}); done(!!ok) })
+  if (kind === "ai_cfg") return mergeSyncedAiConfig(data, (ok, config) => { if (ok) emit("ai_cfg", {config}); done(!!ok) })
+  if (kind === "ai_skills") return mergeSyncedAiSkills(data, (ok, skills) => { if (ok) emit("ai_skills", {skills}); done(!!ok) })
+  if (kind === "ai_memory") return mergeSyncedAiMemory(data, (ok, memory) => { if (ok) emit("ai_memory", {memory}); done(!!ok) })
   if (kind === "ai_reply") {
     if (!data || typeof data !== "object") return done(false)
     if (activeSend && (!data.id || String(data.id) === activeSend.reqId)) finishSend(true)
-    setAiAwake(false); emitEvent({type: "ai_reply", reply: data}); return done(true)
+    setAiAwake(false); emit("ai_reply", {reply: data}); return done(true)
   }
   done(false)
 }
@@ -162,7 +168,7 @@ function sendNextChunk() {
         job.retries++
         if (job.retries === 1) runAiDiagnosis(null, true)
         if (job.retries >= 2) preferStr = !preferStr
-        emitEvent({type: "ai_status", id: job.reqId, status: "sending", detail: `重传 ${seq + 1}/${tot}...`})
+        emit("ai_status", {id: job.reqId, status: "sending", detail: `重传 ${seq + 1}/${tot}...`})
         sendNextChunk()
       } else finishSend(false, `无应答[${formatAiDiag()}]`)
     }, 2400)
@@ -199,62 +205,62 @@ export function initAiInterconnect() {
   try {
     if (!conn) conn = interconnect.instance()
     if (!conn) return
-    conn.onopen = () => { state.connected = true; linkDiag.rs = 1; emitEvent({type: "conn", connected: true}) }
-    conn.onclose = () => { state.connected = false; linkDiag.rs = 2; emitEvent({type: "conn", connected: false}) }
-    conn.onerror = (err) => { linkDiag.lastErr = err && typeof err === "object" ? `${err.code !== undefined ? err.code : ""} ${err.data || err.message || ""}`.trim() : String(err || "err"); emitEvent({type: "diag", diag: getAiLinkDiag()}) }
+    conn.onopen = () => { state.connected = true; linkDiag.rs = 1; emit("conn", {connected: true}) }
+    conn.onclose = () => { state.connected = false; linkDiag.rs = 2; emit("conn", {connected: false}) }
+    conn.onerror = (err) => { linkDiag.lastErr = err && typeof err === "object" ? `${err.code !== undefined ? err.code : ""} ${err.data || err.message || ""}`.trim() : String(err || "err"); emit("diag", {diag: getAiLinkDiag()}) }
     conn.onmessage = (ev) => {
       const msg = parseMsg(ev)
       if (!msg || typeof msg !== "object") return
       state.connected = true; linkDiag.rx++; linkDiag.lastOp = String(msg.op || "")
       const op = msg.op
       if (op === "ping") return sendPacket(Object.assign({op: "pong"}, helloFields()))
-      if (op === "pong") return emitEvent({type: "conn", connected: true})
-      if (op === "ai_cfg_pull") return getJson("ai_config", null, (cfg) => { const ps = cfg && Array.isArray(cfg.providers) ? cfg.providers.slice(0, 5) : []; startB64Export("cfg", "ai_cfg_export", String(msg.id || "c" + (Date.now() % 1e6)), {activeId: (cfg && cfg.activeId) || (ps[0] && ps[0].id) || "", providers: ps, systemPrompt: (cfg && cfg.systemPrompt) || ""}) })
-      if (op === "ai_mem_pull") return getJson("ai_memory", [], (raw) => { const it = []; if (Array.isArray(raw)) for (let i = 0; i < raw.length && it.length < 24; i++) if (typeof raw[i] === "string" && raw[i].trim()) it.push(raw[i]); startB64Export("mem", "ai_mem_export", String(msg.id || "m" + (Date.now() % 1e6)), {items: it, ts: Date.now()}) })
+      if (op === "pong") return emit("conn", {connected: true})
+      if (op === "ai_cfg_pull") return getJson("ai_config", null, (cfg) => { const ps = cfg && Array.isArray(cfg.providers) ? cfg.providers.slice(0, 5) : []; startB64Export("cfg", "ai_cfg_export", S(msg.id || "c" + (Date.now() % 1e6)), {activeId: (cfg && cfg.activeId) || (ps[0] && ps[0].id) || "", providers: ps, systemPrompt: (cfg && cfg.systemPrompt) || ""}) })
+      if (op === "ai_mem_pull") return getJson("ai_memory", [], (raw) => { startB64Export("mem", "ai_mem_export", S(msg.id || "m" + (Date.now() % 1e6)), {items: Array.isArray(raw) ? raw.filter((x) => typeof x === "string" && x.trim()).slice(0, 24) : [], ts: Date.now()}) })
       if (op === "ai_cfg_ack") return ackExport("cfg", msg)
       if (op === "ai_mem_ack") return ackExport("mem", msg)
       if (op === "ai_req_ack") {
         const job = activeSend, seq = Number(msg.seq)
-        if (!job || job.reqId !== String(msg.id || "") || (seq >= 0 && seq !== job.idx)) return
+        if (!job || job.reqId !== S(msg.id) || (seq >= 0 && seq !== job.idx)) return
         clearSendTimer(); job.retries = 0
         if (++job.idx >= job.chunks.length) return finishSend(true)
-        emitEvent({type: "ai_status", id: job.reqId, status: "sending", detail: `发送请求 ${job.idx + 1}/${job.chunks.length}...`})
+        emit("ai_status", {id: job.reqId, status: "sending", detail: `发送请求 ${job.idx + 1}/${job.chunks.length}...`})
         return sendNextChunk()
       }
       if (op === "ai_status") {
-        const sid = String(msg.id || "")
+        const sid = S(msg.id)
         if (activeSend && (!sid || sid === activeSend.reqId)) finishSend(true)
-        return emitEvent({type: "ai_status", id: sid, status: String(msg.status || "thinking"), detail: String(msg.detail || "Agent 思考中..."), tk: String(msg.tk || ""), tr: String(msg.tr || "")})
+        return emit("ai_status", {id: sid, status: S(msg.status || "thinking"), detail: S(msg.detail || "Agent 思考中..."), tk: S(msg.tk), tr: S(msg.tr)})
       }
       if (op === "eb_init") return forwardToSync("pending_eb_init", msg)
       if (op === "push" && isAiKind(msg.kind)) {
-        const dk = msg.id ? "p:" + String(msg.id) : ""
+        const dk = msg.id ? "p:" + S(msg.id) : ""
         if (dk && doneIds.indexOf(dk) >= 0) return sendPacket({op: "ack", id: msg.id || "", ok: true})
         return handleAiPayload(msg.kind, msg.data, (ok) => { if (ok && dk) markDone(dk); sendPacket({op: "ack", id: msg.id || "", ok}) })
       }
       if (op === "push" || op === "backup_req") return forwardToSync("pending_ic_msg", msg)
       if (op === "chunk_chk") {
-        const tx = String(msg.tx || "")
+        const tx = S(msg.tx)
         if (!tx) return
         if (doneIds.indexOf("tx:" + tx) >= 0) return sendPacket({op: "ack", tx, ok: true})
         const s = sessions[tx]
         if (s && s.committing) return
-        return sendPacket({op: "chunk_ack", tx, seq: -1, miss: findMiss(s ? s.parts : [], s ? s.tot : Math.max(1, Number(msg.total) || 1))})
+        return sendPacket({op: "chunk_ack", tx, seq: -1, miss: findMiss(s ? s.parts : [], s ? s.tot : Math.max(1, N(msg.total)))})
       }
       if (op === "chunk") {
-        const now = Date.now(), tx = String(msg.tx || "ai"), kind = String(msg.kind || ""), sks = Object.keys(sessions)
-        for (let i = 0; i < sks.length; i++) if (!sessions[sks[i]] || now - (sessions[sks[i]].ts || 0) > 60000) delete sessions[sks[i]]
-        if (!isAiKind(kind) && !sessions[tx]) { if (Number(msg.seq) === 0) forwardToSync("pending_ic_msg", msg); return }
-        if (doneIds.indexOf("tx:" + tx) >= 0) { sendPacket({op: "chunk_ack", tx, seq: Number(msg.seq) || 0}); return sendPacket({op: "ack", tx, ok: true}) }
-        const seq = Number(msg.seq), tot = Math.max(1, Number(msg.total) || 1)
+        const now = Date.now(), tx = S(msg.tx || "ai"), kind = S(msg.kind)
+        Object.keys(sessions).forEach((k) => { if (!sessions[k] || now - (sessions[k].ts || 0) > 60000) delete sessions[k] })
+        if (!isAiKind(kind) && !sessions[tx]) { if (N(msg.seq) === 0) forwardToSync("pending_ic_msg", msg); return }
+        if (doneIds.indexOf("tx:" + tx) >= 0) { sendPacket({op: "chunk_ack", tx, seq: N(msg.seq)}); return sendPacket({op: "ack", tx, ok: true}) }
+        const seq = Number(msg.seq), tot = Math.max(1, N(msg.total))
         if (isNaN(seq) || seq < 0 || seq >= tot) return
         setAiAwake(true)
         if (!sessions[tx] || sessions[tx].tot !== tot) sessions[tx] = {kind: kind || "ai_reply", parts: new Array(tot), recv: 0, tot, committing: false, ts: now}
         const s = sessions[tx]
         if (s.committing) return
         s.ts = now
-        if (s.parts[seq] === undefined) { s.parts[seq] = String(msg.body || ""); s.recv++ }
-        if (s.kind === "ai_reply") { const pct = Math.min(99, Math.round((s.recv / tot) * 100)); emitEvent({type: "ai_progress", progress: pct, detail: "接收 " + pct + "%..."}) }
+        if (s.parts[seq] === undefined) { s.parts[seq] = S(msg.body); s.recv++ }
+        if (s.kind === "ai_reply") { const pct = Math.min(99, Math.round((s.recv / tot) * 100)); emit("ai_progress", {progress: pct, detail: "接收 " + pct + "%..."}) }
         if (s.recv < tot) {
           if (!msg.q) sendPacket({op: "chunk_ack", tx, seq})
           else if (msg.f || seq === tot - 1) sendPacket({op: "chunk_ack", tx, seq, miss: findMiss(s.parts, tot)})
@@ -264,7 +270,7 @@ export function initAiInterconnect() {
         try {
           handleAiPayload(s.kind, JSON.parse(s.parts.join("")), (ok) => { if (ok) markDone("tx:" + tx); delete sessions[tx]; setAiAwake(false); sendPacket({op: "ack", tx, ok}) })
         } catch (e) {
-          delete sessions[tx]; setAiAwake(false); emitEvent({type: "ai_reply", reply: {ok: false, error: "AI 回复解析失败"}}); sendPacket({op: "ack", tx, ok: false})
+          delete sessions[tx]; setAiAwake(false); emit("ai_reply", {reply: {ok: false, error: "AI 回复解析失败"}}); sendPacket({op: "ack", tx, ok: false})
         }
       }
     }
@@ -282,7 +288,7 @@ export function sendAiChatRequest(reqObj, cb) {
   initAiInterconnect(); cancelAiSend(); setAiAwake(true)
   const reqId = String((reqObj && reqObj.id) || "ai_" + (Date.now() % 1e6)), chunks = b64Chunks(reqObj)
   activeSend = {reqId, chunks, idx: 0, retries: 0, timer: null, cb}
-  if (chunks.length > 1) emitEvent({type: "ai_status", id: reqId, status: "sending", detail: `发送请求 1/${chunks.length}...`})
+  if (chunks.length > 1) emit("ai_status", {id: reqId, status: "sending", detail: `发送请求 1/${chunks.length}...`})
   sendNextChunk()
 }
 

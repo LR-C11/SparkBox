@@ -4,7 +4,7 @@
   <stack class="page-stack">
     <!-- ==================== 1. Document / Lyrics List ==================== -->
     <stack if="{{!reading}}" class="page-stack">
-      <scroll class="scroll-body" scroll-y="true" bounces="true">
+      <scroll id="listScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onListScroll" ontouchstart="onPageTouch">
         <div class="content-wrap">
           <div class="card-row" for="{{doc in docs}}" tid="id" onclick="openDoc(doc)">
             <div class="col flex-1">
@@ -75,6 +75,7 @@ import {getJson, setJson} from "../../common/utils/storage"
 import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 const SAMPLE_DOCS = [
   {
@@ -134,13 +135,17 @@ export default {
   onShow() {
     initInterconnect(true)
     this.loadDocs()
+    if (!this.reading) restoreScroll(this, "listScroll", "list")
+    else this._skHid = 0
   },
   onHide() {
+    hideScroll(this)
     this.stopAutoPage()
     if (this.reading) this.saveProgress()
     setKeepScreenOn(false)
   },
   onDestroy() {
+    cancelScrollRestore(this)
     this.stopAutoPage()
     setKeepScreenOn(false)
     if (this._unsubSync) {
@@ -172,11 +177,18 @@ export default {
     this.pageIdx = Math.max(0, targetPage)
     this.renderPage()
   },
+  onListScroll(e) {
+    if (!this.reading) trackScroll(this, e, "list")
+  },
+  onPageTouch() {
+    touchScroll(this)
+  },
   closeReader() {
     this.stopAutoPage()
     setKeepScreenOn(false)
     this.saveProgress()
     this.reading = false
+    restoreScroll(this, "listScroll", "list", true)
   },
   paginate() {
     const prof = getDeviceProfile()

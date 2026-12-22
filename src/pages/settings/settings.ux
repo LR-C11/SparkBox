@@ -2,12 +2,11 @@
 
 <template>
   <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
     <stack class="page-stack">
       <!-- ==================== 1. Main Settings List ==================== -->
-      <scroll if="{{view === 'main'}}" class="scroll-body" scroll-y="true" bounces="true">
-        <stack class="scroll-glow-wrap">
-          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-          <div class="content-wrap">
+      <scroll if="{{view === 'main'}}" id="mainScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onMainScroll" ontouchstart="onPageTouch">
+        <div class="content-wrap">
           <div class="card-row" onclick="openSyncMode">
             <div class="col flex-1">
               <text class="text-md">数据同步方式</text>
@@ -98,12 +97,11 @@
             </div>
             <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
           </div>
-          </div>
-        </stack>
+        </div>
       </scroll>
 
       <!-- ==================== 2. Sync Mode Settings (插件同步 / Fetch直连) ==================== -->
-      <scroll if="{{view === 'sync_mode'}}" class="scroll-body" scroll-y="true" bounces="true">
+      <scroll if="{{view === 'sync_mode'}}" id="syncScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onSyncScroll" ontouchstart="onPageTouch">
         <div class="content-wrap">
           <div class="row-between mb-8">
             <div class="btn-sm flex-1 mr-6 {{allPlugin ? 'btn-sm-active' : ''}}" onclick="setAllSyncMode('plugin')">
@@ -184,7 +182,7 @@
       </scroll>
 
       <!-- ==================== 3. Tool Visibility Config (JSDesign 功能选单) ==================== -->
-      <scroll if="{{view === 'config'}}" id="configScroll" class="scroll-body" scroll-y="true" bounces="true">
+      <scroll if="{{view === 'config'}}" id="configScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onCfgScroll" ontouchstart="onPageTouch">
         <div class="content-wrap">
           <div class="row-wrap mb-6">
             <div
@@ -261,22 +259,17 @@
       </scroll>
 
       <!-- ==================== 5. About Page ==================== -->
-      <scroll if="{{view === 'about'}}" class="scroll-body" scroll-y="true" bounces="true">
-        <stack class="scroll-glow-wrap">
-          <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-          <div class="content-wrap">
-          <stack class="about-hero">
-            <image class="glass-sheen" src="/common/icons/glass_sheen_card.png"></image>
-            <div class="about-hero-inner row-between">
-              <div class="col flex-1">
-                <text class="text-lg">SparkBox</text>
-                <text class="about-cn mt-4">方寸之间</text>
-                <text class="about-meta mt-6">v{{ appVersion }} · PolyForm-NC-1.0</text>
-                <text class="text-xs mt-4">{{ deviceSummary }}</text>
-              </div>
-              <image class="about-logo" src="/common/icons/sq_app_logo.png"></image>
+      <scroll if="{{view === 'about'}}" id="aboutScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onAboutScroll" ontouchstart="onPageTouch">
+        <div class="content-wrap">
+          <div class="about-hero row-between">
+            <div class="col flex-1">
+              <text class="text-lg">SparkBox</text>
+              <text class="about-cn mt-4">方寸之间</text>
+              <text class="about-meta mt-6">v{{ appVersion }} · PolyForm-NC-1.0</text>
+              <text class="text-xs mt-4">{{ deviceSummary }}</text>
             </div>
-          </stack>
+            <image class="about-logo" src="/common/icons/sq_app_logo.png"></image>
+          </div>
 
           <div class="card">
             <text class="text-sm text-blue">开发者</text>
@@ -307,8 +300,7 @@
             </div>
             <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
           </div>
-          </div>
-        </stack>
+        </div>
       </scroll>
     </stack>
 
@@ -335,6 +327,7 @@ import {initDeviceProfile, getDeviceProfile} from "../../common/utils/device"
 import {FETCH_CITY_PRESETS, FETCH_STOCK_PRESETS} from "../../common/utils/live-fetch"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
 import {POLICY_UPDATED_DATE} from "../../common/utils/policy"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore, resetScrollPos} from "../../common/utils/scroll-keep"
 
 export default {
   protected: {
@@ -370,7 +363,7 @@ export default {
     ],
     visibleToolItems: [],
     deviceSummary: "",
-    appVersion: "1.0.58",
+    appVersion: "1.0.60",
     policyUpdatedDate: POLICY_UPDATED_DATE
   },
   onInit() {
@@ -412,6 +405,32 @@ export default {
         showToast("直连自选股已更新")
       })
     })
+    this.restoreCurrentViewScroll(false)
+  },
+  onHide() {
+    hideScroll(this)
+  },
+  onMainScroll(e) {
+    if (this.view === "main") trackScroll(this, e, "main")
+  },
+  onSyncScroll(e) {
+    if (this.view === "sync_mode") trackScroll(this, e, "sync")
+  },
+  onCfgScroll(e) {
+    if (this.view === "config") trackScroll(this, e, "cfg")
+  },
+  onAboutScroll(e) {
+    if (this.view === "about") trackScroll(this, e, "about")
+  },
+  onPageTouch() {
+    touchScroll(this)
+  },
+  restoreCurrentViewScroll(force) {
+    if (this.view === "main") restoreScroll(this, "mainScroll", "main", force)
+    else if (this.view === "sync_mode") restoreScroll(this, "syncScroll", "sync", force)
+    else if (this.view === "config") restoreScroll(this, "configScroll", "cfg", force)
+    else if (this.view === "about") restoreScroll(this, "aboutScroll", "about", force)
+    else this._skHid = 0
   },
   openCityIme() {
     vibrateShort()
@@ -422,6 +441,7 @@ export default {
     openGlassIme({target: "fetch_stocks", initial: this.fetchStocks, placeholder: "输入代码逗号分隔...", sendLabel: "保存"})
   },
   onDestroy() {
+    cancelScrollRestore(this)
     triggerGC()
   },
   onBackPress() {
@@ -435,6 +455,7 @@ export default {
     vibrateShort()
     this.view = "main"
     this.headerTitle = "设置"
+    restoreScroll(this, "mainScroll", "main", true)
   },
   updateSyncLabels() {
     const m = (v) => (v === "fetch" ? "Fetch" : "插件")
@@ -496,10 +517,7 @@ export default {
     if (this.cfgCat === catId) return
     this.cfgCat = catId
     this.refreshVisibleTools()
-    try {
-      const el = this.$element("configScroll")
-      if (el && el.scrollTo) el.scrollTo({top: 0, behavior: "instant"})
-    } catch (e) {}
+    resetScrollPos(this, "configScroll", "cfg")
   },
   refreshSettings(cb) {
     loadSettings((cfg) => {
@@ -641,8 +659,6 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
-
 .section-tip {
   font-size: 22px;
   color: #989a9c;
@@ -653,22 +669,13 @@ export default {
 
 .about-hero {
   width: 100%;
+  flex-shrink: 0;
   background-color: #0e1728;
   border-width: 2px;
   border-color: #3b4757;
   border-radius: 34px;
-  margin-bottom: 8px;
-}
-
-.glass-sheen {
-  width: 100%;
-  height: 76px;
-  object-fit: cover;
-}
-
-.about-hero-inner {
-  width: 100%;
   padding: 20px 18px;
+  margin-bottom: 8px;
 }
 
 .about-logo {

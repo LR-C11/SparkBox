@@ -45,7 +45,6 @@
 
     <input-method
       id="ime"
-      style="position: absolute; left: 0; bottom: 0; width: 100%;"
       hide="{{false}}"
       keyboardtype="{{kbType}}"
       maxlength="5"
@@ -53,6 +52,7 @@
       screentype="{{screenType}}"
       @delete="onImeDelete"
       @complete="onImeComplete"
+      @compose="onImeCompose"
     ></input-method>
   </stack>
 </template>
@@ -61,6 +61,7 @@
 import router from "@system.router"
 import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
 import {getJson, setJson} from "../../common/utils/storage"
+import {saveGlassImeResult} from "../../common/utils/ime"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
 
 export default {
@@ -79,6 +80,7 @@ export default {
   },
   onInit() {
     this._submitting = false
+    this._pendingCompose = ""
     if (this.initial) this.textValue = String(this.initial)
     if (!this.placeholder) this.placeholder = "请输入问题..."
     if (!this.sendLabel) this.sendLabel = "发送"
@@ -111,6 +113,7 @@ export default {
     }
   },
   onImeComplete(evt) {
+    this._pendingCompose = ""
     const ch = evt && evt.detail && evt.detail.content !== undefined ? String(evt.detail.content) : ""
     if (!ch) return
     if (this.textValue.length >= 240) {
@@ -118,6 +121,9 @@ export default {
       return
     }
     this.textValue += ch
+  },
+  onImeCompose(evt) {
+    this._pendingCompose = evt && evt.detail && evt.detail.pending ? String(evt.detail.pending) : ""
   },
   onImeDelete() {
     if (this.textValue.length > 0) {
@@ -127,6 +133,7 @@ export default {
   clearText() {
     vibrateShort()
     this.textValue = ""
+    this._pendingCompose = ""
     try {
       const kb = this.$child("ime")
       if (kb && typeof kb.onBtnClick === "function") kb.onBtnClick("AC")
@@ -135,6 +142,7 @@ export default {
   toggleKbType() {
     vibrateShort()
     if (this.isPill) return
+    this._pendingCompose = ""
     try {
       const kb = this.$child("ime")
       if (kb && typeof kb.onBtnClick === "function") kb.onBtnClick("AC")
@@ -148,16 +156,28 @@ export default {
     vibrateShort()
     router.back()
   },
+  flushPendingComposing() {
+    const extra = String(this._pendingCompose || "").trim()
+    this._pendingCompose = ""
+    if (extra && this.textValue.length < 240) {
+      this.textValue = (this.textValue + extra).slice(0, 240)
+    }
+    try {
+      const kb = this.$child("ime")
+      if (kb && typeof kb.onBtnClick === "function") kb.onBtnClick("AC")
+    } catch (e) {}
+  },
   submitInput() {
     if (this._submitting) return
     vibrateShort()
+    this.flushPendingComposing()
     const clean = String(this.textValue || "").trim()
     if (!clean) {
       showToast("请先输入内容")
       return
     }
     this._submitting = true
-    setJson("ime_result", {target: String(this.target || "ai_chat"), text: clean, ts: Date.now()}, () => {
+    saveGlassImeResult(this, String(this.target || "ai_chat"), clean, () => {
       router.back()
     })
   }
@@ -169,14 +189,15 @@ export default {
   width: 100%;
   height: 100%;
   background-color: #000000;
+  overflow: hidden;
 }
 
 .bg-glow-top {
   position: absolute;
   top: 0;
   left: 0;
-  width: 100%;
-  height: 220px;
+  width: 480px;
+  height: 210px;
 }
 
 .ime-page {

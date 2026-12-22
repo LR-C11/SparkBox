@@ -1177,4 +1177,85 @@ await test("Pight 100-level puzzle engine, Muyu pixel rebound fix & Body Battery
   assert.ok(fs.existsSync(path.join("src", "common", "icons", "t_battery.png")), "Missing t_battery.png")
 })
 
+// 26. Vela 4 Scroll / Top-UI Regression & Onboarding Hardening Gate
+await test("Vela 4 scroll layout safety (no stack inside scroll, flex-shrink: 0, explicit recentRows) & policy-store hardening", () => {
+  const pagesDir = path.join("src", "pages")
+  const badGlow = []
+  const badStackInScroll = []
+  for (const dir of fs.readdirSync(pagesDir)) {
+    const fp = path.join(pagesDir, dir, dir + ".ux")
+    if (!fs.existsSync(fp)) continue
+    const src = fs.readFileSync(fp, "utf8")
+    if (src.includes("scroll-glow-wrap")) badGlow.push(dir)
+    const tplMatch = src.match(/<template>[\s\S]*?<\/template>/)
+    if (!tplMatch) continue
+    // Check every <scroll>...</scroll> block does NOT nest a <stack> inside it
+    const scrollBlocks = tplMatch[0].match(/<scroll\b[\s\S]*?<\/scroll>/g) || []
+    for (const blk of scrollBlocks) {
+      if (/<stack\b/.test(blk)) badStackInScroll.push(dir)
+    }
+  }
+  assert.deepEqual(badGlow, [], `Pages still using Vela-4-broken scroll-glow-wrap: ${badGlow.join(", ")}`)
+  assert.deepEqual(badStackInScroll, [], `Pages nesting <stack> inside <scroll>: ${badStackInScroll.join(", ")}`)
+
+  const baseCss = fs.readFileSync(path.join("src", "common", "styles", "base.css"), "utf8")
+  assert.ok(baseCss.includes(".scroll-clear") && baseCss.includes("flex-shrink: 0;"), "base.css must define .scroll-clear and flex-shrink: 0")
+  assert.equal(baseCss.includes(".scroll-glow-wrap"), false, "base.css must remove legacy .scroll-glow-wrap")
+
+  const homeSrc = fs.readFileSync(path.join("src", "pages", "home", "home.ux"), "utf8")
+  assert.ok(homeSrc.includes("recentRows") && homeSrc.includes("rebuildRecentRows"), "home.ux must group recent chips into explicit rows to prevent LVGL flex-wrap clipping")
+
+  const psSrc = fs.readFileSync(path.join("src", "common", "utils", "policy-store.js"), "utf8")
+  assert.ok(
+    psSrc.includes("readInFlight") && psSrc.includes("file.mkdir") && psSrc.includes("memAckVer"),
+    "policy-store.js must coalesce concurrent reads, mkdir internal://files/ on fallback, and maintain memAckVer"
+  )
+})
+
+// 27. v1.0.60 Regression Gate: Header 1:1 Assets, Ebook Persistence, Vibrator Sequencer & Back-Scroll Preservation
+await test("v1.0.60 fixes: version bump, 1:1 native header fade/glow, ebook triple-layer persistence, multi-pulse vibrator, scroll-keep", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
+  const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"))
+  assert.equal(manifest.versionName, "1.0.60")
+  assert.equal(manifest.versionCode, 160)
+  assert.equal(pkg.version, "1.0.60")
+
+  // 1:1 native 480px PNG dimensions for fade_top (480x112), bg_glow_top (480x210), fade_bottom (480x36)
+  const checkPng = (name, w, h) => {
+    const buf = fs.readFileSync(path.join("src", "common", "icons", name))
+    assert.equal(buf.readUInt32BE(16), w, `${name} width must be ${w}`)
+    assert.equal(buf.readUInt32BE(20), h, `${name} height must be ${h}`)
+  }
+  checkPng("fade_top.png", 480, 112)
+  checkPng("bg_glow_top.png", 480, 210)
+  checkPng("fade_bottom.png", 480, 36)
+
+  const hdrSrc = fs.readFileSync(path.join("src", "components", "sb-header.ux"), "utf8")
+  assert.ok(hdrSrc.includes("overflow: hidden;") && hdrSrc.includes("width: 480px;") && hdrSrc.includes("height: 112px;"))
+  const baseCss = fs.readFileSync(path.join("src", "common", "styles", "base.css"), "utf8")
+  assert.ok(baseCss.includes("overflow: hidden;") && baseCss.includes("width: 480px;") && baseCss.includes("height: 210px;"))
+  const setSrc = fs.readFileSync(path.join("src", "pages", "settings", "settings.ux"), "utf8")
+  assert.equal(setSrc.includes(".bg-glow-top { position: absolute; top: 0; left: 0; width: 100%"), false)
+
+  // Ebook triple-layer persistence + immediate save on chapter switch
+  const ebStore = fs.readFileSync(path.join("src", "common", "utils", "ebook-store.js"), "utf8")
+  assert.ok(ebStore.includes("sb_eb_pos.json") && ebStore.includes("loadEbookPosState") && ebStore.includes("saveEbookPosState"))
+  const ebUx = fs.readFileSync(path.join("src", "pages", "ebook", "ebook.ux"), "utf8")
+  assert.ok(ebUx.includes("this.saveReadingPosition(true, true)") && ebUx.includes("loadEbookPosState"))
+
+  // Vibrator Lab multi-pulse sequencer using standard vibrateShort/vibrateLong
+  const hwSrc = fs.readFileSync(path.join("src", "common", "utils", "hardware.js"), "utf8")
+  assert.ok(hwSrc.includes("export function startVibrationSequence") && hwSrc.includes("vibGen"))
+  const vibUx = fs.readFileSync(path.join("src", "pages", "vibrator", "vibrator.ux"), "utf8")
+  assert.ok(vibUx.includes("startVibrationSequence") && vibUx.includes("setKeepScreenOn"))
+
+  // Scroll-keep preservation wired via app.ux shared _sbSk across key navigation pages
+  const appSrc = fs.readFileSync(path.join("src", "app.ux"), "utf8")
+  assert.ok(appSrc.includes("_sbSk") && appSrc.includes("scroll-keep-core"))
+  for (const p of ["home", "category", "settings", "notes", "mood", "vocab", "ebook", "ai-settings", "body-battery"]) {
+    const ux = fs.readFileSync(path.join("src", "pages", p, `${p}.ux`), "utf8")
+    assert.ok(ux.includes("scroll-keep") && ux.includes("restoreScroll"), `${p}.ux must wire scroll-keep`)
+  }
+})
+
 console.log(`\nALL ${passed} TESTS PASSED!`)

@@ -2,9 +2,8 @@
 
 <template>
   <stack class="page-stack">
-    <scroll id="auditScroll" class="scroll-body" scroll-y="true" bounces="true">
-      <stack class="scroll-glow-wrap">
-        <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <scroll id="auditScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <div if="{{mode !== 'logs' && !detailPerm}}" class="col-full">
           <div class="status-banner {{masterOn ? 'banner-ok' : 'banner-warn'}}">
@@ -138,7 +137,6 @@
           </div>
         </div>
       </div>
-      </stack>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
@@ -172,6 +170,7 @@ import {
   formatAuditDetail
 } from "../../common/utils/ai-audit"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore, resetScrollPos} from "../../common/utils/scroll-keep"
 
 export default {
   protected: {
@@ -198,9 +197,21 @@ export default {
   },
   onShow() {
     this.reloadAll()
+    if (!this.detailPerm && !this.selectedLog) restoreScroll(this, "auditScroll", this.mode === "logs" ? "logs" : "perms")
+    else this._skHid = 0
+  },
+  onHide() {
+    hideScroll(this)
   },
   onDestroy() {
+    cancelScrollRestore(this)
     triggerGC()
+  },
+  onPageScroll(e) {
+    if (!this.detailPerm && !this.selectedLog) trackScroll(this, e, this.mode === "logs" ? "logs" : "perms")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   onBackPress() {
     if (this.detailPerm || this.selectedLog) {
@@ -217,10 +228,7 @@ export default {
     }
   },
   scrollTop() {
-    try {
-      const el = this.$element("auditScroll")
-      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
-    } catch (e) {}
+    resetScrollPos(this, "auditScroll")
   },
   handleBackNav() {
     if (this.detailPerm || this.selectedLog) {
@@ -235,7 +243,7 @@ export default {
     this._detailPermId = ""
     this.selectedLog = null
     this.syncHeader()
-    this.scrollTop()
+    restoreScroll(this, "auditScroll", this.mode === "logs" ? "logs" : "perms", true)
   },
   reloadAll() {
     loadAgentDenied((denied) => {
@@ -446,10 +454,9 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
-.bg-glow-top { position: absolute; top: 0; left: 0; width: 100%; height: 210px; object-fit: cover; }
-
 .status-banner {
   width: 100%;
+  flex-shrink: 0;
   flex-direction: column;
   border-radius: 22px;
   border-width: 1px;
@@ -487,6 +494,7 @@ export default {
 
 .perm-card {
   width: 100%;
+  flex-shrink: 0;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
@@ -615,6 +623,7 @@ export default {
 
 .log-card {
   width: 100%;
+  flex-shrink: 0;
   flex-direction: column;
   border-radius: 22px;
   background-color: #16191e;

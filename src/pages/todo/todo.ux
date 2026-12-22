@@ -2,7 +2,7 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true" bounces="true">
+    <scroll id="mainScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <div class="card hero-card">
           <div class="row-between">
@@ -71,6 +71,7 @@ import {getJson, setJson} from "../../common/utils/storage"
 import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
 export default {
   private: {
@@ -92,12 +93,23 @@ export default {
     consumeGlassIme("todo", (txt) => {
       this.quickAdd(txt.slice(0, 48))
     })
+    restoreScroll(this, "mainScroll", "m")
+  },
+  onHide() {
+    hideScroll(this)
+  },
+  onPageScroll(e) {
+    trackScroll(this, e, "m")
+  },
+  onPageTouch() {
+    touchScroll(this)
   },
   openTodoIme() {
     vibrateShort()
     openGlassIme({target: "todo", placeholder: "输入待办事项...", sendLabel: "添加"})
   },
   onDestroy() {
+    cancelScrollRestore(this)
     if (this._unsub) {
       this._unsub()
       this._unsub = null
