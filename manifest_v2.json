@@ -1,0 +1,119 @@
+{
+  "item": {
+    "id": "com.lrc.sparkbox",
+    "restype": "quick_app",
+    "name": "SparkBox 方寸之间",
+    "description": "谁不想有个万能的工具箱在手表/手环上面呢？\nSparkBox方寸之间集成了超过70个工具\n其中包括了电子书，AI助手，还有人想要的静心轨迹应用也集成进来了，同时最多可同步近14天的天气\n还有超大词库的词典，一些小游戏，欢迎下载来挖掘更多实用小功能！\nQQ群：1077313539",
+    "preview": [
+      "media/06_wrist_ebook (1).webp",
+      "media/04_wrist_ai (1).webp",
+      "media/05_body_battery (1).webp"
+    ],
+    "icon": "media/logo.png",
+    "cover": "media/866743646AC43EFCEDFCCD8FF586C771.webp",
+    "author": [
+      {
+        "name": "LRC",
+        "bindABAccount": true
+      },
+      {
+        "name": "txcn",
+        "bindABAccount": true
+      },
+      {
+        "name": "Rubbish_Z",
+        "bindABAccount": true
+      }
+    ]
+  },
+  "links": [
+    {
+      "title": "GitHub开源",
+      "url": "https://github.com/LR-C11/SparkBox",
+      "icon": "github-logo"
+    }
+  ],
+  "downloads": {
+    "xmrw5": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmrw5xring": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmrw6": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmb10": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmb10nfc": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmb10p": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmb11": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmb11nfc": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmb9": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmb9p": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmws3": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmws4xring": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmws441": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmws4": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmws541": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    },
+    "xmws5": {
+      "version": "1.0.60",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
+      "versionCode": 160
+    }
+  },
+  "ext": {}
+}
