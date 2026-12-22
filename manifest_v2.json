@@ -2,7 +2,7 @@
   "item": {
     "id": "com.lrc.sparkbox",
     "restype": "quick_app",
-    "name": "SparkBox 方寸之间",
+    "name": "SparkBox",
     "description": "谁不想有个万能的工具箱在手表/手环上面呢？\nSparkBox方寸之间集成了超过70个工具\n其中包括了电子书，AI助手，还有人想要的静心轨迹应用也集成进来了，同时最多可同步近14天的天气\n还有超大词库的词典，一些小游戏，欢迎下载来挖掘更多实用小功能！\nQQ群：1077313539",
     "preview": [
       "media/06_wrist_ebook (1).webp",
@@ -10,7 +10,7 @@
       "media/05_body_battery (1).webp"
     ],
     "icon": "media/logo.png",
-    "cover": "media/866743646AC43EFCEDFCCD8FF586C771.webp",
+    "cover": "media/1000085586.webp",
     "author": [
       {
         "name": "LRC",
