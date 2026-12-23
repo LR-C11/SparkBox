@@ -41,6 +41,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -52,6 +56,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -63,6 +71,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -74,6 +86,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -85,6 +101,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -96,6 +116,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -107,6 +131,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -118,6 +146,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -129,6 +161,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -140,6 +176,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -151,6 +191,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -162,6 +206,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -173,6 +221,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -184,6 +236,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -195,6 +251,10 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
@@ -206,10 +266,23 @@
       "updatelogs": [
         {
           "version": "1.0.65",
+          "content": "修复在部分设备上的显示问题"
+        },
+        {
+          "version": "1.0.62",
           "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
         }
       ]
     }
   },
-  "ext": {}
+  "ext": {
+    "bundledResources": {
+      "recommended": [
+        {
+          "type": "plugin",
+          "id": "SparkBox方寸之间同步器"
+        }
+      ]
+    }
+  }
 }
