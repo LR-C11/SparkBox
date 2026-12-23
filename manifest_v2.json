@@ -169,21 +169,6 @@
         }
       ]
     },
-    "xmb9p": {
-      "version": "1.0.65",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.65.rpk",
-      "versionCode": 165,
-      "updatelogs": [
-        {
-          "version": "1.0.65",
-          "content": "修复在部分设备上的显示问题"
-        },
-        {
-          "version": "1.0.62",
-          "content": "修复已知问题\n推荐除环11 10Pro S5设备安装"
-        }
-      ]
-    },
     "xmws3": {
       "version": "1.0.65",
       "file_name": "downloads/com.lrc.sparkbox.release.1.0.65.rpk",
