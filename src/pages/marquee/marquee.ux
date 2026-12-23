@@ -40,7 +40,7 @@
     </stack>
 
     <!-- ==================== 2. 弹幕设置面板 ==================== -->
-    <scroll if="{{!marqueeFull}}" id="mainScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
+    <scroll show="{{!marqueeFull}}" id="mainScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onPageScroll" ontouchstart="onPageTouch">
       <div class="content-wrap">
         <div class="card preview-card" onclick="enterMarqueeFull">
           <text class="preview-txt" style="color: {{marqueeColor}};">{{ marqueeText }}</text>

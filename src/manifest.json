@@ -1,8 +1,8 @@
 {
   "package": "com.lrc.sparkbox",
   "name": "SparkBox",
-  "versionName": "1.0.63",
-  "versionCode": 163,
+  "versionName": "1.0.64",
+  "versionCode": 164,
   "minPlatformVersion": 1000,
   "icon": "/common/logo.png",
   "deviceTypeList": [

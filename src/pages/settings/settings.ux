@@ -3,10 +3,10 @@
 <template>
   <stack class="page-stack">
     <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-    <stack class="page-stack">
-      <!-- ==================== 1. Main Settings List ==================== -->
-      <scroll if="{{view === 'main'}}" id="mainScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onMainScroll" ontouchstart="onPageTouch">
-        <div class="content-wrap">
+    <scroll id="settingsScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onSettingsScroll" ontouchstart="onPageTouch">
+      <div class="content-wrap">
+        <!-- ==================== 1. Main Settings List ==================== -->
+        <div if="{{view === 'main'}}" class="col-full">
           <div class="card-row" onclick="openSyncMode">
             <div class="col flex-1">
               <text class="text-md">数据同步方式</text>
@@ -98,11 +98,9 @@
             <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
           </div>
         </div>
-      </scroll>
 
-      <!-- ==================== 2. Sync Mode Settings (插件同步 / Fetch直连) ==================== -->
-      <scroll if="{{view === 'sync_mode'}}" id="syncScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onSyncScroll" ontouchstart="onPageTouch">
-        <div class="content-wrap">
+        <!-- ==================== 2. Sync Mode Settings (插件同步 / Fetch直连) ==================== -->
+        <div if="{{view === 'sync_mode'}}" class="col-full">
           <div class="row-between mb-8">
             <div class="btn-sm flex-1 mr-6 {{allPlugin ? 'btn-sm-active' : ''}}" onclick="setAllSyncMode('plugin')">
               <text class="btn-sm-text">全部插件</text>
@@ -179,11 +177,9 @@
             <text class="text-xs mt-4 about-line">2. Fetch 直连：手表通过 @system.fetch 直接联网拉取，无需打开手机插件。</text>
           </div>
         </div>
-      </scroll>
 
-      <!-- ==================== 3. Tool Visibility Config (JSDesign 功能选单) ==================== -->
-      <scroll if="{{view === 'config'}}" id="configScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onCfgScroll" ontouchstart="onPageTouch">
-        <div class="content-wrap">
+        <!-- ==================== 3. Tool Visibility Config (JSDesign 功能选单) ==================== -->
+        <div if="{{view === 'config'}}" class="col-full">
           <div class="row-wrap mb-6">
             <div
               class="chip {{cfgCat === c.id ? 'chip-active' : ''}}"
@@ -210,11 +206,9 @@
             </div>
           </div>
         </div>
-      </scroll>
 
-      <!-- ==================== 4. Birth Year & Month Picker ==================== -->
-      <scroll if="{{view === 'birth'}}" class="scroll-body" scroll-y="true" bounces="true">
-        <div class="content-wrap">
+        <!-- ==================== 4. Birth Year & Month Picker ==================== -->
+        <div if="{{view === 'birth'}}" class="col-full">
           <div class="card">
             <text class="text-xs text-center">出生年份（逐年调节）</text>
             <text class="birth-big mt-6">{{ birthYear }} 年</text>
@@ -256,11 +250,9 @@
             <text class="btn-text">返回设置</text>
           </div>
         </div>
-      </scroll>
 
-      <!-- ==================== 5. About Page ==================== -->
-      <scroll if="{{view === 'about'}}" id="aboutScroll" class="scroll-clear" scroll-y="true" bounces="true" onscroll="onAboutScroll" ontouchstart="onPageTouch">
-        <div class="content-wrap">
+        <!-- ==================== 5. About Page ==================== -->
+        <div if="{{view === 'about'}}" class="col-full">
           <div class="about-hero row-between">
             <div class="col flex-1">
               <text class="text-lg">SparkBox</text>
@@ -301,8 +293,8 @@
             <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
           </div>
         </div>
-      </scroll>
-    </stack>
+      </div>
+    </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
     <sb-header
@@ -363,7 +355,7 @@ export default {
     ],
     visibleToolItems: [],
     deviceSummary: "",
-    appVersion: "1.0.63",
+    appVersion: "1.0.64",
     policyUpdatedDate: POLICY_UPDATED_DATE
   },
   onInit() {
@@ -376,7 +368,7 @@ export default {
     }
     if (this.initialView === "sync_mode") {
       this.view = "sync_mode"
-      this.headerTitle = "数据同步方式"
+      this.headerTitle = "数据同步"
     } else if (this.initialView === "birth") {
       this.view = "birth"
       this.headerTitle = "出生年月"
@@ -410,27 +402,33 @@ export default {
   onHide() {
     hideScroll(this)
   },
-  onMainScroll(e) {
-    if (this.view === "main") trackScroll(this, e, "main")
-  },
-  onSyncScroll(e) {
-    if (this.view === "sync_mode") trackScroll(this, e, "sync")
-  },
-  onCfgScroll(e) {
-    if (this.view === "config") trackScroll(this, e, "cfg")
-  },
-  onAboutScroll(e) {
-    if (this.view === "about") trackScroll(this, e, "about")
+  onSettingsScroll(e) {
+    trackScroll(this, e, this.view || "main")
   },
   onPageTouch() {
     touchScroll(this)
   },
+  scrollSettingsTop() {
+    const go = () => {
+      try {
+        const el = this.$element("settingsScroll")
+        if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
+      } catch (e) {}
+    }
+    go()
+    if (this._setScrollTimer) clearTimeout(this._setScrollTimer)
+    this._setScrollTimer = setTimeout(() => {
+      this._setScrollTimer = null
+      go()
+    }, 40)
+  },
   restoreCurrentViewScroll(force) {
-    if (this.view === "main") restoreScroll(this, "mainScroll", "main", force)
-    else if (this.view === "sync_mode") restoreScroll(this, "syncScroll", "sync", force)
-    else if (this.view === "config") restoreScroll(this, "configScroll", "cfg", force)
-    else if (this.view === "about") restoreScroll(this, "aboutScroll", "about", force)
-    else this._skHid = 0
+    const k = this.view || "main"
+    if (k === "birth") {
+      this._skHid = 0
+      return
+    }
+    restoreScroll(this, "settingsScroll", k, force)
   },
   openCityIme() {
     vibrateShort()
@@ -441,6 +439,10 @@ export default {
     openGlassIme({target: "fetch_stocks", initial: this.fetchStocks, placeholder: "输入代码逗号分隔...", sendLabel: "保存"})
   },
   onDestroy() {
+    if (this._setScrollTimer) {
+      clearTimeout(this._setScrollTimer)
+      this._setScrollTimer = null
+    }
     cancelScrollRestore(this)
     triggerGC()
   },
@@ -455,7 +457,7 @@ export default {
     vibrateShort()
     this.view = "main"
     this.headerTitle = "设置"
-    restoreScroll(this, "mainScroll", "main", true)
+    restoreScroll(this, "settingsScroll", "main", true)
   },
   updateSyncLabels() {
     const m = (v) => (v === "fetch" ? "Fetch" : "插件")
@@ -517,7 +519,8 @@ export default {
     if (this.cfgCat === catId) return
     this.cfgCat = catId
     this.refreshVisibleTools()
-    resetScrollPos(this, "configScroll", "cfg")
+    resetScrollPos(this, "settingsScroll", "config")
+    this.scrollSettingsTop()
   },
   refreshSettings(cb) {
     loadSettings((cfg) => {
@@ -528,7 +531,8 @@ export default {
   openSyncMode() {
     vibrateShort()
     this.view = "sync_mode"
-    this.headerTitle = "数据同步方式"
+    this.headerTitle = "数据同步"
+    this.scrollSettingsTop()
   },
   setAllSyncMode(mode) {
     vibrateShort()
@@ -603,6 +607,7 @@ export default {
     vibrateShort()
     this.view = "birth"
     this.headerTitle = "出生年月"
+    this.scrollSettingsTop()
   },
   stepBirthYear(delta) {
     vibrateShort()
@@ -627,11 +632,13 @@ export default {
     vibrateShort()
     this.view = "config"
     this.headerTitle = "功能配置"
+    this.scrollSettingsTop()
   },
   openAbout() {
     vibrateShort()
     this.view = "about"
     this.headerTitle = "关于"
+    this.scrollSettingsTop()
   },
   openWelcome(mode) {
     vibrateShort()

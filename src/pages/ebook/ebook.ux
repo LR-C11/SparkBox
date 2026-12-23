@@ -2,11 +2,11 @@
 
 <template>
   <stack class="page-stack">
-    <!-- 永久底层视图层：所有 if 视图均在底层容器内切换，确保永不遮挡顶层返回顶栏 -->
-    <stack class="page-stack">
-      <!-- ==================== 1. 书架视图 ==================== -->
-      <scroll if="{{view === 'shelf'}}" id="shelfScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onShelfScroll" ontouchstart="onShelfTouch">
-        <div class="content-wrap">
+    <!-- 单一常驻 scroll 容器（兼容 Vela 4）：书架/目录/设置在内部切换 -->
+    <scroll id="shelfScroll" show="{{view !== 'read'}}" class="scroll-body" scroll-y="true" bounces="true" onscroll="onShelfScroll" ontouchstart="onShelfTouch">
+      <div class="content-wrap">
+        <!-- ==================== 1. 书架视图 ==================== -->
+        <div if="{{view === 'shelf'}}" class="col-full">
           <div if="{{syncBanner}}" class="card sync-live-card" onclick="openSync">
             <text class="text-sm text-blue">{{ syncBanner }}</text>
             <text class="text-xs mt-4">{{ syncBannerSub }}</text>
@@ -38,71 +38,9 @@
           </div>
           <text class="text-xs text-center mt-8">阅读页左划可快速进入阅读设置</text>
         </div>
-      </scroll>
 
-      <!-- ==================== 2. 上下滑动沉浸阅读视图（从右向左划进设置） ==================== -->
-      <div if="{{view === 'read'}}" class="reader-wrap" onswipe="onReadSwipe" style="background-color: {{themeBg}};">
-        <scroll id="readerScroll" class="reader-scroll" scroll-y="true" scroll-top="{{readerScrollTop}}" bounces="true" onscroll="onReaderScroll" ontouchstart="onReaderTouchStart" onscrollbottom="onReaderBottom">
-          <div class="reader-inner">
-            <div class="col-full" onclick="toggleHud">
-              <text class="ch-heading" style="color: {{themeHeading}};">{{ curChapterTitle }}</text>
-              <text class="ch-meta" style="color: {{themeSub}};">{{ curChapterPos }} · {{ curPct }}%</text>
-
-              <text
-                class="para-text"
-                for="{{p in chapterParas}}"
-                style="font-size: {{fontSize}}px; line-height: {{lineHeight}}px; color: {{themeFg}};"
-              >{{ p }}</text>
-            </div>
-
-            <div class="end-nav">
-              <div if="{{hasNextChapter}}" class="btn-primary" onclick="nextChapter">
-                <text class="btn-text">{{ nextBtnLabel }}</text>
-              </div>
-              <text if="{{!hasNextChapter}}" class="end-tip" style="color: {{themeSub}};">已读完当前已同步章节</text>
-              <div class="row-between mt-8">
-                <div class="btn-sm flex-1 mr-6" onclick="prevChapter">
-                  <text class="btn-sm-text">上一章</text>
-                </div>
-                <div class="btn-sm flex-1 mr-6" onclick="openToc">
-                  <text class="btn-sm-text">目录</text>
-                </div>
-                <div class="btn-sm flex-1" onclick="openOpt(false)">
-                  <text class="btn-sm-text">设置</text>
-                </div>
-              </div>
-            </div>
-          </div>
-        </scroll>
-      </div>
-
-      <div if="{{view === 'read' && showHud}}" class="hud-bottom">
-        <div class="hud-bar">
-          <div class="hud-round" onclick="prevChapter">
-            <image class="ic-22" src="/common/icons/ic_back.png"></image>
-          </div>
-          <div class="hud-mid-btn hud-toc-hide-pill" onclick="openToc">
-            <text class="hud-btn-txt">目录</text>
-          </div>
-          <div class="hud-mid-btn {{curBookmarked ? 'hud-bm-on' : ''}}" onclick="toggleBookmark">
-            <text class="hud-btn-txt">{{ curBookmarked ? "已签" : "书签" }}</text>
-          </div>
-          <div class="col-center flex-1">
-            <text class="hud-btn-txt">{{ curChapterShort }}</text>
-            <text class="hud-sub">{{ curPct }}%</text>
-          </div>
-          <div class="hud-mid-btn" onclick="openOpt(false)">
-            <text class="hud-btn-txt">设置</text>
-          </div>
-          <div class="hud-round" onclick="nextChapter">
-            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
-          </div>
-        </div>
-      </div>
-
-      <!-- ==================== 3. 分页章节目录视图 ==================== -->
-      <scroll if="{{view === 'toc'}}" class="scroll-body" scroll-y="true" bounces="true">
-        <div class="content-wrap">
+        <!-- ==================== 3. 分页章节目录视图 ==================== -->
+        <div if="{{view === 'toc'}}" class="col-full">
           <div class="row-between mb-6">
             <div class="btn-sm flex-1 mr-6 {{tocTab === 'all' ? 'btn-sm-active' : ''}}" onclick="setTocTab('all')">
               <text class="btn-sm-text">全部目录</text>
@@ -143,11 +81,9 @@
             <text class="btn-text">{{ activeBook.syncedCount > 0 ? "返回阅读" : "返回书架" }}</text>
           </div>
         </div>
-      </scroll>
 
-      <!-- ==================== 4. 阅读设置与删除 ==================== -->
-      <scroll if="{{view === 'opt'}}" class="scroll-body" scroll-y="true" bounces="true">
-        <div class="content-wrap">
+        <!-- ==================== 4. 阅读设置与删除 ==================== -->
+        <div if="{{view === 'opt'}}" class="col-full">
           <div class="card">
             <div class="row-between mb-6">
               <text class="text-sm">颜色亮度 ({{ dimPct }}%)</text>
@@ -240,8 +176,68 @@
             </div>
           </div>
         </div>
-      </scroll>
-    </stack>
+      </div>
+    </scroll>
+
+      <!-- ==================== 2. 上下滑动沉浸阅读视图（从右向左划进设置） ==================== -->
+      <div if="{{view === 'read'}}" class="reader-wrap" onswipe="onReadSwipe" style="background-color: {{themeBg}};">
+        <scroll id="readerScroll" class="reader-scroll" scroll-y="true" scroll-top="{{readerScrollTop}}" bounces="true" onscroll="onReaderScroll" ontouchstart="onReaderTouchStart" onscrollbottom="onReaderBottom">
+          <div class="reader-inner">
+            <div class="col-full" onclick="toggleHud">
+              <text class="ch-heading" style="color: {{themeHeading}};">{{ curChapterTitle }}</text>
+              <text class="ch-meta" style="color: {{themeSub}};">{{ curChapterPos }} · {{ curPct }}%</text>
+
+              <text
+                class="para-text"
+                for="{{p in chapterParas}}"
+                style="font-size: {{fontSize}}px; line-height: {{lineHeight}}px; color: {{themeFg}};"
+              >{{ p }}</text>
+            </div>
+
+            <div class="end-nav">
+              <div if="{{hasNextChapter}}" class="btn-primary" onclick="nextChapter">
+                <text class="btn-text">{{ nextBtnLabel }}</text>
+              </div>
+              <text if="{{!hasNextChapter}}" class="end-tip" style="color: {{themeSub}};">已读完当前已同步章节</text>
+              <div class="row-between mt-8">
+                <div class="btn-sm flex-1 mr-6" onclick="prevChapter">
+                  <text class="btn-sm-text">上一章</text>
+                </div>
+                <div class="btn-sm flex-1 mr-6" onclick="openToc">
+                  <text class="btn-sm-text">目录</text>
+                </div>
+                <div class="btn-sm flex-1" onclick="openOpt(false)">
+                  <text class="btn-sm-text">设置</text>
+                </div>
+              </div>
+            </div>
+          </div>
+        </scroll>
+      </div>
+
+      <div if="{{view === 'read' && showHud}}" class="hud-bottom">
+        <div class="hud-bar">
+          <div class="hud-round" onclick="prevChapter">
+            <image class="ic-22" src="/common/icons/ic_back.png"></image>
+          </div>
+          <div class="hud-mid-btn hud-toc-hide-pill" onclick="openToc">
+            <text class="hud-btn-txt">目录</text>
+          </div>
+          <div class="hud-mid-btn {{curBookmarked ? 'hud-bm-on' : ''}}" onclick="toggleBookmark">
+            <text class="hud-btn-txt">{{ curBookmarked ? "已签" : "书签" }}</text>
+          </div>
+          <div class="col-center flex-1">
+            <text class="hud-btn-txt">{{ curChapterShort }}</text>
+            <text class="hud-sub">{{ curPct }}%</text>
+          </div>
+          <div class="hud-mid-btn" onclick="openOpt(false)">
+            <text class="hud-btn-txt">设置</text>
+          </div>
+          <div class="hud-round" onclick="nextChapter">
+            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+          </div>
+        </div>
+      </div>
 
     <!-- 顶层悬浮遮罩与顶栏：永远处于外层 stack 最顶层，确保返回按钮在所有视图必有响应 -->
     <image if="{{view !== 'read'}}" class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
