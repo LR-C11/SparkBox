@@ -27,22 +27,48 @@ function parseAckVer(raw) {
 }
 
 function writeAckKv(ver, cb) {
+  let pending = 2
+  let anyOk = false
   const done = (ok) => {
-    if (typeof cb === "function") cb(ok)
+    if (ok) anyOk = true
+    pending--
+    if (pending <= 0 && typeof cb === "function") cb(anyOk)
   }
+  // Write both the bare key and the sb_v1_ prefixed key: some old
+  // Vela 3.6/4 runtimes drop one of them, either one proves consent.
+  const keys = [ACK_KV_KEY, "sb_v1_" + ACK_KV_KEY]
+  for (let i = 0; i < keys.length; i++) {
+    try {
+      storage.set({
+        key: keys[i],
+        value: String(ver),
+        success() {
+          done(true)
+        },
+        fail() {
+          done(false)
+        }
+      })
+    } catch (e) {
+      done(false)
+    }
+  }
+}
+
+function readAckKvKey(key, cb) {
   try {
-    storage.set({
-      key: ACK_KV_KEY,
-      value: String(ver),
-      success() {
-        done(true)
+    storage.get({
+      key: key,
+      default: "",
+      success(data) {
+        cb(parseAckVer(data), true)
       },
       fail() {
-        done(false)
+        cb(0, false)
       }
     })
   } catch (e) {
-    done(false)
+    cb(0, false)
   }
 }
 
@@ -110,11 +136,12 @@ export function readPolicyAck(cb, vm) {
   if (readInFlight) return
   readInFlight = true
 
-  let pending = 3
+  let pending = 4
   let finished = false
   let kvVer = 0
   let fileVer = 0
   let cfgVer = 0
+  let responded = 0
 
   const flush = (best, allDone) => {
     if (finished) return
@@ -138,8 +165,22 @@ export function readPolicyAck(cb, vm) {
   }
 
   const guardTimer = setTimeout(() => {
+    // No layer answered at all: report unknown (-1) instead of
+    // "never agreed", so callers retry instead of re-showing policy.
+    if (responded === 0 && !finished) {
+      finished = true
+      readInFlight = false
+      const q = readWaiters
+      readWaiters = []
+      for (let i = 0; i < q.length; i++) {
+        try {
+          q[i](-1)
+        } catch (e) {}
+      }
+      return
+    }
     flush(Math.max(kvVer, fileVer, cfgVer), false)
-  }, 2500)
+  }, 4000)
 
   const stepDone = () => {
     const curBest = Math.max(kvVer, fileVer, cfgVer)
@@ -158,26 +199,22 @@ export function readPolicyAck(cb, vm) {
     }
   }
 
-  try {
-    storage.get({
-      key: ACK_KV_KEY,
-      default: "",
-      success(data) {
-        kvVer = parseAckVer(data)
-        stepDone()
-      },
-      fail() {
-        stepDone()
-      }
-    })
-  } catch (e) {
+  readAckKvKey(ACK_KV_KEY, (v, ok) => {
+    if (ok) responded++
+    if (v > kvVer) kvVer = v
     stepDone()
-  }
+  })
+  readAckKvKey("sb_v1_" + ACK_KV_KEY, (v, ok) => {
+    if (ok) responded++
+    if (v > kvVer) kvVer = v
+    stepDone()
+  })
 
   try {
     file.readText({
       uri: ACK_FILE_URI,
       success(data) {
+        responded++
         fileVer = parseAckVer(data && typeof data === "object" ? data.text : data)
         stepDone()
       },
@@ -190,6 +227,7 @@ export function readPolicyAck(cb, vm) {
   }
 
   loadSettingsCached((cfg) => {
+    responded++
     cfgVer = parseAckVer(cfg && cfg.onboardingVer)
     stepDone()
   }, vm)
@@ -227,4 +265,15 @@ export function savePolicyAck(ver, cb, vm) {
   writeAckKv(target, doneOne)
   writeAckFile(target, doneOne)
   saveSettingsCached({onboardingVer: target}, (ok) => doneOne(ok), vm)
+  // Read back after writes settle; retry the kv layer once if the
+  // value did not stick (seen on Vela 3.6/4 devices re-showing policy).
+  setTimeout(() => {
+    if (target <= 0) return
+    readAckKvKey(ACK_KV_KEY, (v1) => {
+      if (v1 >= target) return
+      readAckKvKey("sb_v1_" + ACK_KV_KEY, (v2) => {
+        if (v2 < target) writeAckKv(target, null)
+      })
+    })
+  }, 600)
 }

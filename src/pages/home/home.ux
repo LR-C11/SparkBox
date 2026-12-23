@@ -177,11 +177,20 @@ export default {
       restoreScroll(this, "mainScroll", "m")
       return
     }
-    readPolicyAck((ver) => {
-      if (this.checkOnboardingVer(ver)) return
-      this.syncHomeData()
-      restoreScroll(this, "mainScroll", "m")
-    }, this)
+    const checkAck = (attempt) => {
+      readPolicyAck((ver) => {
+        // -1 = storage did not answer (old Vela runtime hiccup):
+        // retry instead of treating it as "never agreed".
+        if (ver < 0 && attempt < 2) {
+          checkAck(attempt + 1)
+          return
+        }
+        if (ver >= 0 && this.checkOnboardingVer(ver)) return
+        this.syncHomeData()
+        restoreScroll(this, "mainScroll", "m")
+      }, this)
+    }
+    checkAck(0)
   },
   onHide() {
     hideScroll(this)
