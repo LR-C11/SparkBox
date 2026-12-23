@@ -35,84 +35,180 @@
   ],
   "downloads": {
     "xmrw5": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmrw5xring": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmrw6": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmb10": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmb10nfc": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmb10p": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmb11": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmb11nfc": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmb9": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmb9p": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmws3": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmws4xring": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmws441": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmws4": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmws541": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     },
     "xmws5": {
-      "version": "1.0.60",
-      "file_name": "downloads/com.lrc.sparkbox.release.1.0.60.rpk",
-      "versionCode": 160
+      "version": "1.0.61",
+      "file_name": "downloads/com.lrc.sparkbox.release.1.0.61.rpk",
+      "versionCode": 161,
+      "updatelogs": [
+        {
+          "version": "1.0.61",
+          "content": "修复已知问题"
+        }
+      ]
     }
   },
   "ext": {}
