@@ -3,9 +3,10 @@
 <template>
   <stack class="page-stack">
     <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
-      <!-- ==================== 第 1 页：欢迎来到 SparkBox ==================== -->
-      <scroll if="{{step === 1}}" class="scroll-clear" scroll-y="true" bounces="false">
-        <div class="content-wrap">
+    <scroll id="welcomeScroll" class="scroll-clear" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- ==================== 第 1 页：欢迎来到 SparkBox ==================== -->
+        <div if="{{step === 1}}" class="step-col">
           <div if="{{showProgress}}" class="prog-card">
             <div class="row-between full-w">
               <text class="prog-lbl">{{ stepLabel }}</text>
@@ -61,12 +62,13 @@
           <div class="btn-primary full-w mt-8" onclick="goStep(2)">
             <text class="btn-text">下一步 · 使用贴士 ></text>
           </div>
+          <div if="{{!isBrowse}}" class="btn-decline full-w mt-8" onclick="declineExit">
+            <text class="btn-decline-txt">暂不同意并退出</text>
+          </div>
         </div>
-      </scroll>
 
-      <!-- ==================== 第 2 页：互联与使用贴士 ==================== -->
-      <scroll if="{{step === 2}}" class="scroll-clear" scroll-y="true" bounces="false">
-        <div class="content-wrap">
+        <!-- ==================== 第 2 页：互联与使用贴士 ==================== -->
+        <div if="{{step === 2}}" class="step-col">
           <div if="{{showProgress}}" class="prog-card">
             <div class="row-between full-w">
               <text class="prog-lbl">{{ stepLabel }}</text>
@@ -112,11 +114,9 @@
             <text class="btn-text">上一步</text>
           </div>
         </div>
-      </scroll>
 
-      <!-- ==================== 第 3 页：用户协议 ==================== -->
-      <scroll if="{{step === 3}}" class="scroll-clear" scroll-y="true" bounces="false">
-        <div class="content-wrap">
+        <!-- ==================== 第 3 页：用户协议 ==================== -->
+        <div if="{{step === 3}}" class="step-col">
           <div if="{{showProgress}}" class="prog-card">
             <div class="row-between full-w">
               <text class="prog-lbl">{{ stepLabel }}</text>
@@ -219,11 +219,9 @@
             <text class="btn-text">返回设置</text>
           </div>
         </div>
-      </scroll>
 
-      <!-- ==================== 第 4 页：隐私政策与确认 ==================== -->
-      <scroll if="{{step === 4}}" class="scroll-clear" scroll-y="true" bounces="false">
-        <div class="content-wrap">
+        <!-- ==================== 第 4 页：隐私政策与确认 ==================== -->
+        <div if="{{step === 4}}" class="step-col">
           <div if="{{showProgress}}" class="prog-card">
             <div class="row-between full-w">
               <text class="prog-lbl">{{ stepLabel }}</text>
@@ -320,11 +318,9 @@
             <text class="btn-text">返回设置</text>
           </div>
         </div>
-      </scroll>
 
-      <!-- ==================== 第 5 页：支持与交流（自愿捐赠 + QQ 群） ==================== -->
-      <scroll if="{{step === 5}}" class="scroll-clear" scroll-y="true" bounces="false">
-        <div class="content-wrap">
+        <!-- ==================== 第 5 页：支持与交流（自愿捐赠 + QQ 群） ==================== -->
+        <div if="{{step === 5}}" class="step-col">
           <div if="{{showProgress}}" class="prog-card">
             <div class="row-between full-w">
               <text class="prog-lbl">{{ stepLabel }}</text>
@@ -367,7 +363,8 @@
             <text class="btn-text">返回设置</text>
           </div>
         </div>
-      </scroll>
+      </div>
+    </scroll>
 
     <sb-header
       title="{{headerTitle}}"
@@ -375,40 +372,6 @@
       custom-back="{{true}}"
       onbackclick="headerBack"
     ></sb-header>
-
-    <!-- Fixed bottom action bar: always reachable even if scroll fails on Vela 3.6/4 -->
-    <div class="w-actionbar">
-      <div if="{{step === 1 && !isBrowse}}" class="btn-primary w-bar-btn" onclick="goStep(2)">
-        <text class="btn-text">下一步 · 使用贴士 ></text>
-      </div>
-      <div if="{{step === 2}}" class="btn-primary w-bar-btn" onclick="step2Next">
-        <text class="btn-text">{{ mode === "guide" ? "完成并返回" : "下一步 · 用户协议 >" }}</text>
-      </div>
-      <div if="{{step === 3}}" class="btn-primary w-bar-btn" onclick="goStep(4)">
-        <text class="btn-text">{{ isBrowse ? "查看《隐私政策》" : "下一步 · 隐私政策 >" }}</text>
-      </div>
-      <div if="{{step === 4 && !isBrowse}}" class="agree-row {{agreed ? 'agree-row-on' : ''}}" onclick="toggleAgree">
-        <div class="chk-box {{agreed ? 'chk-box-on' : ''}}">
-          <div if="{{agreed}}" class="chk-dot"></div>
-        </div>
-        <text class="agree-txt flex-1">我已阅读并同意协议与隐私政策</text>
-      </div>
-      <div if="{{step === 4 && !isBrowse}}" class="btn-agree {{agreed ? 'btn-agree-on' : ''}} mt-8" onclick="confirmAgree">
-        <text class="btn-agree-txt {{agreed ? 'btn-agree-txt-on' : ''}}">{{ isUpdate ? "同意并进入 SparkBox" : "同意并继续 >" }}</text>
-      </div>
-      <div if="{{step === 4 && isBrowse}}" class="btn-primary w-bar-btn" onclick="goStep(3)">
-        <text class="btn-text">查看《用户协议》</text>
-      </div>
-      <div if="{{step === 5 && !isBrowse}}" class="btn-primary w-bar-btn" onclick="enterHome">
-        <text class="btn-text">开始使用 SparkBox ></text>
-      </div>
-      <div if="{{isBrowse && step !== 2}}" class="btn-secondary w-bar-btn mt-8" onclick="goBack">
-        <text class="btn-text">返回设置</text>
-      </div>
-      <div if="{{!isBrowse && step === 1}}" class="btn-decline w-bar-btn mt-8" onclick="declineExit">
-        <text class="btn-decline-txt">暂不同意并退出</text>
-      </div>
-    </div>
   </stack>
 </template>
 
@@ -477,6 +440,10 @@ export default {
     }
   },
   onDestroy() {
+    if (this._scrollTimer) {
+      clearTimeout(this._scrollTimer)
+      this._scrollTimer = null
+    }
     triggerGC()
   },
   onBackPress() {
@@ -490,17 +457,34 @@ export default {
           this.applyStep(3)
           return true
         }
-        showToast("协议已更新，请阅读并同意后使用，或点底部退出")
-        return true
+        return false
       }
       if (this.step > 1) {
         this.applyStep(this.step - 1)
         return true
       }
-      showToast("请先完成指引并同意协议，或在第4页退出")
-      return true
+      return false
     }
     return false
+  },
+  resetScrollTop() {
+    const doReset = () => {
+      try {
+        const el = this.$element("welcomeScroll")
+        if (el && typeof el.scrollTo === "function") {
+          el.scrollTo({top: 0, behavior: "instant"})
+        }
+      } catch (e) {}
+    }
+    doReset()
+    if (this._scrollTimer) {
+      clearTimeout(this._scrollTimer)
+      this._scrollTimer = null
+    }
+    this._scrollTimer = setTimeout(() => {
+      this._scrollTimer = null
+      doReset()
+    }, 40)
   },
   applyStep(n) {
     this.step = n
@@ -520,6 +504,7 @@ export default {
       this.headerTitle = "支持与交流"
       this.stepLabel = "交流与赞赏"
     }
+    this.resetScrollTop()
   },
   goStep(n) {
     vibrateShort()
@@ -588,13 +573,13 @@ export default {
     vibrateShort()
     if (this._goHomeLock) return
     this._goHomeLock = true
-    const go = () => {
-      router.replace({uri: "/pages/home", params: {}})
-    }
     if (this._agreedSaved) {
-      savePolicyAck(POLICY_VERSION, go, this)
-    } else {
-      go()
+      savePolicyAck(POLICY_VERSION, null, this)
+    }
+    try {
+      router.replace({uri: "/pages/home", params: {}})
+    } catch (e) {
+      router.push({uri: "/pages/home", params: {___PARAM_LAUNCH_FLAG___: "clearTask"}})
     }
   },
   declineExit() {
@@ -605,6 +590,10 @@ export default {
           app.terminate()
           return
         }
+      } catch (e) {}
+      try {
+        router.back()
+        return
       } catch (e) {}
       showToast("不同意协议无法使用本应用")
     }
@@ -626,21 +615,7 @@ export default {
 }
 
 .content-wrap {
-  padding-bottom: 220px;
-}
-
-.w-actionbar {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  flex-direction: column;
-  padding: 10px 12px 14px 12px;
-  background-color: #000000;
-}
-
-.w-bar-btn {
-  width: 100%;
+  padding-bottom: 72px;
 }
 
 .full-w {
@@ -1005,6 +980,9 @@ export default {
 }
 
 @media screen and (shape: pill-shaped) {
+  .content-wrap {
+    padding: 104px 6px 72px 6px;
+  }
   .prog-card {
     padding: 10px 10px;
     border-radius: 20px;
