@@ -3,7 +3,7 @@
 **SparkBox（方寸之间）** 是一款面向 **Xiaomi Vela OS** 手环/手表打造的高稳定、低内存、60Hz 满帧流畅、全形态自适应的多功能工具箱快应用，本项目部分功能需通过 **AstroBox** 插件进行同步。
 
 - 开发者：**LayerCraft · TXCN Studio · FATEX**
-- 当前版本：手表端 **`v1.0.60`** · 配套插件 **`SparkBox方寸之间同步器 v1.0.29`**
+- 当前版本：手表端 **`v1.0.62`** · 配套插件 **`SparkBox方寸之间同步器 v1.0.29`**
 
 ---
 
@@ -43,7 +43,7 @@
 ```text
 SparkBox/
 ├── src/
-│   ├── manifest.json                 # Vela 清单（com.lrc.sparkbox, SparkBox v1.0.60, 94 语义路由）
+│   ├── manifest.json                 # Vela 清单（com.lrc.sparkbox, SparkBox v1.0.62, 94 语义路由）
 │   ├── app.ux                        # 全局生命周期初始化
 │   ├── components/
 │   │   ├── sb-header.ux              # HyperOS4 多屏自适应玻璃顶栏
@@ -77,7 +77,7 @@ npm test
 
 ### 2. 构建小米 Vela `.rpk` 安装包
 ```bash
-npm run build      # 低内存优化调试包 -> dist/com.lrc.sparkbox.debug.1.0.60.rpk
+npm run build      # 低内存优化调试包 -> dist/com.lrc.sparkbox.debug.1.0.62.rpk
 npm run release    # 正式发布包（需配置 sign/ 签名证书）
 npm run build:jsc  # 正式发布包（QuickJS 字节码模式）
 ```

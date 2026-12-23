@@ -1212,13 +1212,13 @@ await test("Vela 4 scroll layout safety (no stack inside scroll, flex-shrink: 0,
   )
 })
 
-// 27. v1.0.60 Regression Gate: Header 1:1 Assets, Ebook Persistence, Vibrator Sequencer & Back-Scroll Preservation
-await test("v1.0.60 fixes: version bump, 1:1 native header fade/glow, ebook triple-layer persistence, multi-pulse vibrator, scroll-keep", () => {
+// 27. v1.0.62 Regression Gate: Header 1:1 Assets, Ebook Persistence, Vibrator Sequencer & Back-Scroll Preservation
+await test("v1.0.62 fixes: version bump, 1:1 native header fade/glow, ebook triple-layer persistence, multi-pulse vibrator, scroll-keep", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"))
-  assert.equal(manifest.versionName, "1.0.60")
+  assert.equal(manifest.versionName, "1.0.62")
   assert.equal(manifest.versionCode, 160)
-  assert.equal(pkg.version, "1.0.60")
+  assert.equal(pkg.version, "1.0.62")
 
   // 1:1 native 480px PNG dimensions for fade_top (480x112), bg_glow_top (480x210), fade_bottom (480x36)
   const checkPng = (name, w, h) => {
