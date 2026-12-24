@@ -96,7 +96,7 @@ export const TOOLS = [
   {id: "benchmark", category: "utility", name: "性能测试", desc: "JS算力与哈希综合跑分", icon: "/common/icons/t_bolt.png", page: "/pages/benchmark", params: {}},
 
   // ==================== 4. 趣味与媒体 (21) ====================
-  {id: "pight", category: "fun", name: "推方块", desc: "100关机械活塞益智解谜 · Pight", icon: "/common/icons/game_pight.png", page: "/pages/pight-home", params: {}},
+  {id: "pight", category: "fun", name: "推方块", desc: "200关机械活塞益智解谜 · Pight", icon: "/common/icons/game_pight.png", page: "/pages/pight-home", params: {}},
   {id: "glowstick", category: "fun", name: "应援荧光棒", desc: "多色节奏闪烁与彩虹循环", icon: "/common/icons/t_palette.png", page: "/pages/glowstick", params: {}},
   {id: "marquee", category: "fun", name: "跑马灯弹幕", desc: "全屏滚动弹幕与预设文本", icon: "/common/icons/t_music.png", page: "/pages/marquee", params: {}},
   {id: "vibrator", category: "fun", name: "震动实验室", desc: "8种节奏震动模式自由切换", icon: "/common/icons/t_wave.png", page: "/pages/vibrator", params: {}},
