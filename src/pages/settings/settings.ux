@@ -97,6 +97,23 @@
             </div>
             <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
           </div>
+
+          <div if="{{!confirmWipeAll}}" class="btn-danger mt-8" onclick="askWipeAll">
+            <text class="btn-text">删除所有数据并退出应用</text>
+          </div>
+
+          <div if="{{confirmWipeAll}}" class="card card-danger mt-8">
+            <text class="text-md text-center">确认删除所有数据并退出？</text>
+            <text class="text-xs text-center mt-6">将清空全部本地记录、缓存、电子书、设置与协议状态，重新进入需再次同意协议</text>
+            <div class="row-between mt-10">
+              <div class="btn-secondary flex-1 mr-6" onclick="cancelWipeAll">
+                <text class="btn-text">取消</text>
+              </div>
+              <div class="btn-danger flex-1" onclick="doWipeAllAndExit">
+                <text class="btn-text">{{ wipingAll ? "清空中..." : "确认退出" }}</text>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- ==================== 2. Sync Mode Settings (插件同步 / Fetch直连) ==================== -->
@@ -312,8 +329,11 @@ import {TOOLS} from "../../common/registry"
 import {
   loadSettingsCached as loadSettings,
   saveSettingsCached as saveSettings,
-  getSettingsImmediate
+  getSettingsImmediate,
+  clearAllStorageCached
 } from "../../common/utils/app-cache"
+import {clearAllDataAndFiles} from "../../common/utils/storage-audit"
+import {resetPolicyAck} from "../../common/utils/policy-store"
 import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {initDeviceProfile, getDeviceProfile} from "../../common/utils/device"
 import {FETCH_CITY_PRESETS, FETCH_STOCK_PRESETS} from "../../common/utils/live-fetch"
@@ -355,8 +375,10 @@ export default {
     ],
     visibleToolItems: [],
     deviceSummary: "",
-    appVersion: "1.0.66",
-    policyUpdatedDate: POLICY_UPDATED_DATE
+    appVersion: "1.0.67",
+    policyUpdatedDate: POLICY_UPDATED_DATE,
+    confirmWipeAll: false,
+    wipingAll: false
   },
   onInit() {
     this._settingsSig = null
@@ -659,6 +681,45 @@ export default {
     this._settingsSig = hidden.join(",") + "|" + this.cfgCat
     this.visibleCount = TOOLS.length - hidden.length
     saveSettings({hiddenTools: hidden}, null, this)
+  },
+  askWipeAll() {
+    vibrateShort()
+    this.confirmWipeAll = true
+  },
+  cancelWipeAll() {
+    vibrateShort()
+    if (this.wipingAll) return
+    this.confirmWipeAll = false
+  },
+  doWipeAllAndExit() {
+    vibrateShort()
+    if (this.wipingAll) return
+    this.wipingAll = true
+    let exited = false
+    const finishExit = () => {
+      if (exited) return
+      exited = true
+      clearTimeout(guard)
+      this.wipingAll = false
+      this.confirmWipeAll = false
+      try {
+        if (app && typeof app.terminate === "function") {
+          app.terminate()
+          return
+        }
+      } catch (e) {}
+      try {
+        if (router && typeof router.clear === "function") router.clear()
+        router.replace({uri: "/pages/welcome", params: {}})
+      } catch (e) {}
+    }
+    const guard = setTimeout(finishExit, 2500)
+    clearAllDataAndFiles(
+      (cb) => clearAllStorageCached(cb, this),
+      () => {
+        resetPolicyAck(finishExit, this)
+      }
+    )
   }
 }
 </script>

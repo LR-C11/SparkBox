@@ -345,14 +345,14 @@ function getAppVersionInfo() {
     const info = app && typeof app.getInfo === "function" ? app.getInfo() : null
     if (info && typeof info === "object") {
       return {
-        ver: String(info.versionName || "1.0.66"),
-        verCode: Number(info.versionCode) || 162
+        ver: String(info.versionName || "1.0.67"),
+        verCode: Number(info.versionCode) || 167
       }
     }
   } catch (e) {
     // ignore
   }
-  return {ver: "1.0.66", verCode: 166}
+  return {ver: "1.0.67", verCode: 167}
 }
 
 function buildHelloFields() {

@@ -527,7 +527,7 @@ export default {
       const p = Math.max(1, Math.min(total, Number(page) || 1))
       this.subPage = p
       this.subTotal = total
-      this.headerTitle = "用户协议 " + p + "/" + total
+      this.headerTitle = "用户协议"
       this.stepLabel = "用户协议"
       this.showMeta = true
       this.metaTitle = "SparkBox 用户协议"
@@ -540,7 +540,7 @@ export default {
       const p = Math.max(1, Math.min(total, Number(page) || 1))
       this.subPage = p
       this.subTotal = total
-      this.headerTitle = "隐私政策 " + p + "/" + total
+      this.headerTitle = "隐私政策"
       this.stepLabel = "隐私与确认"
       this.showMeta = true
       this.metaTitle = "SparkBox 隐私政策"

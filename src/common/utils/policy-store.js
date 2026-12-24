@@ -277,3 +277,42 @@ export function savePolicyAck(ver, cb, vm) {
     })
   }, 600)
 }
+
+export function resetPolicyAck(cb, vm) {
+  memAckVer = -1
+  readInFlight = false
+  readWaiters = []
+  const appDef = getAppDef(vm)
+  if (appDef) appDef._sbPolicyAckVer = -1
+
+  let pending = 3
+  let finished = false
+  const doneOne = () => {
+    pending--
+    if (pending <= 0 && !finished) {
+      finished = true
+      clearTimeout(guard)
+      if (typeof cb === "function") cb(true)
+    }
+  }
+  const guard = setTimeout(() => {
+    if (!finished) {
+      finished = true
+      if (typeof cb === "function") cb(true)
+    }
+  }, 1500)
+
+  const keys = [ACK_KV_KEY, "sb_v1_" + ACK_KV_KEY]
+  for (let i = 0; i < keys.length; i++) {
+    try {
+      storage.delete({key: keys[i], success: doneOne, fail: doneOne})
+    } catch (e) {
+      doneOne()
+    }
+  }
+  try {
+    file.delete({uri: ACK_FILE_URI, success: doneOne, fail: doneOne})
+  } catch (e) {
+    doneOne()
+  }
+}

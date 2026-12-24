@@ -134,6 +134,7 @@ export default {
 }
 
 .sb-hdr-clock {
+  width: 100%;
   font-size: 22px;
   font-weight: bold;
   color: #9ea2a8;
@@ -141,6 +142,7 @@ export default {
 }
 
 .sb-hdr-title {
+  width: 100%;
   font-size: 28px;
   font-weight: bold;
   color: #ffffff;
