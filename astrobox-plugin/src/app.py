@@ -53,10 +53,22 @@ from wit_world.imports import client as http_client
 from wit_world.imports import clipboard, device, dialog, interconnect, register, thirdpartyapp, timer, ui, wasi_http_types
 
 from img_codec import MAX_WATCH_PHOTO_BYTES, prepare_watch_image, probe_image_info
+from map_helper import (
+    MAP_SOURCES,
+    build_map_tile_url,
+    build_offline_direct_nav,
+    build_tile_grid_coords,
+    map_source_label,
+    normalize_map_source,
+    normalize_nav_mode,
+    parse_coord_query,
+    parse_gpx_bytes,
+    parse_osrm_route,
+)
 
 
 WATCH_PKG_NAME = "com.lrc.sparkbox"
-PLUGIN_VERSION = "1.0.31"
+PLUGIN_VERSION = "1.0.32"
 PLUGIN_AUTHOR = "LRC"
 MAX_AI_SKILLS = 5
 MAX_SKILL_CHARS = 1250
@@ -67,6 +79,8 @@ MIN_EBOOK_VERSION_TUPLE = (1, 0, 5)
 MIN_EBOOK_VERSION_CODE = 105
 MIN_ALBUM_VERSION_TUPLE = (1, 0, 68)
 MIN_ALBUM_VERSION_CODE = 168
+MIN_MAP_VERSION_TUPLE = (1, 0, 69)
+MIN_MAP_VERSION_CODE = 169
 MAX_ALBUM_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_ALBUM_FAST_PACKET_BYTES = 512
 MIN_TURBO_VERSION_CODE = 112
@@ -418,6 +432,26 @@ class PluginState:
         self.album_direct: bool = False  # True => 原图直传
         self.album_fast_tx: bool = True  # True => 高速防丢 (burst 640B), False => 稳速兼容 (320B)
         self.album_form_rev: int = 0
+        self.map_query_input: str = "北京天安门"
+        self.map_name: str = "北京天安门"
+        self.map_lat: float = 39.9087
+        self.map_lon: float = 116.3975
+        self.map_src: str = "amap"  # amap | amap_sat | osm
+        self.map_z: int = 14  # 13 | 14 | 15 | 16
+        self.map_grid: int = 3  # 3 (3x3=9) | 5 (5x5=25)
+        self.map_fast_tx: bool = True
+        self.map_pin_name: str = ""
+        self.map_gpx_name: str = ""
+        self.map_gpx_pts: List[List[float]] = []
+        self.map_gpx_raw_cnt: int = 0
+        self.map_gpx_dist_m: int = 0
+        self.map_nav_mode: str = "foot"  # foot | bike | car
+        self.map_dest_query: str = ""
+        self.map_nav_origin_lat: float = 0.0
+        self.map_nav_origin_lon: float = 0.0
+        self.map_nav_plan: Optional[Dict[str, Any]] = None
+        self.map_busy: bool = False
+        self.map_form_rev: int = 0
         self.tt_input: str = ""
         self.tt_mode: str = "week"  # week | day
         self.tt_day: int = 1  # 1..6, 0=Sun
@@ -1565,6 +1599,32 @@ async def http_get_json(
         return json.loads(text)
     except Exception as e:
         raise RuntimeError(f"JSON 解析失败: {e}") from None
+
+
+async def http_get_bytes(
+    url: str,
+    extra_headers: Optional[Dict[str, str]] = None,
+    timeout_secs: int = 12,
+) -> bytes:
+    hdrs: Dict[str, str] = {
+        "accept": "image/png,image/jpeg,image/*,*/*;q=0.8",
+        "accept-encoding": "identity",
+        "user-agent": "Mozilla/5.0 (Linux; Android 14) SparkBox/1.0",
+    }
+    if extra_headers:
+        for k, v in extra_headers.items():
+            hdrs[k.lower()] = v
+    status, data = await http_request(
+        "GET",
+        url,
+        headers=hdrs,
+        timeout_secs=timeout_secs,
+    )
+    if status < 200 or status >= 300:
+        raise RuntimeError(f"HTTP {status}")
+    if not data or len(data) < 32:
+        raise RuntimeError("瓦片响应为空")
+    return data
 
 
 async def http_post_json(url: str, payload: Dict[str, Any]) -> Tuple[bool, int]:
@@ -4840,6 +4900,45 @@ def check_album_sync_eligible() -> Tuple[bool, str]:
     )
 
 
+def check_map_sync_eligible() -> Tuple[bool, str]:
+    """Offline map & GPX sync strictly requires watch SparkBox >= 1.0.69 (versionCode >= 169)."""
+    if STATE.watch_app_installed is False:
+        return (
+            False,
+            "未在手环上检测到 SparkBox（com.lrc.sparkbox），请先安装 1.0.69 及以上版本",
+        )
+    v_tuple = parse_semver(STATE.watch_version_name)
+    if STATE.watch_version_name and v_tuple > (0, 0, 0) and v_tuple < MIN_MAP_VERSION_TUPLE:
+        return (
+            False,
+            f"当前手环端为 v{STATE.watch_version_name}，腕上地图与 GPX 同步仅支持 1.0.69 及以上版本，请先更新手环端",
+        )
+    if (
+        STATE.watch_version_code > 0
+        and STATE.watch_version_code < MIN_MAP_VERSION_CODE
+        and v_tuple < MIN_MAP_VERSION_TUPLE
+    ):
+        return (
+            False,
+            f"当前手环端为旧版（versionCode {STATE.watch_version_code}，低于 1.0.69），腕上地图仅限 1.0.69 及以上版本，请先更新手环端",
+        )
+    if (
+        STATE.watch_version_code >= MIN_MAP_VERSION_CODE
+        or v_tuple >= MIN_MAP_VERSION_TUPLE
+        or "map" in STATE.watch_caps
+    ):
+        ver_label = (
+            f"v{STATE.watch_version_name} ({STATE.watch_version_code})"
+            if STATE.watch_version_name and STATE.watch_version_code
+            else (f"v{STATE.watch_version_name}" if STATE.watch_version_name else f"code {STATE.watch_version_code}")
+        )
+        return True, f"已检测到手环端 {ver_label}，支持离线地图、实时瓦片中转与 GPX 轨迹"
+    return (
+        False,
+        "尚未检测到手环 SparkBox 版本，请先点击「检测版本 / 刷新设备」确认已升级至 1.0.69+",
+    )
+
+
 STD_CHAPTER_RE = re.compile(
     r"^(?:第[零一二三四五六七八九十百千万两〇0-9]{1,8}[章节回卷部篇节集话幕](?:[\s:：·—\-\.\、].{0,36})?"
     r"|(?:序章|序言|楔子|引子|前言|尾声|后记|终章|完结感言|番外.{0,24})"
@@ -6286,7 +6385,7 @@ async def start_chunk_tx(
     """
     cancel_tx_job(clear_queue=clear_queue)
     if want_burst and not safe_mtu:
-        pkt_cap = MAX_ALBUM_FAST_PACKET_BYTES if kind == "album" else MAX_FAST_PACKET_BYTES
+        pkt_cap = MAX_ALBUM_FAST_PACKET_BYTES if kind in ("album", "map_tile") else MAX_FAST_PACKET_BYTES
     else:
         pkt_cap = MAX_CHUNK_BYTES if safe_mtu else MAX_PACKET_BYTES
     STATE.tx_attempt_seq += 1
@@ -8468,6 +8567,7 @@ def render_ui_tree(element_id: str) -> None:
             ("lyrics", "长文"),
             ("ebook", "电子书"),
             ("album", "相册"),
+            ("map", "地图"),
             ("life", "票夹清单"),
             ("study", "词卡弹幕"),
             ("timetable", "课表"),
@@ -8485,6 +8585,7 @@ def render_ui_tree(element_id: str) -> None:
             ("lyrics", "歌词长文"),
             ("ebook", "电子书"),
             ("album", "相册导入"),
+            ("map", "离线地图"),
             ("life", "票夹与清单"),
             ("study", "词卡与弹幕"),
             ("timetable", "课程表"),
@@ -9259,6 +9360,476 @@ def render_ui_tree(element_id: str) -> None:
             ui.Element(
                 ui.ElementType.P,
                 "支持 JPG/PNG/BMP/GIF（含渐进 JPG 与 16 位 PNG），大图自动缩放压缩适配手环；最多保存 24 张，可在手表「设置 → 存储空间」查看或一键清理。",
+            )
+            .text_color("#64748B")
+            .size(11)
+        )
+
+    elif STATE.active_tab == "map":
+        map_ok, map_reason = check_map_sync_eligible()
+        map_tx_mine = STATE.tx_job is not None and str(STATE.tx_job.get("kind") or "") in (
+            "map_tile",
+            "map_pack",
+            "map_pin",
+            "map_gpx",
+            "map_loc",
+            "map_nav",
+            "map_search_res",
+        )
+        map_tx_busy = STATE.map_busy or STATE.tx_job is not None or STATE.ebook_job is not None
+        panel = panel.child(_panel_header("腕上地图与轨迹", "1.0.69+", "#0E2A3A", "#38BDF8"))
+
+        if not map_ok:
+            gate_card = (
+                ui.Element(ui.ElementType.DIV, None)
+                .flex()
+                .flex_direction(ui.FlexDirection.COLUMN)
+                .gap(6)
+                .padding(10)
+                .radius(12)
+                .bg("#2A1B10")
+                .border(1, "#6B4218")
+                .width_full()
+                .child(ui.Element(ui.ElementType.P, map_reason).text_color("#FDE68A").size(12))
+                .child(
+                    _btn(
+                        "检测版本",
+                        "action:check_map_version",
+                        bg="#3B2512",
+                        fg="#FDE68A",
+                        border_color="#784A1C",
+                        pad_y=7,
+                        size=12,
+                        full_width=True,
+                    )
+                )
+            )
+            panel = panel.child(gate_card)
+
+        # 1. 地名搜索与中心定位
+        panel = panel.child(
+            _text_input(
+                "搜索地名 / 城市 / 经纬度（免费免 Key）",
+                STATE.map_query_input,
+                "例：西湖、上海外滩、广州塔 或 39.9087,116.3975",
+                "input:map_query",
+                key=f"mapq-{STATE.map_form_rev}",
+            )
+        )
+        search_row = (
+            ui.Element(ui.ElementType.GRID, None)
+            .grid_template_columns("repeat(2, minmax(0, 1fr))")
+            .gap(6)
+            .width_full()
+            .child(
+                _btn(
+                    "搜索定位" if not STATE.map_busy else "搜索中...",
+                    "action:map_search",
+                    bg="#162A4C",
+                    fg="#93C5FD",
+                    border_color="#2A4D87",
+                    pad_y=9,
+                    size=13,
+                    full_width=True,
+                    is_disabled=STATE.map_busy,
+                )
+            )
+            .child(
+                _btn(
+                    "仅跳转手表视角",
+                    "action:push_map_loc",
+                    bg="#1B2336" if map_ok else "#181E2C",
+                    fg="#E2E8F0" if map_ok else "#64748B",
+                    border_color="#2F3B54",
+                    pad_y=9,
+                    size=13,
+                    full_width=True,
+                    is_disabled=(not map_ok) or map_tx_busy,
+                )
+            )
+        )
+        panel = panel.child(search_row)
+
+        loc_card = (
+            ui.Element(ui.ElementType.DIV, None)
+            .flex()
+            .flex_direction(ui.FlexDirection.COLUMN)
+            .gap(4)
+            .padding(10)
+            .radius(12)
+            .bg("#0E1D2F")
+            .border(1, "#24436B")
+            .width_full()
+            .child(
+                ui.Element(ui.ElementType.DIV, None)
+                .flex()
+                .flex_direction(ui.FlexDirection.ROW)
+                .align_center()
+                .gap(6)
+                .width_full()
+                .child(
+                    ui.Element(ui.ElementType.P, f"当前中心：{STATE.map_name or '未命名地点'}")
+                    .text_color("#F1F5F9")
+                    .size(13)
+                    .flex_grow(1.0)
+                )
+                .child(_pill(map_source_label(STATE.map_src), "#102B3D", "#38BDF8", "#1E4E6E"))
+            )
+            .child(
+                ui.Element(
+                    ui.ElementType.P,
+                    f"WGS-84 坐标：{STATE.map_lat:.5f}, {STATE.map_lon:.5f}（高德图层自动纠偏 GCJ-02）",
+                )
+                .text_color("#94A3B8")
+                .size(11)
+            )
+        )
+        panel = panel.child(loc_card)
+
+        # 2. 离线瓦片包参数设置
+        map_opt = (
+            ui.Element(ui.ElementType.DIV, None)
+            .flex()
+            .flex_direction(ui.FlexDirection.COLUMN)
+            .gap(7)
+            .padding(10)
+            .radius(12)
+            .bg("#101726")
+            .border(1, "#222E45")
+            .width_full()
+        )
+        map_opt = map_opt.child(ui.Element(ui.ElementType.P, "地图图层（大陆免 Key 直连）").text_color("#CBD5E1").size(12))
+        src_grid = (
+            ui.Element(ui.ElementType.GRID, None)
+            .grid_template_columns("repeat(3, minmax(0, 1fr))")
+            .gap(5)
+            .width_full()
+        )
+        for sid, slbl in MAP_SOURCES:
+            act_s = STATE.map_src == sid
+            src_grid = src_grid.child(
+                _btn(
+                    slbl,
+                    f"action:map_src:{sid}",
+                    bg="#0D6EFF" if act_s else "#162136",
+                    fg="#FFFFFF" if act_s else "#94A3B8",
+                    border_color="#3B82F6" if act_s else "#243450",
+                    pad_y=7,
+                    size=12,
+                    full_width=True,
+                    is_disabled=map_tx_busy,
+                )
+            )
+        map_opt = map_opt.child(src_grid)
+
+        map_opt = map_opt.child(ui.Element(ui.ElementType.P, "离线缩放级别").text_color("#CBD5E1").size(12))
+        z_grid = (
+            ui.Element(ui.ElementType.GRID, None)
+            .grid_template_columns("repeat(4, minmax(0, 1fr))")
+            .gap(4)
+            .width_full()
+        )
+        for zv, zlbl in ((13, "Z13 城区"), (14, "Z14 街道"), (15, "Z15 详图"), (16, "Z16 精细")):
+            act_z = STATE.map_z == zv
+            z_grid = z_grid.child(
+                _btn(
+                    zlbl,
+                    f"action:map_z:{zv}",
+                    bg="#0D6EFF" if act_z else "#162136",
+                    fg="#FFFFFF" if act_z else "#94A3B8",
+                    border_color="#3B82F6" if act_z else "#243450",
+                    pad_y=7,
+                    size=11,
+                    full_width=True,
+                    is_disabled=map_tx_busy,
+                )
+            )
+        map_opt = map_opt.child(z_grid)
+
+        map_opt = map_opt.child(ui.Element(ui.ElementType.P, "离线覆盖范围与传输速度").text_color("#CBD5E1").size(12))
+        map_opt = map_opt.child(
+            _segmented_two(
+                "3×3 区域 (9瓦片 约80KB)",
+                "action:map_grid:3",
+                STATE.map_grid <= 3,
+                "5×5 区域 (25瓦片 约220KB)",
+                "action:map_grid:5",
+                STATE.map_grid >= 5,
+            )
+        )
+        map_opt = map_opt.child(
+            _segmented_two(
+                "高速防丢 (推荐)",
+                "action:map_tx:fast",
+                STATE.map_fast_tx,
+                "稳速兼容",
+                "action:map_tx:safe",
+                not STATE.map_fast_tx,
+            )
+        )
+        panel = panel.child(map_opt)
+
+        if map_tx_mine and STATE.tx_job is not None:
+            mj = STATE.tx_job
+            tot_p = max(1, len(mj.get("parts") or []))
+            done_p = min(tot_p, int(mj.get("next_win") or 0) if mj.get("use_burst") else int(mj.get("idx") or 0) + 1)
+            pct_p = min(99, round((done_p / tot_p) * 100))
+            rem_q = len(STATE.tx_queue)
+            q_hint = f" · 队列剩余 {rem_q} 项" if rem_q > 0 else ""
+            map_prog = (
+                ui.Element(ui.ElementType.DIV, None)
+                .flex()
+                .flex_direction(ui.FlexDirection.COLUMN)
+                .gap(7)
+                .padding(11)
+                .radius(12)
+                .bg("#0F233A")
+                .border(1, "#2563EB")
+                .width_full()
+                .child(
+                    ui.Element(ui.ElementType.P, f"正在同步「{mj.get('title') or '地图数据'}」 {done_p}/{tot_p} ({pct_p}%{q_hint})")
+                    .text_color("#E2E8F0")
+                    .size(12)
+                )
+                .child(
+                    _btn(
+                        "取消同步",
+                        "action:cancel_tx",
+                        bg="#3B151C",
+                        fg="#FCA5A5",
+                        border_color="#7F1D1D",
+                        pad_y=8,
+                        size=12,
+                        full_width=True,
+                    )
+                )
+            )
+            panel = panel.child(map_prog)
+
+        tile_cnt = 25 if STATE.map_grid >= 5 else 9
+        if STATE.map_busy:
+            pack_cta = "正在下载并压缩地图瓦片..."
+        elif map_tx_mine:
+            pack_cta = "正在同步离线地图..."
+        elif not map_ok:
+            pack_cta = "需手环端 1.0.69+"
+        else:
+            pack_cta = f"下载并同步离线地图包 ({tile_cnt} 瓦片)"
+        pack_can = map_ok and not map_tx_busy
+        panel = panel.child(
+            _btn(
+                pack_cta,
+                "action:push_map_pack",
+                bg="#0D6EFF" if pack_can else "#22293B",
+                fg="#FFFFFF" if pack_can else "#94A3B8",
+                border_color="#3B82F6" if pack_can else "#2F3950",
+                pad_y=12,
+                size=14,
+                full_width=True,
+                is_disabled=not pack_can,
+            )
+        )
+
+        # 3. 目的地搜索与逐段转向导航（免费免 Key OSRM 步行/骑行/驾车）
+        nav_card = (
+            ui.Element(ui.ElementType.DIV, None)
+            .flex()
+            .flex_direction(ui.FlexDirection.COLUMN)
+            .gap(8)
+            .padding(10)
+            .radius(12)
+            .bg("#0E2238")
+            .border(1, "#2563EB")
+            .width_full()
+        )
+        orig_hint = (
+            f"手表 GPS ({STATE.map_nav_origin_lat:.4f}, {STATE.map_nav_origin_lon:.4f})"
+            if (STATE.map_nav_origin_lat != 0.0 or STATE.map_nav_origin_lon != 0.0)
+            else f"当前中心 ({STATE.map_lat:.4f}, {STATE.map_lon:.4f})"
+        )
+        nav_card = nav_card.child(
+            ui.Element(ui.ElementType.P, f"目的地路线规划与手表导航 · 起点：{orig_hint}")
+            .text_color("#93C5FD")
+            .size(12)
+        )
+        nav_card = nav_card.child(
+            _text_input(
+                "目的地名称 / 经纬度（免费免 Key）",
+                STATE.map_dest_query,
+                "例：北京故宫、上海外滩、广州塔 或 39.9163,116.3972",
+                "input:map_dest_query",
+                key=f"mapdest-{STATE.map_form_rev}",
+            )
+        )
+        nav_mode_grid = (
+            ui.Element(ui.ElementType.GRID, None)
+            .grid_template_columns("repeat(3, minmax(0, 1fr))")
+            .gap(5)
+            .width_full()
+        )
+        for mid, mlbl in (("foot", "步行导航"), ("bike", "骑行导航"), ("car", "驾车导航")):
+            act_m = STATE.map_nav_mode == mid
+            nav_mode_grid = nav_mode_grid.child(
+                _btn(
+                    mlbl,
+                    f"action:map_nav_mode:{mid}",
+                    bg="#0D6EFF" if act_m else "#162136",
+                    fg="#FFFFFF" if act_m else "#94A3B8",
+                    border_color="#3B82F6" if act_m else "#243450",
+                    pad_y=7,
+                    size=12,
+                    full_width=True,
+                    is_disabled=map_tx_busy,
+                )
+            )
+        nav_card = nav_card.child(nav_mode_grid)
+        nav_plan = STATE.map_nav_plan if isinstance(STATE.map_nav_plan, dict) else None
+        nav_routes = nav_plan.get("routes") if (nav_plan and isinstance(nav_plan.get("routes"), list)) else []
+        if nav_routes:
+            sel_i = int(nav_plan.get("selectedIdx") or 0)
+            nav_card = nav_card.child(
+                ui.Element(
+                    ui.ElementType.P,
+                    f"已规划往「{nav_plan.get('destName', '目的地')}」的 {len(nav_routes)} 条路线（点击切换默认蓝线，推至手表后先预览再导航）",
+                )
+                .text_color("#BFDBFE")
+                .size(11)
+            )
+            for r_idx, rt in enumerate(nav_routes[:3]):
+                dm = int(rt.get("totalDistM") or 0)
+                ds = f"{dm}m" if dm < 1000 else f"{dm / 1000.0:.2f}km"
+                mins = max(1, int(round(float(rt.get("totalDurS") or 60) / 60.0)))
+                lbl = str(rt.get("label") or f"方案{r_idx + 1}")
+                via = str(rt.get("via") or "")
+                is_sel = r_idx == sel_i
+                nav_card = nav_card.child(
+                    _btn(
+                        f"{'✓ ' if is_sel else ''}{lbl} · {ds} · 约{mins}分钟{(' · ' + via) if via else ''}",
+                        f"action:map_nav_pick:{r_idx}",
+                        bg="#1D4ED8" if is_sel else "#162136",
+                        fg="#FFFFFF" if is_sel else "#CBD5E1",
+                        border_color="#60A5FA" if is_sel else "#243450",
+                        pad_y=7,
+                        size=12,
+                        full_width=True,
+                        is_disabled=map_tx_busy,
+                    )
+                )
+        nav_act_grid = (
+            ui.Element(ui.ElementType.GRID, None)
+            .grid_template_columns("repeat(2, minmax(0, 1fr))")
+            .gap(6)
+            .width_full()
+        )
+        nav_act_grid = nav_act_grid.child(
+            _btn(
+                "查看备选路线" if not STATE.map_busy else "算路中...",
+                "action:plan_map_nav",
+                bg="#1D4ED8" if not map_tx_busy else "#1C2232",
+                fg="#FFFFFF" if not map_tx_busy else "#64748B",
+                border_color="#3B82F6" if not map_tx_busy else "#283044",
+                pad_y=10,
+                size=12,
+                full_width=True,
+                is_disabled=map_tx_busy,
+            )
+        )
+        nav_act_grid = nav_act_grid.child(
+            _btn(
+                "推至手表预览路线" if not STATE.map_busy else "处理中...",
+                "action:push_map_nav",
+                bg="#059669" if pack_can else "#1C2232",
+                fg="#FFFFFF" if pack_can else "#64748B",
+                border_color="#10B981" if pack_can else "#283044",
+                pad_y=10,
+                size=12,
+                full_width=True,
+                is_disabled=not pack_can,
+            )
+        )
+        nav_card = nav_card.child(nav_act_grid)
+        panel = panel.child(nav_card)
+
+        # 4. 收藏标点与 GPX 轨迹
+        extra_card = (
+            ui.Element(ui.ElementType.DIV, None)
+            .flex()
+            .flex_direction(ui.FlexDirection.COLUMN)
+            .gap(8)
+            .padding(10)
+            .radius(12)
+            .bg("#101726")
+            .border(1, "#222E45")
+            .width_full()
+        )
+        extra_card = extra_card.child(
+            _text_input(
+                "收藏标点名称（可选，留空用当前地名）",
+                STATE.map_pin_name,
+                "例：集合点 / 营地 / 地铁站",
+                "input:map_pin_name",
+                key=f"mappin-{STATE.map_form_rev}",
+            )
+        )
+        extra_card = extra_card.child(
+            _btn(
+                "推送当前位置为手表标点",
+                "action:push_map_pin",
+                bg="#1D3557" if pack_can else "#1C2232",
+                fg="#BAE6FD" if pack_can else "#64748B",
+                border_color="#2E5485" if pack_can else "#283044",
+                pad_y=9,
+                size=13,
+                full_width=True,
+                is_disabled=not pack_can,
+            )
+        )
+        extra_card = extra_card.child(ui.Element(ui.ElementType.SEPARATOR, None).bg("#222E45").height(1).width_full())
+        extra_card = extra_card.child(
+            _btn(
+                "导入本地 GPX 轨迹文件 (.gpx)",
+                "action:pick_gpx_file",
+                bg="#14332A",
+                fg="#6EE7B7",
+                border_color="#1F5746",
+                pad_y=9,
+                size=13,
+                full_width=True,
+                is_disabled=map_tx_busy,
+            )
+        )
+        if STATE.map_gpx_pts:
+            gpx_km = (
+                f"{STATE.map_gpx_dist_m}m"
+                if STATE.map_gpx_dist_m < 1000
+                else f"{STATE.map_gpx_dist_m / 1000.0:.2f}km"
+            )
+            extra_card = extra_card.child(
+                ui.Element(
+                    ui.ElementType.P,
+                    f"已解析「{STATE.map_gpx_name}」· 里程 {gpx_km} · 抽稀 {len(STATE.map_gpx_pts)} 点（原始 {STATE.map_gpx_raw_cnt} 点）",
+                )
+                .text_color("#A7F3D0")
+                .size(12)
+            )
+            extra_card = extra_card.child(
+                _btn(
+                    f"推送 GPX 轨迹到手表 ({len(STATE.map_gpx_pts)} 点)",
+                    "action:push_map_gpx",
+                    bg="#059669" if pack_can else "#1C2232",
+                    fg="#FFFFFF" if pack_can else "#64748B",
+                    border_color="#10B981" if pack_can else "#283044",
+                    pad_y=10,
+                    size=13,
+                    full_width=True,
+                    is_disabled=not pack_can,
+                )
+            )
+        panel = panel.child(extra_card)
+        panel = panel.child(
+            ui.Element(
+                ui.ElementType.P,
+                "手表联网时支持 @system.fetch 直连或经本插件实时中转瓦片并自动缓存；手表端也可在菜单中将实时 GPS 坐标回传给插件以快速下载附近离线包。",
             )
             .text_color("#64748B")
             .size(11)
@@ -10628,6 +11199,473 @@ async def push_album_current() -> bool:
     )
 
 
+async def geocode_map_query(query: str) -> Tuple[str, float, float]:
+    """Free zero-API-key geocoding: raw coords -> built-in CN cities -> Open-Meteo -> Nominatim."""
+    q = str(query or "").strip()
+    if not q:
+        raise RuntimeError("请输入地名、城市或经纬度")
+    parsed = parse_coord_query(q)
+    if parsed is not None:
+        la, lo = parsed
+        return f"{la:.4f},{lo:.4f}", la, lo
+
+    hit = CN_CITY_COORDS.get(q) or CN_CITY_COORDS.get(q.lower())
+    if hit:
+        return hit[0], float(hit[1]), float(hit[2])
+    # Exact/substring check against CN_CITY_COORDS keys only when user typed pure city name with suffix
+    q_trim = q.rstrip("市区县")
+    if q_trim and q_trim in CN_CITY_COORDS:
+        h2 = CN_CITY_COORDS[q_trim]
+        return h2[0], float(h2[1]), float(h2[2])
+
+    q_enc = url_parse.quote(q)
+    # 1. Open-Meteo Geocoding API (free, no key, fast)
+    try:
+        geo = await http_get_json(
+            f"https://geocoding-api.open-meteo.com/v1/search?name={q_enc}&count=5&language=zh&format=json",
+            timeout_secs=10,
+        )
+        results = geo.get("results") if isinstance(geo, dict) else None
+        if isinstance(results, list) and results:
+            top = results[0]
+            la = float(top["latitude"])
+            lo = float(top["longitude"])
+            nm = str(top.get("name") or q).strip()
+            admin = str(top.get("admin1") or "").strip()
+            label = f"{nm}({admin})" if admin and admin not in nm else nm
+            return label[:20], la, lo
+    except Exception:
+        pass
+
+    # 2. OpenStreetMap Nominatim (free, no key, supports landmarks & street names in Chinese)
+    try:
+        nom = await http_get_json(
+            f"https://nominatim.openstreetmap.org/search?format=json&limit=3&accept-language=zh-CN&q={q_enc}",
+            extra_headers={"user-agent": "SparkBox-Watch-Companion/1.0"},
+            timeout_secs=12,
+        )
+        if isinstance(nom, list) and nom:
+            top = nom[0]
+            la = float(top["lat"])
+            lo = float(top["lon"])
+            disp = str(top.get("name") or top.get("display_name") or q).split(",")[0].strip()
+            return (disp or q)[:20], la, lo
+    except Exception as e:
+        raise RuntimeError(f"地名解析失败（可尝试直接输入经纬度，如 39.9087,116.3975）：{e}") from None
+
+    raise RuntimeError("未找到匹配地点，可换个关键词或直接输入经纬度（如 39.9087,116.3975）")
+
+
+async def fetch_and_compress_map_tile(src: str, z: int, x: int, y: int) -> Tuple[bytes, str]:
+    sid = normalize_map_source(src)
+    url = build_map_tile_url(sid, z, x, y)
+    raw = await http_get_bytes(url, timeout_secs=10)
+    # Re-encode 256x256 tile to compact ~6-12 KB JPEG for fast BLE sync & tiny watch storage
+    out_bytes, out_ext, _w, _h, _note = prepare_watch_image(
+        raw,
+        max_edge=256,
+        quality=68,
+        direct_passthrough=False,
+    )
+    return out_bytes, out_ext
+
+
+async def _ensure_map_sync_ready(check_busy: bool = True) -> bool:
+    if check_busy:
+        if STATE.map_busy:
+            set_status("正在准备地图瓦片，请稍候...", "warn")
+            rerender()
+            return False
+        if STATE.ebook_job is not None:
+            set_status("正在同步电子书，请先等待或停止电子书传输", "warn")
+            rerender()
+            return False
+        if STATE.tx_job is not None:
+            set_status("当前已有分片传输进行中，请稍候或先取消", "warn")
+            rerender()
+            return False
+    if not STATE.active_addr:
+        await refresh_devices(register_recv=True)
+    if STATE.active_addr and STATE.watch_version_code == 0 and not STATE.watch_version_name:
+        await probe_watch_app_version(STATE.active_addr)
+    eligible, reason = check_map_sync_eligible()
+    if not eligible:
+        set_status(reason, "warn")
+        rerender()
+        return False
+    return True
+
+
+async def handle_watch_map_tile_pull(msg: Dict[str, Any]) -> None:
+    """Live BLE tile relay requested by watch when @system.fetch is unavailable or offline."""
+    if STATE.ebook_job is not None or STATE.map_busy:
+        return
+    src = normalize_map_source(str(msg.get("src") or "amap"))
+    try:
+        z = int(msg.get("z") or 14)
+        x = int(msg.get("x") or 0)
+        y = int(msg.get("y") or 0)
+    except Exception:
+        return
+    if z < 10 or z > 17 or x < 0 or y < 0:
+        return
+    try:
+        out_bytes, out_ext = await fetch_and_compress_map_tile(src, z, x, y)
+    except Exception as e:
+        set_status(f"瓦片中转下载失败(Z{z}): {e}", "warn", update_card=False)
+        return
+    b64_str = base64.b64encode(out_bytes).decode("ascii")
+    item: Dict[str, Any] = {
+        "kind": "map_tile",
+        "title": f"瓦片 Z{z} ({x},{y})",
+        "body_text": b64_str,
+        "done_msg": f"已中转瓦片 Z{z} ({_format_kb(len(out_bytes))})",
+        "done_level": "ok",
+        "extra": {"src": src, "z": z, "x": x, "y": y, "ext": out_ext or "jpg"},
+        "safe_mtu": (not STATE.map_fast_tx),
+        "want_burst": STATE.map_fast_tx,
+    }
+    if STATE.tx_job is not None:
+        if len(STATE.tx_queue) < 12:
+            STATE.tx_queue.append(item)
+        return
+    await start_chunk_tx(
+        kind=item["kind"],
+        title=item["title"],
+        body_text=item["body_text"],
+        done_msg=item["done_msg"],
+        done_level=item["done_level"],
+        extra=item["extra"],
+        safe_mtu=item["safe_mtu"],
+        clear_queue=False,
+        want_burst=item["want_burst"],
+    )
+
+
+async def push_map_pack_current() -> bool:
+    if not await _ensure_map_sync_ready(check_busy=True):
+        return False
+    src = normalize_map_source(STATE.map_src)
+    z = max(10, min(17, int(STATE.map_z or 14)))
+    grid = 5 if int(STATE.map_grid or 3) >= 5 else 3
+    coords = build_tile_grid_coords(STATE.map_lat, STATE.map_lon, z, src, grid)
+    if not coords:
+        set_status("瓦片坐标计算为空", "warn")
+        rerender()
+        return False
+
+    STATE.map_busy = True
+    tx_items: List[Dict[str, Any]] = []
+    ok_tiles = 0
+    total_bytes = 0
+    try:
+        for idx, (tx_c, ty_c) in enumerate(coords):
+            set_status(f"正在下载并压缩瓦片 {idx + 1}/{len(coords)} (Z{z})...", "info", update_card=False)
+            rerender()
+            try:
+                out_bytes, out_ext = await fetch_and_compress_map_tile(src, z, tx_c, ty_c)
+                ok_tiles += 1
+                total_bytes += len(out_bytes)
+                tx_items.append(
+                    {
+                        "kind": "map_tile",
+                        "title": f"{STATE.map_name or '离线地图'} {idx + 1}/{len(coords)}",
+                        "body_text": base64.b64encode(out_bytes).decode("ascii"),
+                        "done_msg": f"瓦片 {idx + 1}/{len(coords)} 已缓存",
+                        "done_level": "ok",
+                        "extra": {"src": src, "z": z, "x": tx_c, "y": ty_c, "ext": out_ext or "jpg"},
+                        "safe_mtu": (not STATE.map_fast_tx),
+                        "want_burst": STATE.map_fast_tx,
+                    }
+                )
+            except Exception as e:
+                print(f"[SparkBox] map tile ({tx_c},{ty_c}) failed: {e}")
+    finally:
+        STATE.map_busy = False
+
+    if not tx_items:
+        set_status("瓦片下载全部失败，请检查网络连接或切换图源", "err")
+        rerender()
+        return False
+
+    pack_name = (STATE.map_name or "离线区域").strip()[:20]
+    pack_meta = {
+        "id": f"mp_{now_ms() % 100000000}",
+        "name": pack_name,
+        "lat": round(STATE.map_lat, 6),
+        "lon": round(STATE.map_lon, 6),
+        "z": z,
+        "src": src,
+        "grid": grid,
+        "tiles": ok_tiles,
+    }
+    tx_items.append(
+        {
+            "kind": "map_pack",
+            "title": f"离线区域「{pack_name}」",
+            "body_text": compact_json(pack_meta),
+            "done_msg": f"已同步离线地图「{pack_name}」（{ok_tiles} 瓦片 · {_format_kb(total_bytes)}）",
+            "done_level": "ok",
+            "safe_mtu": True,
+            "want_burst": False,
+        }
+    )
+    set_status(f"下载完成 ({ok_tiles} 瓦片 · {_format_kb(total_bytes)})，开始传输至手表...", "info")
+    rerender()
+    return await enqueue_tx_items(tx_items)
+
+
+async def push_map_loc_current() -> bool:
+    if not await _ensure_map_sync_ready(check_busy=True):
+        return False
+    payload = {
+        "name": (STATE.map_name or "目标位置").strip()[:16],
+        "lat": round(STATE.map_lat, 6),
+        "lon": round(STATE.map_lon, 6),
+        "z": max(10, min(17, int(STATE.map_z or 14))),
+        "src": normalize_map_source(STATE.map_src),
+    }
+    return await push_or_chunk(
+        "map_loc",
+        payload["name"],
+        payload,
+        f"已将手表地图跳转到「{payload['name']}」",
+        "ok",
+    )
+
+
+async def push_map_pin_current() -> bool:
+    if not await _ensure_map_sync_ready(check_busy=True):
+        return False
+    pin_name = (STATE.map_pin_name.strip() or STATE.map_name.strip() or "收藏标点")[:20]
+    payload = {
+        "id": f"pin_{now_ms() % 100000000}",
+        "name": pin_name,
+        "lat": round(STATE.map_lat, 6),
+        "lon": round(STATE.map_lon, 6),
+        "note": f"Z{STATE.map_z}",
+    }
+    return await push_or_chunk(
+        "map_pin",
+        pin_name,
+        payload,
+        f"已推送地图标点「{pin_name}」",
+        "ok",
+    )
+
+
+async def push_map_gpx_current() -> bool:
+    if not STATE.map_gpx_pts or len(STATE.map_gpx_pts) < 2:
+        set_status("请先导入有效的 .gpx 轨迹文件", "warn")
+        rerender()
+        return False
+    if not await _ensure_map_sync_ready(check_busy=True):
+        return False
+    tname = (STATE.map_gpx_name or "GPX轨迹").strip()[:22]
+    payload = {
+        "id": f"trk_{now_ms() % 100000000}",
+        "name": tname,
+        "distM": int(STATE.map_gpx_dist_m or 0),
+        "pts": STATE.map_gpx_pts[:140],
+    }
+    return await push_or_chunk(
+        "map_gpx",
+        tname,
+        payload,
+        f"已推送 GPX 轨迹「{tname}」（{len(payload['pts'])} 点）",
+        "ok",
+    )
+
+
+async def geocode_map_search_list(query: str) -> List[Dict[str, Any]]:
+    """Return up to 6 free zero-key geocoding hits for watch search relay."""
+    q = str(query or "").strip()
+    if not q:
+        return []
+    parsed = parse_coord_query(q)
+    if parsed is not None:
+        return [{"name": f"{parsed[0]:.4f},{parsed[1]:.4f}", "lat": round(parsed[0], 6), "lon": round(parsed[1], 6), "sub": "自定义经纬度"}]
+
+    out: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add(nm: str, la: float, lo: float, sub: str) -> None:
+        clean_nm = str(nm or "").strip()[:20]
+        if not clean_nm or clean_nm in seen or len(out) >= 6:
+            return
+        seen.add(clean_nm)
+        out.append({"name": clean_nm, "lat": round(float(la), 6), "lon": round(float(lo), 6), "sub": str(sub or "").strip()[:22]})
+
+    hit = CN_CITY_COORDS.get(q) or CN_CITY_COORDS.get(q.lower()) or CN_CITY_COORDS.get(q.rstrip("市区县"))
+    if hit:
+        _add(hit[0], float(hit[1]), float(hit[2]), "中国城市")
+
+    q_enc = url_parse.quote(q)
+    try:
+        geo = await http_get_json(
+            f"https://geocoding-api.open-meteo.com/v1/search?name={q_enc}&count=5&language=zh&format=json",
+            timeout_secs=9,
+        )
+        results = geo.get("results") if isinstance(geo, dict) else None
+        if isinstance(results, list):
+            for r in results:
+                sub = " ".join([x for x in (str(r.get("admin1") or ""), str(r.get("country") or "")) if x])
+                _add(str(r.get("name") or q), float(r["latitude"]), float(r["longitude"]), sub or "城市地点")
+    except Exception:
+        pass
+
+    if len(out) < 4:
+        try:
+            nom = await http_get_json(
+                f"https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=zh-CN&q={q_enc}",
+                extra_headers={"user-agent": "SparkBox-Watch-Companion/1.0"},
+                timeout_secs=11,
+            )
+            if isinstance(nom, list):
+                for it in nom:
+                    disp_parts = str(it.get("display_name") or "").split(",")
+                    nm = str(it.get("name") or (disp_parts[0] if disp_parts else q)).strip()
+                    sub = " ".join(p.strip() for p in disp_parts[1:3] if p.strip())
+                    _add(nm, float(it["lat"]), float(it["lon"]), sub or "OSM 地点")
+        except Exception:
+            pass
+    return out
+
+
+async def fetch_osrm_route(
+    from_lat: float,
+    from_lon: float,
+    to_lat: float,
+    to_lon: float,
+    mode: str,
+    dest_name: str,
+) -> Dict[str, Any]:
+    """Plan walking/cycling/driving multi-route alternatives via free zero-key FOSSGIS OSRM / OSRM."""
+    m = normalize_nav_mode(mode)
+    foss_prof = "routed-car" if m == "car" else ("routed-bike" if m == "bike" else "routed-foot")
+    foss_mode = "driving" if m == "car" else ("bike" if m == "bike" else "foot")
+    osrm_prof = "driving" if m == "car" else ("cycling" if m == "bike" else "foot")
+    coords = f"{from_lon:.6f},{from_lat:.6f};{to_lon:.6f},{to_lat:.6f}"
+    urls = (
+        f"https://routing.openstreetmap.de/{foss_prof}/route/v1/{foss_mode}/{coords}?alternatives=true&overview=simplified&geometries=geojson&steps=true",
+        f"https://router.project-osrm.org/route/v1/{osrm_prof}/{coords}?alternatives=true&overview=simplified&geometries=geojson&steps=true",
+    )
+    for url in urls:
+        try:
+            data = await http_get_json(url, timeout_secs=12)
+            parsed = parse_osrm_route(data, dest_name, m, from_lat, from_lon, to_lat, to_lon, now_ms())
+            if parsed is not None:
+                return parsed
+        except Exception:
+            pass
+    return build_offline_direct_nav(dest_name, from_lat, from_lon, to_lat, to_lon, m, now_ms())
+
+
+async def handle_watch_map_search_pull(msg: Dict[str, Any]) -> None:
+    """Handle watch-initiated destination search relay over Bluetooth."""
+    if STATE.ebook_job is not None or STATE.map_busy:
+        return
+    q = str(msg.get("q") or "").strip()[:40]
+    if not q:
+        return
+    items = await geocode_map_search_list(q)
+    payload = {"items": items, "err": "" if items else "未找到匹配地点"}
+    await push_or_chunk(
+        "map_search_res",
+        f"搜索：{q}",
+        payload,
+        f"已回传 {len(items)} 条搜索结果",
+        "ok",
+    )
+
+
+async def handle_watch_map_route_pull(msg: Dict[str, Any]) -> None:
+    """Handle watch-initiated multi-route planning relay over Bluetooth (preview first)."""
+    if STATE.ebook_job is not None or STATE.map_busy:
+        return
+    try:
+        fl = float(msg.get("fromLat"))
+        fn = float(msg.get("fromLon"))
+        tl = float(msg.get("toLat"))
+        tn = float(msg.get("toLon"))
+    except Exception:
+        return
+    m = normalize_nav_mode(str(msg.get("mode") or "foot"))
+    nm = str(msg.get("name") or "目的地").strip()[:20] or "目的地"
+    nav_obj = await fetch_osrm_route(fl, fn, tl, tn, m, nm)
+    nav_obj["phase"] = "preview"
+    cnt = len(nav_obj.get("routes") or [])
+    await push_or_chunk(
+        "map_nav",
+        nm,
+        nav_obj,
+        f"已回传「{nm}」{cnt}条备选路线预览",
+        "ok",
+    )
+
+
+async def plan_map_nav_current() -> Optional[Dict[str, Any]]:
+    if STATE.tx_job is not None or STATE.ebook_job is not None or STATE.map_busy:
+        return None
+    dest_q = STATE.map_dest_query.strip()
+    if not dest_q:
+        set_status("请先输入目的地名称或经纬度", "warn")
+        rerender()
+        return None
+
+    STATE.map_busy = True
+    set_status(f"正在搜索「{dest_q}」并规划备选路线...", "info", update_card=False)
+    rerender()
+    try:
+        dest_name, dest_lat, dest_lon = await geocode_map_query(dest_q)
+        orig_lat = STATE.map_nav_origin_lat if (STATE.map_nav_origin_lat != 0.0 or STATE.map_nav_origin_lon != 0.0) else STATE.map_lat
+        orig_lon = STATE.map_nav_origin_lon if (STATE.map_nav_origin_lat != 0.0 or STATE.map_nav_origin_lon != 0.0) else STATE.map_lon
+        nav_obj = await fetch_osrm_route(orig_lat, orig_lon, dest_lat, dest_lon, STATE.map_nav_mode, dest_name)
+        nav_obj["phase"] = "preview"
+        STATE.map_nav_plan = nav_obj
+        cnt = len(nav_obj.get("routes") or [])
+        set_status(f"已规划往「{dest_name}」的 {cnt} 条路线，可切换后推至手表蓝线预览", "ok")
+        return nav_obj
+    except Exception as e:
+        set_status(str(e), "warn")
+        return None
+    finally:
+        STATE.map_busy = False
+        rerender()
+
+
+async def push_map_nav_current() -> bool:
+    if not await _ensure_map_sync_ready(check_busy=True):
+        return False
+    dest_q = STATE.map_dest_query.strip()
+    plan = STATE.map_nav_plan if isinstance(STATE.map_nav_plan, dict) else None
+    if (
+        plan is None
+        or str(plan.get("mode") or "") != STATE.map_nav_mode
+        or (dest_q and dest_q not in str(plan.get("destName") or ""))
+    ):
+        plan = await plan_map_nav_current()
+        if plan is None:
+            return False
+
+    nav_obj = dict(plan)
+    nav_obj["phase"] = "preview"
+    nav_obj["id"] = f"nav_{now_ms()}"
+    dest_name = str(nav_obj.get("destName") or dest_q or "目的地")
+    dist_m = int(nav_obj.get("totalDistM") or 0)
+    dist_s = f"{dist_m}m" if dist_m < 1000 else f"{dist_m / 1000.0:.2f}km"
+    cnt = len(nav_obj.get("routes") or [])
+    mode_lbl = {"foot": "步行", "bike": "骑行", "car": "驾车"}.get(str(nav_obj.get("mode") or "foot"), "步行")
+    tag = "离线直线预览" if nav_obj.get("isOfflineDirect") else f"{mode_lbl} {cnt}条方案"
+    return await push_or_chunk(
+        "map_nav",
+        dest_name,
+        nav_obj,
+        f"已推至手表蓝线预览「{dest_name}」（{dist_s} · {tag}）",
+        "ok",
+    )
+
+
 async def push_timetable_text(raw_text: str, mode: str, day_idx: int) -> bool:
     table, count = parse_timetable_text(raw_text, day_idx)
     if count <= 0:
@@ -10847,6 +11885,32 @@ class Event(exports.Event):
                 elif op == "pull" and msg.get("kind") == "ai_cfg":
                     await push_ai_config_to_watch()
                     return ""
+                elif op == "pull" and msg.get("kind") == "map_tile":
+                    await handle_watch_map_tile_pull(msg)
+                    return ""
+                elif op == "pull" and msg.get("kind") == "map_search":
+                    await handle_watch_map_search_pull(msg)
+                    return ""
+                elif op == "pull" and msg.get("kind") == "map_route":
+                    await handle_watch_map_route_pull(msg)
+                    return ""
+                elif op == "map_gps":
+                    try:
+                        la = float(msg.get("lat"))
+                        lo = float(msg.get("lon"))
+                        if -90.0 <= la <= 90.0 and -180.0 <= lo <= 180.0:
+                            STATE.map_lat = la
+                            STATE.map_lon = lo
+                            STATE.map_nav_origin_lat = la
+                            STATE.map_nav_origin_lon = lo
+                            STATE.map_name = "手表当前位置"
+                            STATE.map_query_input = f"{la:.5f}, {lo:.5f}"
+                            STATE.map_form_rev += 1
+                            acc = int(msg.get("acc") or 0)
+                            acc_s = f" (±{acc}m)" if acc > 0 else ""
+                            set_status(f"已收到手表定位 {la:.5f}, {lo:.5f}{acc_s}，可直接下载离线包或规划导航", "ok")
+                    except Exception:
+                        pass
                 elif op == "ai_req":
                     await handle_watch_ai_request(msg)
                     return ""
@@ -10888,6 +11952,15 @@ class Event(exports.Event):
             return ""
         if eid == "input:ebook_title":
             STATE.ebook_title_input = extract_input_value(event_payload)
+            return ""
+        if eid == "input:map_query":
+            STATE.map_query_input = extract_input_value(event_payload)
+            return ""
+        if eid == "input:map_pin_name":
+            STATE.map_pin_name = extract_input_value(event_payload)
+            return ""
+        if eid == "input:map_dest_query":
+            STATE.map_dest_query = extract_input_value(event_payload)
             return ""
         if eid == "input:ebook_paste":
             STATE.ebook_paste_input = extract_input_value(event_payload)
@@ -11115,6 +12188,153 @@ class Event(exports.Event):
 
         if eid == "action:push_album":
             await push_album_current()
+            return ""
+
+        if eid == "action:check_map_version":
+            await refresh_devices(register_recv=True, send_ping=True)
+            if STATE.active_addr:
+                await probe_watch_app_version(STATE.active_addr)
+            ok_m, reason_m = check_map_sync_eligible()
+            set_status(reason_m, "ok" if ok_m else "warn")
+            rerender()
+            return ""
+
+        if eid == "action:map_search":
+            if STATE.map_busy:
+                return ""
+            STATE.map_busy = True
+            set_status(f"正在解析「{STATE.map_query_input.strip() or '...'}」...", "info", update_card=False)
+            rerender()
+            try:
+                nm, la, lo = await geocode_map_query(STATE.map_query_input)
+                STATE.map_name = nm
+                STATE.map_lat = la
+                STATE.map_lon = lo
+                set_status(f"已定位「{nm}」({la:.5f}, {lo:.5f})", "ok")
+            except Exception as e:
+                set_status(str(e), "warn")
+            finally:
+                STATE.map_busy = False
+            rerender()
+            return ""
+
+        if eid.startswith("action:map_src:"):
+            if STATE.tx_job is None and STATE.ebook_job is None and not STATE.map_busy:
+                STATE.map_src = normalize_map_source(eid.split(":")[-1])
+                set_status(f"地图图层已切换为「{map_source_label(STATE.map_src)}」", "info")
+                rerender()
+            return ""
+
+        if eid.startswith("action:map_z:"):
+            if STATE.tx_job is None and STATE.ebook_job is None and not STATE.map_busy:
+                try:
+                    zv = int(eid.split(":")[-1])
+                    if 10 <= zv <= 17:
+                        STATE.map_z = zv
+                        set_status(f"离线缩放级别已设为 Z{zv}", "info")
+                        rerender()
+                except Exception:
+                    pass
+            return ""
+
+        if eid.startswith("action:map_grid:"):
+            if STATE.tx_job is None and STATE.ebook_job is None and not STATE.map_busy:
+                gv = eid.split(":")[-1]
+                STATE.map_grid = 5 if gv == "5" else 3
+                set_status(
+                    "离线覆盖范围：5×5 (25 瓦片)" if STATE.map_grid >= 5 else "离线覆盖范围：3×3 (9 瓦片)",
+                    "info",
+                )
+                rerender()
+            return ""
+
+        if eid.startswith("action:map_tx:"):
+            if STATE.tx_job is None and STATE.ebook_job is None and not STATE.map_busy:
+                tm = eid.split(":")[-1]
+                STATE.map_fast_tx = (tm != "safe")
+                set_status(
+                    "地图传输模式：高速防丢 (512B 分组·自动降级)" if STATE.map_fast_tx else "地图传输模式：稳速兼容 (320B 逐包)",
+                    "info",
+                )
+                rerender()
+            return ""
+
+        if eid == "action:push_map_pack":
+            await push_map_pack_current()
+            return ""
+
+        if eid == "action:push_map_loc":
+            await push_map_loc_current()
+            return ""
+
+        if eid == "action:push_map_pin":
+            await push_map_pin_current()
+            return ""
+
+        if eid == "action:pick_gpx_file":
+            fname, raw_bytes, err = await pick_local_file_bytes()
+            if err:
+                set_status(err, "info" if "取消" in err else "warn")
+                rerender()
+                return ""
+            try:
+                fb_name = Path(fname or "GPX轨迹").stem[:22] or "GPX轨迹"
+                tname, pts, raw_cnt, dist_m = parse_gpx_bytes(raw_bytes or b"", fb_name)
+                STATE.map_gpx_name = tname
+                STATE.map_gpx_pts = pts
+                STATE.map_gpx_raw_cnt = raw_cnt
+                STATE.map_gpx_dist_m = dist_m
+                if pts:
+                    STATE.map_name = tname
+                    STATE.map_lat = float(pts[0][0])
+                    STATE.map_lon = float(pts[0][1])
+                    STATE.map_query_input = f"{STATE.map_lat:.5f}, {STATE.map_lon:.5f}"
+                    STATE.map_form_rev += 1
+                km_s = f"{dist_m}m" if dist_m < 1000 else f"{dist_m / 1000.0:.2f}km"
+                set_status(f"已解析 GPX「{tname}」({km_s} · 抽稀 {len(pts)} 点)", "ok")
+            except Exception as e:
+                set_status(f"GPX 解析失败: {e}", "err")
+            rerender()
+            return ""
+
+        if eid == "action:push_map_gpx":
+            await push_map_gpx_current()
+            return ""
+
+        if eid.startswith("action:map_nav_mode:"):
+            if STATE.tx_job is None and STATE.ebook_job is None and not STATE.map_busy:
+                STATE.map_nav_mode = normalize_nav_mode(eid.split(":")[-1])
+                STATE.map_nav_plan = None
+                ml = {"foot": "步行导航", "bike": "骑行导航", "car": "驾车导航"}.get(STATE.map_nav_mode, "步行导航")
+                set_status(f"导航出行方式已切换为「{ml}」", "info")
+                rerender()
+            return ""
+
+        if eid == "action:plan_map_nav":
+            await plan_map_nav_current()
+            return ""
+
+        if eid.startswith("action:map_nav_pick:"):
+            if isinstance(STATE.map_nav_plan, dict):
+                rts = STATE.map_nav_plan.get("routes")
+                if isinstance(rts, list) and rts:
+                    try:
+                        p_idx = max(0, min(len(rts) - 1, int(eid.split(":")[-1])))
+                    except Exception:
+                        p_idx = 0
+                    sel = rts[p_idx]
+                    STATE.map_nav_plan["selectedIdx"] = p_idx
+                    STATE.map_nav_plan["totalDistM"] = sel.get("totalDistM")
+                    STATE.map_nav_plan["totalDurS"] = sel.get("totalDurS")
+                    STATE.map_nav_plan["pts"] = sel.get("pts")
+                    STATE.map_nav_plan["steps"] = sel.get("steps")
+                    STATE.map_nav_plan["isOfflineDirect"] = bool(sel.get("isOfflineDirect"))
+                    set_status(f"已选默认蓝线：{sel.get('label', f'方案{p_idx + 1}')}（{sel.get('via', '')}）", "info")
+                    rerender()
+            return ""
+
+        if eid == "action:push_map_nav":
+            await push_map_nav_current()
             return ""
 
         if eid == "action:cancel_tx":

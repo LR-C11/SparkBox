@@ -434,7 +434,7 @@ await test("Vela component & layout safety: plain data Object on components, no 
   const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   assert.equal(WATCH_PKG_NAME, manifest.package, "AstroBox WATCH_PKG_NAME must match src/manifest.json package")
   const manifestRoutes = Object.keys(manifest.router.pages)
-  assert.equal(manifestRoutes.length, 95, `Expected 95 independent routes, got ${manifestRoutes.length}`)
+  assert.equal(manifestRoutes.length, 98, `Expected 98 independent routes, got ${manifestRoutes.length}`)
   for (const [route, cfg] of Object.entries(manifest.router.pages)) {
     assert.ok(cfg.component, `Missing component for ${route}`)
     assert.notEqual(cfg.component, "index", `Semantic naming violated: ${route} uses index.ux`)
@@ -443,8 +443,8 @@ await test("Vela component & layout safety: plain data Object on components, no 
   }
 })
 
-// 11. Compiled 95-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
-await test("Compiled Vela runtime smoke test: 95 independent pages + calculator & collab interaction", () => {
+// 11. Compiled 98-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
+await test("Compiled Vela runtime smoke test: 98 independent pages + calculator & collab interaction", () => {
   if (!fs.existsSync(path.join("build", "manifest.json"))) return
   const manifest = JSON.parse(fs.readFileSync(path.join("build", "manifest.json"), "utf8"))
   const mockRequire = () => ({
@@ -561,7 +561,9 @@ await test("Compiled Vela runtime smoke test: 95 independent pages + calculator 
     {label: "ai-audit", route: "pages/ai-audit", params: {}},
     {label: "vocab-study", route: "pages/vocab-study", params: {mode: "study"}},
     {label: "pight-game", route: "pages/pight-game", params: {}},
-    {label: "pight-guide", route: "pages/pight-guide", params: {}}
+    {label: "pight-guide", route: "pages/pight-guide", params: {}},
+    {label: "map-nav", route: "pages/map-nav", params: {}},
+    {label: "map-menu", route: "pages/map-menu", params: {}}
   ]
   let m
   const seenToolRoutes = new Set()
@@ -573,7 +575,7 @@ await test("Compiled Vela runtime smoke test: 95 independent pages + calculator 
     seenToolRoutes.add(route)
     targets.push({label: m[1], route, params})
   }
-  assert.equal(targets.length, 95, `Expected 95 total targets (5 shell + 72 tools + 12 collab/imaball + 3 ai subpages + 1 vocab-study + 2 pight subpages), got ${targets.length}`)
+  assert.equal(targets.length, 98, `Expected 98 total targets (5 shell + 73 tools + 12 collab/imaball + 3 ai subpages + 1 vocab-study + 2 pight subpages + 2 map subpages), got ${targets.length}`)
 
   const oversized = []
   let jscModeCount = 0
@@ -654,10 +656,10 @@ await test("Compiled Vela runtime smoke test: 95 independent pages + calculator 
     if (typeof def.onDestroy === "function") def.onDestroy.call(vm)
   }
   if (jscModeCount > 0) {
-    assert.equal(jscModeCount, 95, `Expected all 95 pages compiled to .jsc, got ${jscModeCount}`)
+    assert.equal(jscModeCount, 98, `Expected all 98 pages compiled to .jsc, got ${jscModeCount}`)
     assert.ok(fs.existsSync(path.join("build", "app.jsc")), "Missing compiled build/app.jsc")
   } else {
-    assert.equal(jsModeCount, 95, `Expected all 95 pages compiled to .js, got ${jsModeCount}`)
+    assert.equal(jsModeCount, 98, `Expected all 98 pages compiled to .js, got ${jsModeCount}`)
   }
   assert.equal(oversized.length, 0, "Oversized page bundles (OOM risk!):\n" + oversized.join("\n"))
 })
@@ -1036,10 +1038,10 @@ await test("Onboarding guide, User Agreement & Privacy Policy mandatory clauses 
   const sSrc = fs.readFileSync(path.join("src", "pages", "settings", "settings.ux"), "utf8")
   const stSrc = fs.readFileSync(path.join("src", "common", "utils", "storage.js"), "utf8")
 
-  // Shared policy version bumped to >= 3 so existing v1.0/v1.1 users must re-consent
-  assert.ok(POLICY_VERSION >= 3, `Expected POLICY_VERSION >= 3 for updated policy re-consent, got ${POLICY_VERSION}`)
-  assert.equal(POLICY_VER_TEXT, "v1.2")
-  assert.equal(POLICY_UPDATED_DATE, "2026-12-19")
+  // Shared policy version bumped to >= 4 so existing v1.0-v1.2 users must re-consent
+  assert.ok(POLICY_VERSION >= 4, `Expected POLICY_VERSION >= 4 for updated policy re-consent, got ${POLICY_VERSION}`)
+  assert.equal(POLICY_VER_TEXT, "v1.3")
+  assert.equal(POLICY_UPDATED_DATE, "2026-12-25")
 
   // Storage & Home first-launch + policy-update redirect gate + triple-layer persistence
   const psSrc = fs.readFileSync(path.join("src", "common", "utils", "policy-store.js"), "utf8")
@@ -1095,7 +1097,14 @@ await test("Onboarding guide, User Agreement & Privacy Policy mandatory clauses 
     "只会发送给",
     "Agent 权限管理",
     "fallbackVer",
-    "app.terminate"
+    "app.terminate",
+    "相册数据",
+    "地图数据",
+    "所有数据均仅保存在本地",
+    "第三方地图服务商",
+    "若您不同意",
+    "不使用该功能",
+    "LOCATION"
   ]
   for (const c of requiredClauses) {
     assert.ok(wSrc.includes(c), `welcome.ux missing mandatory clause: ${c}`)
@@ -1212,13 +1221,13 @@ await test("Vela 4 scroll layout safety (no stack inside scroll, flex-shrink: 0,
   )
 })
 
-// 27. v1.0.68 Regression Gate: Header 1:1 Assets, Ebook Persistence, Vibrator Sequencer & Back-Scroll Preservation
-await test("v1.0.68 fixes: version bump, 1:1 native header fade/glow, ebook triple-layer persistence, multi-pulse vibrator, scroll-keep", () => {
+// 27. v1.0.69 Regression Gate: Header 1:1 Assets, Ebook Persistence, Vibrator Sequencer & Back-Scroll Preservation
+await test("v1.0.69 fixes: version bump, 1:1 native header fade/glow, ebook triple-layer persistence, multi-pulse vibrator, scroll-keep", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"))
-  assert.equal(manifest.versionName, "1.0.68")
-  assert.equal(manifest.versionCode, 168)
-  assert.equal(pkg.version, "1.0.68")
+  assert.equal(manifest.versionName, "1.0.69")
+  assert.equal(manifest.versionCode, 169)
+  assert.equal(pkg.version, "1.0.69")
 
   // 1:1 native 480px PNG dimensions for fade_top (480x112), bg_glow_top (480x210), fade_bottom (480x36)
   const checkPng = (name, w, h) => {
@@ -1379,12 +1388,12 @@ await test("Album store, page/route/icon, storage settings breakdown/cleanup, an
     "storage.ux must display album storage row and cleanup button"
   )
 
-  // Verify AstroBox plugin v1.0.31 enforces >= 1.0.68 (versionCode >= 168)
+  // Verify AstroBox plugin v1.0.32 enforces >= 1.0.68 (versionCode >= 168) for album
   const pluginManifest = JSON.parse(fs.readFileSync(path.join("astrobox-plugin", "manifest.json"), "utf8"))
-  assert.equal(pluginManifest.version, "1.0.31")
+  assert.equal(pluginManifest.version, "1.0.32")
   const pySrc = fs.readFileSync(path.join("astrobox-plugin", "src", "app.py"), "utf8")
   assert.ok(
-    pySrc.includes('PLUGIN_VERSION = "1.0.31"') &&
+    pySrc.includes('PLUGIN_VERSION = "1.0.32"') &&
       pySrc.includes("MIN_ALBUM_VERSION_TUPLE = (1, 0, 68)") &&
       pySrc.includes("MIN_ALBUM_VERSION_CODE = 168") &&
       pySrc.includes("def check_album_sync_eligible") &&
@@ -1393,6 +1402,183 @@ await test("Album store, page/route/icon, storage settings breakdown/cleanup, an
     "astrobox-plugin/src/app.py must gate album import to >= 1.0.68 (code 168) and call prepare_watch_image"
   )
   assert.ok(fs.existsSync(path.join("astrobox-plugin", "src", "img_codec.py")), "astrobox-plugin/src/img_codec.py must exist")
+})
+
+// 30. Online + Offline Dual-Mode Map (腕上地图), China GCJ-02, @system.fetch + @system.geolocation, GPX & 1.0.69+ Gate
+await test("Online/Offline Map core math, GCJ-02 China datum, zero-key Amap/OSM URLs, storage cleanup & AstroBox 1.0.69+ gate", async () => {
+  const {
+    wgs84ToGcj02,
+    gcj02ToWgs84,
+    latLonToWorldPx,
+    worldPxToLatLon,
+    latLonToTile,
+    haversineMeters,
+    buildTileUrl,
+    sampleTrackBeads
+  } = await import("../src/common/utils/map-core.js")
+
+  // 1. WGS-84 <-> GCJ-02 China offset & round-trip accuracy (Beijing Tiananmen)
+  const gcj = wgs84ToGcj02(39.9087, 116.3975)
+  assert.ok(gcj.lat > 39.9087 && gcj.lon > 116.3975, "Beijing GCJ-02 must apply positive NE China datum offset")
+  const back = gcj02ToWgs84(gcj.lat, gcj.lon)
+  assert.ok(Math.abs(back.lat - 39.9087) < 0.0001 && Math.abs(back.lon - 116.3975) < 0.0001, "GCJ-02 -> WGS-84 inverse must round-trip cleanly")
+  // Outside China (London) must remain untouched
+  const lonOut = wgs84ToGcj02(51.5074, -0.1278)
+  assert.equal(lonOut.lat, 51.5074)
+  assert.equal(lonOut.lon, -0.1278)
+
+  // 2. Web Mercator pixel round-trip & tile index
+  const wp = latLonToWorldPx(31.2304, 121.4737, 14)
+  const ll = worldPxToLatLon(wp.x, wp.y, 14)
+  assert.ok(Math.abs(ll.lat - 31.2304) < 0.0001 && Math.abs(ll.lon - 121.4737) < 0.0001)
+  const ct = latLonToTile(39.9087, 116.3975, 14)
+  assert.ok(ct.tx > 13000 && ct.ty > 6000)
+
+  // 3. Haversine distance (Beijing -> Shanghai ~ 1068 km)
+  const bjSh = haversineMeters(39.9087, 116.3975, 31.2304, 121.4737)
+  assert.ok(bjSh > 1050000 && bjSh < 1090000, `Unexpected Beijing-Shanghai distance: ${bjSh}`)
+
+  // 4. Zero-API-key Mainland China tile URLs (no paid key query params)
+  const amapUrl = buildTileUrl("amap", 14, ct.tx, ct.ty)
+  const satUrl = buildTileUrl("amap_sat", 14, ct.tx, ct.ty)
+  const osmUrl = buildTileUrl("osm", 14, ct.tx, ct.ty)
+  assert.ok(amapUrl.includes("is.autonavi.com/appmaptile") && !amapUrl.includes("key="))
+  assert.ok(satUrl.includes("is.autonavi.com/appmaptile") && satUrl.includes("style=6"))
+  assert.ok(osmUrl.includes("tile.openstreetmap.org/14/"))
+
+  // 5. GPX route bead projection
+  const gpxRes = sampleTrackBeads(
+    [
+      [39.9087, 116.3975],
+      [39.9107, 116.4005],
+      [39.9137, 116.4045]
+    ],
+    39.9107,
+    116.4005,
+    15,
+    336,
+    480,
+    "amap",
+    40
+  )
+  assert.ok(gpxRes.beads.length >= 4 && gpxRes.startPt && gpxRes.endPt, "GPX track beads and start/end tags must project onto screen")
+
+  // 6. Manifest geolocation permission/feature, pages/map route, 50x50 icon, registry
+  const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
+  assert.ok(manifest.router.pages["pages/map"], "manifest.json must register pages/map")
+  assert.ok(manifest.features.some((f) => f.name === "system.geolocation"), "manifest.json must declare system.geolocation")
+  assert.ok(manifest.features.some((f) => f.name === "system.fetch"), "manifest.json must declare system.fetch")
+  assert.ok(
+    Array.isArray(manifest.permissions) && manifest.permissions.some((p) => p.name === "hapjs.permission.LOCATION"),
+    "manifest.json must declare hapjs.permission.LOCATION"
+  )
+  const mapIcon = fs.readFileSync(path.join("src", "common", "icons", "t_map.png"))
+  assert.equal(mapIcon.readUInt32BE(16), 50)
+  assert.equal(mapIcon.readUInt32BE(20), 50)
+  const regSrc = fs.readFileSync(path.join("src", "common", "registry.js"), "utf8")
+  assert.ok(regSrc.includes('id: "map"') && regSrc.includes('/pages/map') && regSrc.includes('/common/icons/t_map.png'))
+
+  // 7. Watch map page, map-menu page, map-store (@system.fetch), lightweight map-sync-store & interconnect-map
+  const mapUx = fs.readFileSync(path.join("src", "pages", "map", "map.ux"), "utf8")
+  const mapMenuUx = fs.readFileSync(path.join("src", "pages", "map-menu", "map-menu.ux"), "utf8")
+  assert.ok(
+    mapUx.includes("@system.geolocation") &&
+      mapUx.includes("fetchTileViaSystemFetch") &&
+      mapUx.includes("requestMapTileFromPlugin") &&
+      mapUx.includes("sampleRouteLine") &&
+      mapUx.includes("fitRouteBounds") &&
+      mapUx.includes("route-blue-seg") &&
+      mapUx.includes("route-alt-seg") &&
+      mapUx.includes("/pages/map-menu") &&
+      mapUx.includes("onBackPress") &&
+      mapMenuUx.includes("exportMapGpsToPlugin") &&
+      mapMenuUx.includes("switchNavPhase"),
+    "map.ux & map-menu.ux must integrate geolocation, @system.fetch, plugin tile relay, GPS export, continuous blue/alt route lines, bounds fit, and back handling"
+  )
+  const mapStoreSrc = fs.readFileSync(path.join("src", "common", "utils", "map-store.js"), "utf8")
+  assert.ok(mapStoreSrc.includes("@system.fetch") && mapStoreSrc.includes('responseType: "file"') && mapStoreSrc.includes('responseType: "arraybuffer"'))
+  assert.ok(fs.existsSync(path.join("src", "common", "utils", "map-sync-store.js")))
+  assert.ok(fs.existsSync(path.join("src", "common", "utils", "interconnect-map.js")))
+
+  // 8. Storage audit & Storage Settings UI breakdown/cleanup for offline map
+  const auditSrc = fs.readFileSync(path.join("src", "common", "utils", "storage-audit.js"), "utf8")
+  assert.ok(
+    auditSrc.includes("MAP_STORAGE_KEYS") &&
+      auditSrc.includes('"/mt_"') &&
+      auditSrc.includes("mapBytes") &&
+      auditSrc.includes("mapTileCount") &&
+      auditSrc.includes("export function clearMapOnly"),
+    "storage-audit.js must audit map tile files & keys and export clearMapOnly"
+  )
+  const storageUx = fs.readFileSync(path.join("src", "pages", "storage", "storage.ux"), "utf8")
+  assert.ok(
+    storageUx.includes("离线地图") &&
+      storageUx.includes("清理离线地图") &&
+      storageUx.includes("clearMapOnly") &&
+      storageUx.includes("mapStr"),
+    "storage.ux must display offline map cache row and cleanup button"
+  )
+
+  // 9. AstroBox plugin v1.0.32 map helper, >= 1.0.69 (versionCode >= 169) gate & multi-route preview relay
+  const pySrc = fs.readFileSync(path.join("astrobox-plugin", "src", "app.py"), "utf8")
+  assert.ok(
+    pySrc.includes("MIN_MAP_VERSION_TUPLE = (1, 0, 69)") &&
+      pySrc.includes("MIN_MAP_VERSION_CODE = 169") &&
+      pySrc.includes("def check_map_sync_eligible") &&
+      pySrc.includes("async def handle_watch_map_tile_pull") &&
+      pySrc.includes("async def handle_watch_map_search_pull") &&
+      pySrc.includes("async def handle_watch_map_route_pull") &&
+      pySrc.includes("async def plan_map_nav_current") &&
+      pySrc.includes("async def push_map_pack_current") &&
+      pySrc.includes("async def push_map_nav_current") &&
+      pySrc.includes("async def push_map_gpx_current") &&
+      pySrc.includes("alternatives=true"),
+    "astrobox-plugin/src/app.py must gate map sync to >= 1.0.69 (169) and implement tile/search/multi-route preview relay, offline pack & GPX push"
+  )
+  assert.ok(fs.existsSync(path.join("astrobox-plugin", "src", "map_helper.py")), "astrobox-plugin/src/map_helper.py must exist")
+
+  // 10. Destination Search, Multi-Route Blue-Line Preview & Turn-by-Turn Navigation (Circle/Rect/Pill UI)
+  assert.ok(manifest.router.pages["pages/map-nav"], "manifest.json must register pages/map-nav")
+  const navUx = fs.readFileSync(path.join("src", "pages", "map-nav", "map-nav.ux"), "utf8")
+  assert.ok(
+    navUx.includes("openGlassIme") &&
+      navUx.includes("searchPlacesViaFetch") &&
+      navUx.includes("fetchRouteViaFetch") &&
+      navUx.includes("requestMapSearchFromPlugin") &&
+      navUx.includes("requestMapRouteFromPlugin") &&
+      navUx.includes("buildOfflineDirectNav") &&
+      navUx.includes('"preview"') &&
+      navUx.includes("@media screen and (shape: circle)") &&
+      navUx.includes("@media screen and (shape: pill-shaped)"),
+    "map-nav.ux must support glass IME, fetch + plugin relay search/routing, preview-first flow, offline compass fallback, and Circle/Pill layouts"
+  )
+  assert.ok(
+    mapUx.includes("nav-banner") &&
+      mapUx.includes("evaluateNavProgress") &&
+      mapUx.includes("selectPreviewRoute") &&
+      mapUx.includes("startActiveNavigation") &&
+      mapUx.includes("backToRoutePreview") &&
+      mapUx.includes("openNavPlanner") &&
+      mapUx.includes("stopNavigation") &&
+      mapUx.includes("@media screen and (shape: circle)") &&
+      mapUx.includes(".prev-bottom") &&
+      mapUx.includes(".nav-top"),
+    "map.ux must include route preview multi-route selector, continuous blue line, turn-by-turn banner, and Circle watch HUD layout"
+  )
+  const navSrc = fs.readFileSync(path.join("src", "common", "utils", "map-nav-core.js"), "utf8")
+  const navJsSrc = fs.readFileSync(path.join("src", "common", "utils", "map-nav.js"), "utf8")
+  assert.ok(
+    navSrc.includes("evaluateNavProgress") &&
+      navSrc.includes("normalizeNavPlan") &&
+      navSrc.includes("selectNavRoute") &&
+      navSrc.includes("buildOfflineDirectNav") &&
+      navSrc.includes("relativeTurnHint") &&
+      navJsSrc.includes("routing.openstreetmap.de") &&
+      navJsSrc.includes("router.project-osrm.org") &&
+      navJsSrc.includes("alternatives=true") &&
+      navJsSrc.includes("parseOsrmResponse"),
+    "map-nav-core.js & map-nav.js must implement free zero-key multi-route OSRM routing, preview/select state, turn-by-turn evaluation, and offline compass nav"
+  )
 })
 
 console.log(`\nALL ${passed} TESTS PASSED!`)

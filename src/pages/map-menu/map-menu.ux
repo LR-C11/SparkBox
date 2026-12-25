@@ -1,0 +1,573 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+
+    <!-- 1. 地图菜单与设置 -->
+    <scroll if="{{view === 'menu'}}" class="scroll-clear" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="btn-primary mb-8" onclick="openNavPlanner">
+          <text class="btn-text">搜索目的地与查看路线</text>
+        </div>
+
+        <div if="{{navPhase !== 'none'}}" class="row-between mb-8">
+          <div class="btn-secondary flex-1 mr-6" onclick="openStepsLocal">
+            <text class="btn-text">路线步骤</text>
+          </div>
+          <div class="btn-danger flex-1" onclick="clearRouteAction">
+            <text class="btn-text">{{ navPhase === 'active' ? '结束导航' : '取消路线' }}</text>
+          </div>
+        </div>
+
+        <div class="card">
+          <text class="text-sm text-blue">当前坐标与状态</text>
+          <text class="text-md mt-6">{{ coordText }}</text>
+          <text class="text-xs mt-4">缩放 Z{{ zoom }} · 比例尺 {{ scaleLabel }} · 朝向 {{ headingTxt }}</text>
+          <text class="text-xs mt-4">本地缓存 {{ cachedCount }} 张瓦片 · 插件{{ pluginConn ? "已连接" : "未连接" }}</text>
+        </div>
+
+        <text class="section-label">图层来源（免 Key 大陆直连）</text>
+        <div class="row-wrap">
+          <div
+            class="chip {{src === s.id ? 'chip-active' : ''}}"
+            for="{{s in sources}}"
+            tid="id"
+            onclick="selectSource(s.id)"
+          >
+            <text class="chip-text">{{ s.label }}</text>
+          </div>
+        </div>
+
+        <text class="section-label">联网与离线模式</text>
+        <div class="row-wrap">
+          <div
+            class="chip {{netMode === m.id ? 'chip-active' : ''}}"
+            for="{{m in netModes}}"
+            tid="id"
+            onclick="selectNetMode(m.id)"
+          >
+            <text class="chip-text">{{ m.label }}</text>
+          </div>
+        </div>
+
+        <text class="section-label">GPS 定位与互联</text>
+        <div class="card-row" onclick="locateOnMap">
+          <div class="col flex-1">
+            <text class="text-md">立即 GPS 定位</text>
+            <text class="text-xs mt-4">{{ gpsSummary }}</text>
+          </div>
+          <text class="text-sm text-blue">定位</text>
+        </div>
+
+        <div class="card-row" onclick="toggleFollowGps">
+          <div class="col flex-1">
+            <text class="text-md">GPS 实时追踪</text>
+            <text class="text-xs mt-4">持续更新蓝点并自动跟随</text>
+          </div>
+          <text class="text-md {{followGps ? 'text-green' : 'text-sm'}}">{{ followGps ? "开启" : "关闭" }}</text>
+        </div>
+
+        <div class="card-row" onclick="addCenterPin">
+          <div class="col flex-1">
+            <text class="text-md">收藏当前地图中心</text>
+            <text class="text-xs mt-4">保存为标点，方便查看路线</text>
+          </div>
+          <text class="text-sm text-blue">标点</text>
+        </div>
+
+        <div class="card-row" onclick="sendGpsToPluginAction">
+          <div class="col flex-1">
+            <text class="text-md">同步坐标到插件</text>
+            <text class="text-xs mt-4">便于在 AstroBox 下载离线包或规划路线</text>
+          </div>
+          <text class="text-sm text-blue">发送</text>
+        </div>
+
+        <text class="section-label">离线数据与标点</text>
+        <div class="card-row" onclick="openSubView('packs')">
+          <div class="col flex-1">
+            <text class="text-md">离线区域包 ({{ packs.length }})</text>
+            <text class="text-xs mt-4">从 AstroBox 插件批量同步的离线区域</text>
+          </div>
+          <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+        </div>
+
+        <div class="card-row" onclick="openSubView('pins')">
+          <div class="col flex-1">
+            <text class="text-md">收藏标点 ({{ pins.length }})</text>
+            <text class="text-xs mt-4">快速跳转并测算直线距离</text>
+          </div>
+          <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+        </div>
+
+        <div class="card-row" onclick="openSubView('tracks')">
+          <div class="col flex-1">
+            <text class="text-md">GPX 轨迹 ({{ tracks.length }})</text>
+            <text class="text-xs mt-4">{{ activeTrackName ? "当前显示：" + activeTrackName : "在地图上叠加徒步/骑行路线" }}</text>
+          </div>
+          <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+        </div>
+
+        <div class="btn-secondary mt-8" onclick="openSyncPage">
+          <text class="btn-text">前往 AstroBox 同步中心</text>
+        </div>
+        <div class="btn-secondary mt-8" onclick="openStoragePage">
+          <text class="btn-text">离线地图缓存管理 ({{ cachedCount }} 瓦片)</text>
+        </div>
+      </div>
+    </scroll>
+
+    <!-- 2. 逐段路线步骤列表 -->
+    <scroll if="{{view === 'steps'}}" class="scroll-clear" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div class="card">
+          <text class="text-md">目的地：{{ navDestName }}</text>
+          <text class="text-xs mt-4">{{ navSummary }}</text>
+          <div class="row-between mt-10">
+            <div if="{{navPhase === 'preview'}}" class="btn-primary flex-1 mr-6" onclick="switchNavPhase('active')">
+              <text class="btn-sm-text">开始导航</text>
+            </div>
+            <div if="{{navPhase === 'active'}}" class="btn-secondary flex-1 mr-6" onclick="switchNavPhase('preview')">
+              <text class="btn-sm-text">查看路线</text>
+            </div>
+            <div class="btn-danger flex-1" onclick="clearRouteAction">
+              <text class="btn-sm-text">{{ navPhase === 'active' ? '结束导航' : '取消路线' }}</text>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="card {{st.active ? 'card-active' : ''}}"
+          for="{{st in navStepsDisplay}}"
+          tid="id"
+          onclick="jumpToNavStep(st)"
+        >
+          <div class="row-between">
+            <text class="text-md {{st.active ? 'text-blue' : ''}}">{{ st.idx }}. {{ st.turn }}</text>
+            <text class="text-xs">{{ st.distStr }}</text>
+          </div>
+          <text class="text-sm mt-4">{{ st.instr }}</text>
+        </div>
+      </div>
+    </scroll>
+
+    <!-- 3. 离线区域 / 标点 / GPX 统一列表 -->
+    <scroll if="{{view === 'list'}}" class="scroll-clear" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <div if="{{listKind === 'pins'}}" class="btn-primary mb-8" onclick="addCenterPin">
+          <text class="btn-text">收藏当前地图中心</text>
+        </div>
+        <div if="{{listItems.length === 0}}" class="card col-center">
+          <text class="text-md">{{ listEmptyTitle }}</text>
+          <text class="text-xs text-center mt-6">{{ listEmptySub }}</text>
+        </div>
+        <div
+          class="card {{it.active ? 'card-active' : ''}}"
+          for="{{it in listItems}}"
+          tid="id"
+        >
+          <div class="row-between">
+            <div class="col flex-1" onclick="onListItemTap(it)">
+              <text class="text-md">{{ it.title }}</text>
+              <text class="text-xs mt-4">{{ it.sub }}</text>
+            </div>
+            <div class="btn-sm" onclick="onListItemDel(it.id)">
+              <text class="btn-sm-text">删除</text>
+            </div>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="{{subTitle}}" custom-back="{{true}}" onbackclick="onHeaderBack"></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {MAP_MIN_ZOOM, MAP_MAX_ZOOM, MAP_SOURCES, getMapSourceMeta, haversineMeters, formatDistMeters} from "../../common/utils/map-core"
+import {
+  loadMapMeta,
+  saveMapMeta,
+  loadMapPacks,
+  deleteMapPack,
+  loadMapPins,
+  saveMapPin,
+  deleteMapPin,
+  loadMapTracks,
+  deleteMapTrack
+} from "../../common/utils/map-store"
+import {loadActiveNav, saveActiveNav, clearActiveNav, getNavModeMeta, formatEtaSec} from "../../common/utils/map-nav-core"
+import {exportMapGpsToPlugin, isMapPluginConnected, probeMapConnection} from "../../common/utils/interconnect-map"
+
+const NET_MODES = [
+  {id: "auto", label: "自动(Fetch+插件)"},
+  {id: "fetch", label: "仅Fetch直连"},
+  {id: "plugin", label: "仅插件中转"},
+  {id: "offline", label: "纯离线"}
+]
+
+export default {
+  protected: {
+    initView: "menu",
+    coordText: "",
+    zoom: "14",
+    scaleLabel: "200m",
+    headingTxt: "--",
+    cachedCount: "0",
+    gpsSummary: "点击获取当前位置",
+    hasGps: "0",
+    gpsLat: "0",
+    gpsLon: "0",
+    gpsAcc: "0",
+    centerLat: "39.9087",
+    centerLon: "116.3975",
+    navStepIdx: "0"
+  },
+  private: {
+    view: "menu",
+    subTitle: "地图菜单",
+    src: "amap",
+    netMode: "auto",
+    onlineMode: true,
+    followGps: false,
+    pluginConn: false,
+    activeTrackId: "",
+    activeTrackName: "",
+    sources: MAP_SOURCES,
+    netModes: NET_MODES,
+    packs: [],
+    pins: [],
+    tracks: [],
+    listKind: "packs",
+    listItems: [],
+    listEmptyTitle: "",
+    listEmptySub: "",
+    navPhase: "none",
+    navDestName: "",
+    navSummary: "",
+    navStepsDisplay: []
+  },
+
+  onInit() {
+    this._meta = null
+    this._nav = null
+    this._stepIdx = Math.max(0, Number(this.navStepIdx) || 0)
+    this.view = this.initView === "steps" ? "steps" : "menu"
+    this.subTitle = this.view === "steps" ? "路线步骤" : "地图菜单"
+    this.loadData()
+  },
+
+  onShow() {
+    probeMapConnection((ok) => {
+      this.pluginConn = !!ok || isMapPluginConnected()
+    })
+    this.loadData()
+  },
+
+  onDestroy() {
+    triggerGC()
+  },
+
+  onBackPress() {
+    if (this.view === "list") {
+      this.view = "menu"
+      this.subTitle = "地图菜单"
+      return true
+    }
+    if (this.view === "steps" && this.initView !== "steps") {
+      this.view = "menu"
+      this.subTitle = "地图菜单"
+      return true
+    }
+    return false
+  },
+
+  onHeaderBack() {
+    vibrateShort()
+    if (!this.onBackPress()) router.back()
+  },
+
+  loadData() {
+    loadMapMeta((m) => {
+      this._meta = m
+      this.src = getMapSourceMeta(m.src).id
+      this.onlineMode = m.onlineMode !== false
+      this.netMode = m.netMode || (this.onlineMode ? "auto" : "offline")
+      this.followGps = !!m.followGps
+      this.activeTrackId = String(m.activeTrackId || "")
+    })
+    loadActiveNav((nav) => {
+      this._nav = nav
+      if (!nav) {
+        this.navPhase = "none"
+        this.navDestName = ""
+        this.navSummary = ""
+        this.navStepsDisplay = []
+        return
+      }
+      this.navPhase = nav.phase === "active" ? "active" : "preview"
+      this.navDestName = nav.destName
+      const modeLbl = getNavModeMeta(nav.mode).label
+      this.navSummary = `${formatDistMeters(nav.totalDistM)} · ${formatEtaSec(nav.totalDurS)} · ${modeLbl}`
+      const arr = Array.isArray(nav.steps) ? nav.steps : []
+      this.navStepsDisplay = arr.map((st, i) => ({
+        id: "st_" + i,
+        idx: i + 1,
+        lat: st.lat,
+        lon: st.lon,
+        turn: st.turn || "直行",
+        instr: st.instr || "继续前行",
+        distStr: st.distM > 0 ? formatDistMeters(st.distM) : "终点",
+        active: this.navPhase === "active" && i === this._stepIdx
+      }))
+    })
+    loadMapPacks((pks) => {
+      this.packs = pks
+      if (this.view === "list" && this.listKind === "packs") this.refreshListView()
+    })
+    loadMapPins((pns) => {
+      this.pins = pns
+      if (this.view === "list" && this.listKind === "pins") this.refreshListView()
+    })
+    loadMapTracks((tks) => {
+      this.tracks = tks
+      const act = tks.find((x) => x.id === this.activeTrackId)
+      this.activeTrackName = act ? act.name : ""
+      if (this.view === "list" && this.listKind === "tracks") this.refreshListView()
+    })
+  },
+
+  saveMetaPatch(patch, goBackAfter, toastMsg) {
+    loadMapMeta((m) => {
+      const next = Object.assign({}, m, patch || {})
+      saveMapMeta(next, () => {
+        if (toastMsg) showToast(toastMsg)
+        if (goBackAfter) router.back()
+      })
+    })
+  },
+
+  openNavPlanner() {
+    vibrateShort()
+    const useGps = this.hasGps === "1"
+    const lat = useGps ? Number(this.gpsLat) : Number(this.centerLat) || 39.9087
+    const lon = useGps ? Number(this.gpsLon) : Number(this.centerLon) || 116.3975
+    const mode = this._nav && this._nav.mode ? getNavModeMeta(this._nav.mode).id : "foot"
+    router.replace({
+      uri: "/pages/map-nav",
+      params: {
+        fromLat: String(lat),
+        fromLon: String(lon),
+        fromLabel: useGps ? `实时 GPS (${lat.toFixed(3)}, ${lon.toFixed(3)})` : `地图中心 (${lat.toFixed(3)}, ${lon.toFixed(3)})`,
+        initMode: mode
+      }
+    })
+  },
+
+  openStepsLocal() {
+    vibrateShort()
+    this.view = "steps"
+    this.subTitle = this.navPhase === "preview" ? "路线步骤" : "导航步骤"
+  },
+
+  switchNavPhase(phase) {
+    vibrateShort()
+    if (!this._nav) return
+    this._nav.phase = phase === "active" ? "active" : "preview"
+    this._nav.id = "nav_" + Date.now()
+    saveActiveNav(this._nav, () => {
+      showToast(phase === "active" ? "开始实时导航" : "已切回路线预览")
+      router.back()
+    })
+  },
+
+  clearRouteAction() {
+    vibrateShort()
+    const wasActive = this.navPhase === "active"
+    clearActiveNav(() => {
+      showToast(wasActive ? "已结束导航" : "已取消路线预览")
+      router.back()
+    })
+  },
+
+  jumpToNavStep(st) {
+    vibrateShort()
+    if (!st || isNaN(Number(st.lat))) return
+    this.saveMetaPatch({lat: Number(st.lat), lon: Number(st.lon), followGps: false}, true)
+  },
+
+  selectSource(id) {
+    vibrateShort()
+    const meta = getMapSourceMeta(id)
+    this.src = meta.id
+    this.saveMetaPatch({src: meta.id}, true, `已选择 ${meta.label}`)
+  },
+
+  selectNetMode(id) {
+    vibrateShort()
+    this.netMode = id
+    this.onlineMode = id !== "offline"
+    this.saveMetaPatch({netMode: id, onlineMode: this.onlineMode}, false, id === "offline" ? "已切为纯离线模式" : "已更新联网模式")
+  },
+
+  locateOnMap() {
+    vibrateShort()
+    this.saveMetaPatch({pendingCmd: "locate"}, true)
+  },
+
+  toggleFollowGps() {
+    vibrateShort()
+    this.followGps = !this.followGps
+    this.saveMetaPatch({followGps: this.followGps}, false)
+  },
+
+  addCenterPin() {
+    vibrateShort()
+    const idx = this.pins.length + 1
+    saveMapPin(
+      {
+        name: `标点${idx}`,
+        lat: Number(this.centerLat) || 39.9087,
+        lon: Number(this.centerLon) || 116.3975,
+        note: `Z${this.zoom}`
+      },
+      (ok, msg, next) => {
+        if (ok) {
+          this.pins = next
+          if (this.view === "list" && this.listKind === "pins") this.refreshListView()
+        }
+        showToast(msg || (ok ? "已收藏标点" : "保存失败"))
+      }
+    )
+  },
+
+  sendGpsToPluginAction() {
+    vibrateShort()
+    const useGps = this.hasGps === "1"
+    const lat = useGps ? Number(this.gpsLat) : Number(this.centerLat) || 39.9087
+    const lon = useGps ? Number(this.gpsLon) : Number(this.centerLon) || 116.3975
+    exportMapGpsToPlugin(lat, lon, Number(this.gpsAcc) || 0, (ok) => {
+      showToast(ok ? "已发送坐标到 AstroBox 插件" : "发送失败，请确认手机插件已连接")
+    })
+  },
+
+  openSubView(v) {
+    vibrateShort()
+    this.listKind = v
+    this.view = "list"
+    this.subTitle = v === "packs" ? "离线区域包" : v === "pins" ? "收藏标点" : "GPX 轨迹"
+    this.refreshListView()
+  },
+
+  refreshListView() {
+    const k = this.listKind
+    if (k === "packs") {
+      this.listEmptyTitle = "暂无离线区域包"
+      this.listEmptySub = "请在 AstroBox 插件「地图」页同步 3x3 / 5x5 离线包"
+      this.listItems = this.packs.map((pk) => ({
+        id: pk.id,
+        title: pk.name,
+        sub: `Z${pk.z} · ${pk.grid}x${pk.grid} (${pk.tiles} 瓦片)`,
+        active: false
+      }))
+    } else if (k === "pins") {
+      const refLat = this.hasGps === "1" ? Number(this.gpsLat) : Number(this.centerLat) || 39.9087
+      const refLon = this.hasGps === "1" ? Number(this.gpsLon) : Number(this.centerLon) || 116.3975
+      this.listEmptyTitle = "暂无收藏标点"
+      this.listEmptySub = "可收藏地图中心或通过插件推送地点"
+      this.listItems = this.pins.map((pn) => ({
+        id: pn.id,
+        title: pn.name,
+        sub: `距 ${formatDistMeters(haversineMeters(refLat, refLon, pn.lat, pn.lon))} · ${Number(pn.lat).toFixed(4)}, ${Number(pn.lon).toFixed(4)}`,
+        active: false
+      }))
+    } else {
+      this.listEmptyTitle = "暂无 GPX 轨迹"
+      this.listEmptySub = "请在 AstroBox 插件「地图」页导入 .gpx 并推送"
+      this.listItems = this.tracks.map((tk) => ({
+        id: tk.id,
+        title: tk.name,
+        sub: `${formatDistMeters(tk.distM || 0)} · ${Array.isArray(tk.pts) ? tk.pts.length : 0} 点 · ${this.activeTrackId === tk.id ? "显示中" : "点击显示"}`,
+        active: this.activeTrackId === tk.id
+      }))
+    }
+  },
+
+  onListItemTap(it) {
+    vibrateShort()
+    if (!it || !it.id) return
+    if (this.listKind === "packs") {
+      const pk = this.packs.find((x) => x.id === it.id)
+      if (!pk) return
+      const z = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, Number(pk.z) || 14))
+      this.saveMetaPatch({lat: Number(pk.lat), lon: Number(pk.lon), z, src: getMapSourceMeta(pk.src).id, followGps: false}, true, `已打开「${pk.name}」`)
+    } else if (this.listKind === "pins") {
+      const pn = this.pins.find((x) => x.id === it.id)
+      if (!pn) return
+      this.saveMetaPatch({lat: Number(pn.lat), lon: Number(pn.lon), selectedPinId: pn.id, followGps: false}, true)
+    } else {
+      const tk = this.tracks.find((x) => x.id === it.id)
+      if (!tk) return
+      if (this.activeTrackId === tk.id) {
+        this.activeTrackId = ""
+        this.activeTrackName = ""
+        this.saveMetaPatch({activeTrackId: ""}, false, "已隐藏 GPX 轨迹")
+        this.refreshListView()
+        return
+      }
+      this.activeTrackId = tk.id
+      const patch = {activeTrackId: tk.id}
+      if (Array.isArray(tk.pts) && tk.pts.length > 0) {
+        patch.lat = tk.pts[0][0]
+        patch.lon = tk.pts[0][1]
+      }
+      this.saveMetaPatch(patch, true, `已显示轨迹「${tk.name}」`)
+    }
+  },
+
+  onListItemDel(id) {
+    vibrateShort()
+    if (this.listKind === "packs") {
+      deleteMapPack(id, (ok, next) => {
+        this.packs = next
+        this.refreshListView()
+        showToast("已删除区域记录")
+      })
+    } else if (this.listKind === "pins") {
+      deleteMapPin(id, (ok, next) => {
+        this.pins = next
+        this.refreshListView()
+        showToast("已删除标点")
+      })
+    } else {
+      deleteMapTrack(id, (ok, next) => {
+        this.tracks = next
+        if (this.activeTrackId === id) {
+          this.activeTrackId = ""
+          this.saveMetaPatch({activeTrackId: ""}, false)
+        }
+        this.refreshListView()
+        showToast("已删除轨迹")
+      })
+    }
+  },
+
+  openSyncPage() {
+    vibrateShort()
+    router.push({uri: "/pages/sync"})
+  },
+
+  openStoragePage() {
+    vibrateShort()
+    router.push({uri: "/pages/storage"})
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+</style>

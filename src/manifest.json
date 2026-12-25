@@ -1,12 +1,17 @@
 {
   "package": "com.lrc.sparkbox",
   "name": "SparkBox",
-  "versionName": "1.0.68",
-  "versionCode": 168,
+  "versionName": "1.0.69",
+  "versionCode": 169,
   "minPlatformVersion": 1000,
   "icon": "/common/logo.png",
   "deviceTypeList": [
     "watch"
+  ],
+  "permissions": [
+    {
+      "name": "hapjs.permission.LOCATION"
+    }
   ],
   "features": [
     {
@@ -41,6 +46,9 @@
     },
     {
       "name": "system.fetch"
+    },
+    {
+      "name": "system.geolocation"
     },
     {
       "name": "system.app"
@@ -435,6 +443,18 @@
       "pages/ai-audit": {
         "component": "ai-audit",
         "path": "/pages/ai-audit"
+      },
+      "pages/map": {
+        "component": "map",
+        "path": "/pages/map"
+      },
+      "pages/map-nav": {
+        "component": "map-nav",
+        "path": "/pages/map-nav"
+      },
+      "pages/map-menu": {
+        "component": "map-menu",
+        "path": "/pages/map-menu"
       }
     }
   },

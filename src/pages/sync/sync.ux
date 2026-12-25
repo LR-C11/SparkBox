@@ -28,7 +28,7 @@
           <text class="text-sm text-blue">AstroBox 插件同步</text>
           <text class="text-xs mt-6 guide-line">1. 在手机或电脑端 AstroBox 导入 SparkBox 插件 (.abp)</text>
           <text class="text-xs mt-4 guide-line">2. 确认包名 com.lrc.sparkbox 已连接</text>
-          <text class="text-xs mt-4 guide-line">3. 支持推送：便签、歌词长文、电子书、相册、课表、打卡、目标日、生码、TOTP、资讯</text>
+          <text class="text-xs mt-4 guide-line">3. 支持推送：便签、歌词长文、电子书、相册、离线地图与GPX、课表、打卡、目标日、生码、TOTP、资讯</text>
         </div>
 
         <div class="row-between mt-8 full-w">

@@ -5,11 +5,17 @@ import router from "@system.router"
 import {getDeviceProfile, initDeviceProfile} from "./device"
 import {getJson, setJson} from "./storage"
 import {saveAlbumPhotoFromBase64} from "./album-store"
+import {loadMapMeta, saveMapMeta, saveMapTileFromBase64, saveMapPackMeta, saveMapPin, saveMapTrack} from "./map-sync-store"
 
 let ebookHandler = null
+let mapSyncListener = null
 let ebookRouteAt = 0
 let backupSending = false
 let backupTimer = null
+
+export function setMapSyncListener(fn) {
+  mapSyncListener = typeof fn === "function" ? fn : null
+}
 
 export function registerEbookHandler(fn) {
   ebookHandler = typeof fn === "function" ? fn : null
@@ -346,14 +352,14 @@ function getAppVersionInfo() {
     const info = app && typeof app.getInfo === "function" ? app.getInfo() : null
     if (info && typeof info === "object") {
       return {
-        ver: String(info.versionName || "1.0.68"),
-        verCode: Number(info.versionCode) || 168
+        ver: String(info.versionName || "1.0.69"),
+        verCode: Number(info.versionCode) || 169
       }
     }
   } catch (e) {
     // ignore
   }
-  return {ver: "1.0.68", verCode: 168}
+  return {ver: "1.0.69", verCode: 169}
 }
 
 function buildHelloFields() {
@@ -363,7 +369,7 @@ function buildHelloFields() {
     app: "SparkBox",
     ver: vInfo.ver,
     verCode: vInfo.verCode,
-    cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee,ai,album",
+    cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee,ai,album,map",
     model: prof && prof.info ? prof.info.model : "Vela",
     shape: prof ? prof.shape : "rect",
     width: prof ? prof.width : 0,
@@ -610,6 +616,14 @@ export function sendRemoteCommand(cmd, cb) {
 
 export function requestFeedSync(cb) {
   return sendPacket({op: "pull", kind: "feed"}, cb)
+}
+
+export function requestMapTileFromPlugin(src, z, x, y, cb) {
+  return sendPacket({op: "pull", kind: "map_tile", src: String(src || "amap"), z: Math.round(Number(z) || 14), x: Math.round(Number(x) || 0), y: Math.round(Number(y) || 0)}, cb)
+}
+
+export function exportMapGpsToPlugin(lat, lon, acc, cb) {
+  return sendPacket({op: "map_gps", lat: Number(Number(lat).toFixed(6)), lon: Number(Number(lon).toFixed(6)), acc: Math.round(Number(acc) || 0)}, cb)
 }
 
 export function exportNoteToPhone(note, cb) {
@@ -891,9 +905,13 @@ function handleIncomingRaw(raw) {
       chunkSessions[tx] = {
         kind: incomingKind,
         title: msg.title || kindLabel(incomingKind),
-        ext: String(msg.ext || (incomingKind === "album" ? "jpg" : "txt")).slice(0, 10),
+        ext: String(msg.ext || (incomingKind === "album" || incomingKind === "map_tile" ? "jpg" : "txt")).slice(0, 10),
         w: Number(msg.w) || 0,
         h: Number(msg.h) || 0,
+        src: msg.src ? String(msg.src).slice(0, 12) : "amap",
+        z: msg.z !== undefined ? Number(msg.z) : 0,
+        x: msg.x !== undefined ? Number(msg.x) : -1,
+        y: msg.y !== undefined ? Number(msg.y) : -1,
         total,
         parts: new Array(total),
         received: 0,
@@ -905,12 +923,16 @@ function handleIncomingRaw(raw) {
     const sess = chunkSessions[tx]
     if (sess.committing) return
     sess.updatedAt = Date.now()
-    // Backfill title/ext/dimensions if seq === 0 arrived out-of-order after seq > 0
+    // Backfill title/ext/dimensions/tile coords if seq === 0 arrived out-of-order after seq > 0
     if (seq === 0) {
       if (msg.title) sess.title = String(msg.title)
       if (msg.ext) sess.ext = String(msg.ext).slice(0, 10)
       if (msg.w) sess.w = Number(msg.w) || 0
       if (msg.h) sess.h = Number(msg.h) || 0
+      if (msg.src) sess.src = String(msg.src).slice(0, 12)
+      if (msg.z !== undefined) sess.z = Number(msg.z)
+      if (msg.x !== undefined) sess.x = Number(msg.x)
+      if (msg.y !== undefined) sess.y = Number(msg.y)
     }
 
     if (sess.parts[seq] === undefined) {
@@ -939,6 +961,8 @@ function handleIncomingRaw(raw) {
     let parsedData = fullText
     if (sess.kind === "album") {
       parsedData = {b64: fullText, ext: sess.ext || "jpg", w: sess.w || 0, h: sess.h || 0}
+    } else if (sess.kind === "map_tile") {
+      parsedData = {b64: fullText, ext: sess.ext || "jpg", src: sess.src || "amap", z: sess.z, x: sess.x, y: sess.y}
     } else if (sess.kind !== "lyrics" && sess.kind !== "note" && sess.kind !== "ebook") {
       try {
         parsedData = JSON.parse(fullText)
@@ -962,7 +986,7 @@ function handleIncomingRaw(raw) {
   }
 }
 
-const KIND_LABELS = {note: "便签", lyrics: "长文", ebook: "电子书", album: "相册", timetable: "课表", target: "目标日", code: "快捷码", totp: "口令", habit: "打卡", feed: "资讯", passbox: "票夹", todo: "待办", fx: "汇率", flashcards: "词卡", marquee: "弹幕", ai_cfg: "AI配置", ai_skills: "AI Skills", ai_memory: "AI 记忆", restore: "还原"}
+const KIND_LABELS = {note: "便签", lyrics: "长文", ebook: "电子书", album: "相册", map_tile: "地图瓦片", map_pack: "离线地图", map_pin: "地图标点", map_gpx: "GPX轨迹", map_loc: "地图定位", map_nav: "地图导航", timetable: "课表", target: "目标日", code: "快捷码", totp: "口令", habit: "打卡", feed: "资讯", passbox: "票夹", todo: "待办", fx: "汇率", flashcards: "词卡", marquee: "弹幕", ai_cfg: "AI配置", ai_skills: "AI Skills", ai_memory: "AI 记忆", restore: "还原"}
 function kindLabel(k) {
   return KIND_LABELS[k] || "内容"
 }
@@ -1049,6 +1073,94 @@ function applyIncomingPayload(kind, title, data, done) {
       },
       (ok, summary) => done(!!ok, summary)
     )
+    return
+  }
+  if (kind === "map_tile") {
+    const o = data && typeof data === "object" ? data : {}
+    saveMapTileFromBase64(
+      {
+        src: o.src || "amap",
+        z: o.z,
+        x: o.x,
+        y: o.y,
+        ext: o.ext || "jpg",
+        b64: o.b64 || o.data || ""
+      },
+      (ok, summary, uri) => {
+        if (ok && mapSyncListener) {
+          try {
+            mapSyncListener({kind: "map_tile", src: o.src || "amap", z: o.z, x: o.x, y: o.y, uri})
+          } catch (e) {}
+        }
+        done(!!ok, summary)
+      }
+    )
+    return
+  }
+  if (kind === "map_pack") {
+    saveMapPackMeta(data, (ok, summary) => {
+      if (ok && mapSyncListener) {
+        try {
+          mapSyncListener({kind: "map_pack", data})
+        } catch (e) {}
+      }
+      done(!!ok, summary)
+    })
+    return
+  }
+  if (kind === "map_pin") {
+    saveMapPin(data, (ok, summary) => {
+      if (ok && mapSyncListener) {
+        try {
+          mapSyncListener({kind: "map_pin", data})
+        } catch (e) {}
+      }
+      done(!!ok, summary)
+    })
+    return
+  }
+  if (kind === "map_gpx") {
+    saveMapTrack(data, (ok, summary) => {
+      if (ok && mapSyncListener) {
+        try {
+          mapSyncListener({kind: "map_gpx", data})
+        } catch (e) {}
+      }
+      done(!!ok, summary)
+    })
+    return
+  }
+  if (kind === "map_loc") {
+    const o = data && typeof data === "object" ? data : null
+    if (!o || isNaN(Number(o.lat)) || isNaN(Number(o.lon))) return done(false, "定位坐标无效")
+    loadMapMeta((meta) => {
+      meta.lat = Number(o.lat)
+      meta.lon = Number(o.lon)
+      if (o.z !== undefined) meta.z = Math.max(10, Math.min(17, Math.round(Number(o.z) || meta.z)))
+      if (o.src) meta.src = String(o.src)
+      saveMapMeta(meta, (ok) => {
+        if (ok && mapSyncListener) {
+          try {
+            mapSyncListener({kind: "map_loc", data: meta})
+          } catch (e) {}
+        }
+        done(!!ok, ok ? `已跳转到「${String(o.name || title || "目标位置").slice(0, 16)}」` : "定位保存失败")
+      })
+    })
+    return
+  }
+  if (kind === "map_nav") {
+    const o = data && typeof data === "object" ? Object.assign({}, data) : null
+    if (!o || isNaN(Number(o.destLat)) || isNaN(Number(o.destLon))) return done(false, "导航路线无效")
+    if (o.phase !== "active") o.phase = "preview"
+    setJson("map_nav", o, (ok) => {
+      if (ok && mapSyncListener) {
+        try {
+          mapSyncListener({kind: "map_nav", data: o})
+        } catch (e) {}
+      }
+      done(!!ok, ok ? `已推送路线预览「${String(o.destName || title || "目的地").slice(0, 14)}」` : "路线保存失败")
+    })
     return
   }
   if (kind === "timetable") {

@@ -1,0 +1,1987 @@
+<template>
+  <stack class="page-stack">
+    <!-- ==================== 全屏地图画布 ==================== -->
+    <div
+      class="map-stage"
+      ontouchstart="onMapTouchStart"
+      ontouchmove="onMapTouchMove"
+      ontouchend="onMapTouchEnd"
+    >
+      <!-- 3x3 瓦片图层 -->
+      <div
+        class="tile-slot"
+        for="{{t in tiles}}"
+        tid="slot"
+        style="left: {{t.left}}px; top: {{t.top}}px;"
+      >
+        <image if="{{t.uri}}" class="tile-img" src="{{t.uri}}"></image>
+        <div if="{{!t.uri}}" class="tile-empty">
+          <text class="tile-empty-txt">{{ t.status }}</text>
+        </div>
+      </div>
+
+      <!-- 备选路线 / 已走路段（暗蓝灰连续折线底层） -->
+      <div
+        class="route-alt-seg"
+        for="{{s in altRouteSegs}}"
+        tid="id"
+        style="left: {{s.x}}px; top: {{s.y}}px; width: {{s.w}}px; height: {{s.h}}px;"
+      ></div>
+      <!-- 主路线蓝线 / GPX 连续折线 -->
+      <div
+        class="{{navPhase !== 'none' ? 'route-blue-seg' : 'route-gpx-seg'}}"
+        for="{{s in mainRouteSegs}}"
+        tid="id"
+        style="left: {{s.x}}px; top: {{s.y}}px; width: {{s.w}}px; height: {{s.h}}px;"
+      ></div>
+      <div
+        if="{{trackStart}}"
+        class="trk-tag trk-start"
+        style="left: {{trackStart.x}}px; top: {{trackStart.y}}px;"
+      >
+        <text class="trk-tag-txt">起</text>
+      </div>
+      <div
+        if="{{trackEnd}}"
+        class="trk-tag trk-end"
+        style="left: {{trackEnd.x}}px; top: {{trackEnd.y}}px;"
+      >
+        <text class="trk-tag-txt">终</text>
+      </div>
+
+      <!-- 收藏标点覆盖层 -->
+      <div
+        class="pin-dot"
+        for="{{p in screenPins}}"
+        tid="id"
+        style="left: {{p.x}}px; top: {{p.y}}px;"
+        onclick="selectScreenPin(p)"
+      >
+        <text class="pin-dot-txt">{{ p.tag }}</text>
+      </div>
+
+      <!-- 实时 GPS 定位蓝点 -->
+      <div
+        if="{{hasGps && gpsInView}}"
+        class="gps-dot"
+        style="left: {{gpsScreenX}}px; top: {{gpsScreenY}}px;"
+      ></div>
+
+      <!-- 中心十字准星（仅自由浏览态显示） -->
+      <div if="{{navPhase === 'none'}}" class="cross-h" style="left: {{crossX}}px; top: {{crossY}}px;"></div>
+      <div if="{{navPhase === 'none'}}" class="cross-v" style="left: {{crossVx}}px; top: {{crossVy}}px;"></div>
+    </div>
+
+    <!-- 顶部悬浮栏 1：常规浏览模式 -->
+    <div if="{{navPhase === 'none'}}" class="hud-top">
+      <div class="hud-circle" onclick="goBack">
+        <image class="ic-22" src="/common/icons/ic_back.png"></image>
+      </div>
+      <div class="hud-pill" onclick="cycleSource">
+        <text class="hud-pill-txt">Z{{ zoom }} · {{ srcShort }} · {{ scaleLabel }}</text>
+      </div>
+      <div class="hud-circle" onclick="openMenu">
+        <text class="hud-ic-txt">菜单</text>
+      </div>
+    </div>
+
+    <!-- 顶部悬浮栏 2：路线预览模式（直接显示蓝线与不同路线，不直接开始导航） -->
+    <div if="{{navPhase === 'preview'}}" class="nav-top">
+      <div class="nav-banner nav-banner-prev">
+        <div class="prev-cancel-btn" onclick="stopNavigation">
+          <text class="nav-stop-txt">取消</text>
+        </div>
+        <div class="col flex-1 ml-6" onclick="fitCurrentRoutes">
+          <text class="nav-head-txt">往 {{ navDestName }}</text>
+          <text class="nav-sub-txt">{{ navPreviewSub }}</text>
+        </div>
+        <div class="prev-mode-btn ml-4" onclick="cyclePreviewMode">
+          <text class="nav-turn-txt">{{ navModeLabel }}</text>
+        </div>
+      </div>
+    </div>
+
+    <!-- 顶部悬浮栏 3：实时逐段导航横幅 -->
+    <div if="{{navPhase === 'active'}}" class="nav-top">
+      <div class="nav-banner {{navOffRoute ? 'nav-banner-warn' : ''}}">
+        <div class="nav-turn-badge {{navArrived ? 'nav-badge-ok' : navOffRoute ? 'nav-badge-warn' : ''}}" onclick="onNavBannerTap">
+          <text class="nav-turn-txt">{{ navTurn }}</text>
+        </div>
+        <div class="col flex-1 ml-6" onclick="onNavBannerTap">
+          <div class="row-align">
+            <text if="{{!navArrived}}" class="nav-dist-txt">{{ navTurnDist }}</text>
+            <text class="nav-head-txt flex-1">{{ navTurnInstr }}</text>
+          </div>
+          <text class="nav-sub-txt">{{ navSubline }}</text>
+        </div>
+        <div class="nav-stop-btn ml-4" onclick="stopNavigation">
+          <text class="nav-stop-txt">结束</text>
+        </div>
+      </div>
+    </div>
+
+    <!-- 地图右侧悬浮操控键 -->
+    <div class="hud-right">
+      <div class="hud-act" onclick="zoomBy(1)">
+        <text class="hud-act-txt">+</text>
+      </div>
+      <div class="hud-act mt-6" onclick="zoomBy(-1)">
+        <text class="hud-act-txt">-</text>
+      </div>
+      <div
+        class="hud-act mt-6 {{navPhase === 'preview' || (navPhase === 'active' && !followGps) || followGps ? 'hud-act-on' : ''}}"
+        onclick="onRightThirdBtn"
+      >
+        <text class="hud-gps-txt">{{ rightThirdLabel }}</text>
+      </div>
+    </div>
+
+    <!-- 地图底部栏 1：常规浏览模式 -->
+    <div if="{{navPhase === 'none'}}" class="hud-bottom">
+      <div class="hud-bar">
+        <div class="col flex-1" onclick="clearSelectedPin">
+          <text class="hud-info-main">{{ bottomMain }}</text>
+          <text class="hud-info-sub">{{ bottomSub }}</text>
+        </div>
+        <div class="hud-chip hud-chip-on" onclick="openNavPlanner">
+          <text class="hud-chip-txt">路线</text>
+        </div>
+        <div class="hud-chip ml-6 {{onlineMode ? 'hud-chip-green' : ''}}" onclick="toggleOnlineQuick">
+          <text class="hud-chip-txt">{{ onlineMode ? "联网" : "离线" }}</text>
+        </div>
+      </div>
+    </div>
+
+    <!-- 地图底部栏 2：路线预览与多路线切换面板 -->
+    <div if="{{navPhase === 'preview'}}" class="prev-bottom">
+      <div class="prev-card">
+        <div if="{{navRoutesList.length > 1}}" class="route-tabs">
+          <div
+            class="route-tab flex-1 {{rt.selected ? 'route-tab-on' : ''}} {{idx > 0 ? 'ml-4' : ''}}"
+            for="{{(idx, rt) in navRoutesList}}"
+            tid="id"
+            onclick="selectPreviewRoute(rt.idx)"
+          >
+            <text class="route-tab-t">{{ rt.label }} {{ rt.distStr }}</text>
+            <text class="route-tab-s">{{ rt.etaStr }}</text>
+          </div>
+        </div>
+        <div class="prev-act-row {{navRoutesList.length > 1 ? 'mt-6' : ''}}">
+          <div class="hud-chip" onclick="openStepsView">
+            <text class="hud-chip-txt">步骤</text>
+          </div>
+          <div class="hud-chip ml-4" onclick="openNavPlanner">
+            <text class="hud-chip-txt">重搜</text>
+          </div>
+          <div class="hud-chip ml-4 flex-1 hud-chip-on" onclick="startActiveNavigation">
+            <text class="hud-chip-txt">开始导航</text>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 地图底部栏 3：实时导航模式 -->
+    <div if="{{navPhase === 'active'}}" class="hud-bottom">
+      <div class="hud-bar">
+        <div class="col flex-1" onclick="openStepsView">
+          <text class="hud-info-main">往 {{ navDestName }}</text>
+          <text class="hud-info-sub">{{ navStepFoot }}</text>
+        </div>
+        <div class="hud-chip" onclick="backToRoutePreview">
+          <text class="hud-chip-txt">路线</text>
+        </div>
+        <div class="hud-chip ml-6 hud-chip-on" onclick="openStepsView">
+          <text class="hud-chip-txt">步骤</text>
+        </div>
+      </div>
+    </div>
+  </stack>
+</template>
+
+<script>
+import geolocation from "@system.geolocation"
+import sensor from "@system.sensor"
+import router from "@system.router"
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {vibrateShort, vibrateLong, showToast, triggerGC} from "../../common/utils/hw-core"
+import {
+  MAP_MIN_ZOOM,
+  MAP_MAX_ZOOM,
+  TILE_SIZE,
+  MAP_SOURCES,
+  getMapSourceMeta,
+  srcUsesGcj02,
+  gcj02ToWgs84,
+  worldPxToLatLon,
+  latLonToTile,
+  toDisplayCoord,
+  haversineMeters,
+  formatDistMeters,
+  formatScaleBar,
+  headingLabel,
+  projectPointToScreen,
+  sampleRouteLine,
+  fitRouteBounds
+} from "../../common/utils/map-core"
+import {
+  makeTileKey,
+  tileUriFor,
+  loadMapMeta,
+  saveMapMeta,
+  syncTileIndexFromDisk,
+  fetchTileViaSystemFetch,
+  loadMapPins,
+  loadMapTracks
+} from "../../common/utils/map-store"
+import {
+  loadActiveNav,
+  saveActiveNav,
+  clearActiveNav,
+  normalizeNavPlan,
+  selectNavRoute,
+  evaluateNavProgress,
+  getNavModeMeta,
+  formatEtaSec
+} from "../../common/utils/map-nav-core"
+import {
+  initMapInterconnect,
+  clearMapInterconnectListener,
+  isMapPluginConnected,
+  probeMapConnection,
+  requestMapTileFromPlugin
+} from "../../common/utils/interconnect-map"
+
+function readPt(e) {
+  const t = (e && e.touches && e.touches[0]) || (e && e.changedTouches && e.changedTouches[0]) || e || {}
+  const x = typeof t.clientX === "number" ? t.clientX : typeof t.pageX === "number" ? t.pageX : typeof t.offsetX === "number" ? t.offsetX : Number(t.x) || 0
+  const y = typeof t.clientY === "number" ? t.clientY : typeof t.pageY === "number" ? t.pageY : typeof t.offsetY === "number" ? t.offsetY : Number(t.y) || 0
+  return {x, y}
+}
+
+export default {
+  private: {
+    viewW: 336,
+    viewH: 480,
+    screenShape: "rect",
+    crossX: 162,
+    crossY: 239,
+    crossVx: 167,
+    crossVy: 234,
+
+    centerLat: 39.9087,
+    centerLon: 116.3975,
+    zoom: 14,
+    src: "amap",
+    srcShort: "高德",
+    scaleLabel: "200m",
+    onlineMode: true,
+    netMode: "auto",
+
+    tiles: [],
+    cachedCount: 0,
+    loadingCount: 0,
+
+    hasGps: false,
+    gpsLat: 0,
+    gpsLon: 0,
+    gpsAcc: 0,
+    gpsLoading: false,
+    followGps: false,
+    gpsInView: false,
+    gpsScreenX: 0,
+    gpsScreenY: 0,
+    gpsSummary: "点击获取当前位置",
+    rightThirdLabel: "定位",
+
+    headingTxt: "--",
+    coordText: "39.9087, 116.3975",
+    bottomMain: "39.909N 116.398E",
+    bottomSub: "拖动浏览 · 点顶栏切换图层",
+    selectedPinId: "",
+
+    navPhase: "none", // none | preview | active
+    navDestName: "",
+    navModeLabel: "步行",
+    navPreviewSub: "",
+    navRoutesList: [],
+    navTurn: "直行",
+    navTurnDist: "",
+    navTurnInstr: "",
+    navSubline: "",
+    navStepFoot: "",
+    navOffRoute: false,
+    navArrived: false,
+
+    pins: [],
+    screenPins: [],
+    tracks: [],
+    activeTrackId: "",
+    activeTrackName: "",
+    altRouteSegs: [],
+    mainRouteSegs: [],
+    trackStart: null,
+    trackEnd: null
+  },
+
+  onInit() {
+    this._tileIndex = {}
+    this._inFlight = {}
+    this._failedAt = {}
+    this._activeFetch = 0
+    this._fetchQueue = []
+    this._pluginPulling = false
+    this._pluginQueue = []
+    this._pluginTimer = null
+    this._saveTimer = null
+    this._touching = false
+    this._startX = 0
+    this._startY = 0
+    this._panDx = 0
+    this._panDy = 0
+    this._lastMoveAt = 0
+    this._lastCompassAt = 0
+    this._compassDeg = null
+    this._gpsSubscribed = false
+    this._navRoute = null
+    this._navStepIdx = 0
+    this._navClosestPtIdx = 0
+    this._lastVibeStep = -1
+    this._arrivedAlerted = false
+    this._lastNavSig = ""
+    this._destroyed = false
+
+    const applyProf = (p) => {
+      this.viewW = Math.max(160, Number(p && p.width) || 336)
+      this.viewH = Math.max(240, Number(p && p.height) || 480)
+      this.screenShape = String((p && p.shape) || "rect")
+      this.crossX = Math.round(this.viewW / 2) - 6
+      this.crossY = Math.round(this.viewH / 2) - 1
+      this.crossVx = Math.round(this.viewW / 2) - 1
+      this.crossVy = Math.round(this.viewH / 2) - 6
+      if (this.navPhase === "preview" && this._navRoute) this.fitCurrentRoutes(false)
+      else this.rebuildMapView(false)
+    }
+    applyProf(getDeviceProfile())
+    initDeviceProfile(applyProf)
+
+    this.bindInterconnect()
+    this.loadAllMapData()
+  },
+
+  onShow() {
+    this.bindInterconnect()
+    probeMapConnection()
+    this.startCompass()
+    loadMapPins((pns) => {
+      this.pins = pns
+      this.rebuildOverlays()
+    })
+    loadMapTracks((tks) => {
+      this.tracks = tks
+      this.rebuildOverlays()
+    })
+    loadMapMeta((m) => {
+      const cmd = m && m.pendingCmd ? String(m.pendingCmd) : ""
+      if (cmd) {
+        m.pendingCmd = ""
+        saveMapMeta(m)
+      }
+      this.applyMetaToState(m)
+      loadActiveNav((nav) => {
+        const sig = nav ? `${nav.id}:${nav.phase}:${nav.selectedIdx}` : ""
+        this.applyNavRoute(nav, !!(nav && sig !== this._lastNavSig))
+        if (this.followGps || this.navPhase === "active") this.startGpsWatch()
+        else this.stopGpsWatch()
+        if (cmd === "locate") this.locateGps(false)
+        syncTileIndexFromDisk((idx) => {
+          this._tileIndex = idx || {}
+          this.cachedCount = Object.keys(this._tileIndex).length
+          this.rebuildMapView(true)
+        })
+      })
+    })
+  },
+
+  onHide() {
+    this.stopCompass()
+    this.stopGpsWatch()
+    this.clearTimers()
+  },
+
+  onDestroy() {
+    this._destroyed = true
+    this.stopCompass()
+    this.stopGpsWatch()
+    this.clearTimers()
+    clearMapInterconnectListener()
+    triggerGC()
+  },
+
+  onBackPress() {
+    if (this.navPhase === "preview") {
+      this.stopNavigation()
+      return true
+    }
+    return false
+  },
+
+  clearTimers() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer)
+      this._saveTimer = null
+    }
+    if (this._pluginTimer) {
+      clearTimeout(this._pluginTimer)
+      this._pluginTimer = null
+    }
+    this._pluginPulling = false
+  },
+
+  bindInterconnect() {
+    initMapInterconnect((ev) => {
+      if (this._destroyed || !ev) return
+      if (ev.kind === "map_tile") {
+        const key = makeTileKey(ev.src, ev.z, ev.x, ev.y)
+        this._tileIndex[key] = String(ev.uri || "").indexOf(".png") >= 0 ? "p" : "j"
+        delete this._inFlight[key]
+        this.cachedCount = Object.keys(this._tileIndex).length
+        this._pluginPulling = false
+        if (this._pluginTimer) {
+          clearTimeout(this._pluginTimer)
+          this._pluginTimer = null
+        }
+        this.rebuildMapView(false)
+        this.pumpPluginQueue()
+        return
+      }
+      if (ev.kind === "map_pack") {
+        loadMapMeta((m) => {
+          this.applyMetaToState(m)
+          syncTileIndexFromDisk((idx) => {
+            this._tileIndex = idx || {}
+            this.cachedCount = Object.keys(this._tileIndex).length
+            this.rebuildMapView(false)
+          })
+        })
+        if (ev.summary) showToast(ev.summary)
+        return
+      }
+      if (ev.kind === "map_pin") {
+        loadMapPins((pns) => {
+          this.pins = pns
+          this.rebuildOverlays()
+        })
+        if (ev.summary) showToast(ev.summary)
+        return
+      }
+      if (ev.kind === "map_gpx") {
+        loadMapTracks((tks) => {
+          this.tracks = tks
+          loadMapMeta((m) => {
+            this.applyMetaToState(m)
+            this.rebuildMapView(true)
+          })
+        })
+        if (ev.summary) showToast(ev.summary)
+        return
+      }
+      if (ev.kind === "map_loc" && ev.data) {
+        this.applyMetaToState(ev.data)
+        this.rebuildMapView(true)
+        if (ev.summary) showToast(ev.summary)
+        return
+      }
+      if (ev.kind === "map_nav" && ev.data) {
+        this.applyNavRoute(ev.data, true)
+        if (this.navPhase === "active") this.startGpsWatch()
+        this.rebuildMapView(true)
+        if (ev.summary) showToast(ev.summary)
+      }
+    })
+  },
+
+  refreshRightThirdBtn() {
+    if (this.gpsLoading) this.rightThirdLabel = "..."
+    else if (this.navPhase === "preview") this.rightThirdLabel = "全览"
+    else if (this.navPhase === "active" && !this.followGps) this.rightThirdLabel = "回位"
+    else this.rightThirdLabel = "定位"
+  },
+
+  refreshPreviewUi() {
+    const nav = this._navRoute
+    if (!nav) {
+      this.navRoutesList = []
+      this.navPreviewSub = ""
+      return
+    }
+    this.navModeLabel = getNavModeMeta(nav.mode).label
+    const rts = Array.isArray(nav.routes) ? nav.routes : []
+    this.navRoutesList = rts.map((r, i) => ({
+      id: "rt_" + i,
+      idx: i,
+      label: r.label || (i === 0 ? "推荐" : `方案${i + 1}`),
+      distStr: formatDistMeters(r.totalDistM),
+      etaStr: formatEtaSec(r.totalDurS),
+      selected: i === nav.selectedIdx
+    }))
+    const sel = rts[nav.selectedIdx] || nav
+    const via = sel.via ? ` · ${sel.via}` : ""
+    this.navPreviewSub = `${formatDistMeters(nav.totalDistM)} · ${formatEtaSec(nav.totalDurS)}${via}`
+  },
+
+  fitCurrentRoutes(shouldRebuild) {
+    const nav = this._navRoute
+    if (!nav) return
+    const ptsList = Array.isArray(nav.routes) && nav.routes.length > 0 ? nav.routes.map((r) => r.pts) : [nav.pts]
+    const isCircle = this.screenShape === "circle"
+    const isPill = this.screenShape === "pill-shaped"
+    const hasTabs = Array.isArray(nav.routes) && nav.routes.length > 1
+    const padTop = isCircle ? 114 : isPill ? 82 : 88
+    const padBot = isCircle ? (hasTabs ? 156 : 122) : isPill ? (hasTabs ? 128 : 98) : hasTabs ? 148 : 108
+    const padSide = isCircle ? 76 : isPill ? 18 : 34
+    const fit = fitRouteBounds(ptsList, this.viewW, this.viewH, this.src, padTop, padBot, padSide)
+    if (fit) {
+      this.centerLat = fit.lat
+      this.centerLon = fit.lon
+      this.zoom = fit.z
+      this.followGps = false
+      this.persistMetaDebounced()
+    }
+    this.refreshRightThirdBtn()
+    if (shouldRebuild !== false) this.rebuildMapView(true)
+  },
+
+  applyNavRoute(raw, isFresh) {
+    const nav = normalizeNavPlan(raw)
+    if (!nav) {
+      this._navRoute = null
+      this.navPhase = "none"
+      this.navDestName = ""
+      this.navRoutesList = []
+      this._lastNavSig = ""
+      this.refreshRightThirdBtn()
+      return
+    }
+    this._navRoute = nav
+    this.navPhase = nav.phase === "active" ? "active" : "preview"
+    this.navDestName = String(nav.destName || "目的地")
+    this.refreshPreviewUi()
+    if (isFresh) {
+      this._lastNavSig = `${nav.id}:${nav.phase}:${nav.selectedIdx}`
+      this._navStepIdx = 0
+      this._navClosestPtIdx = 0
+      this._lastVibeStep = -1
+      this._arrivedAlerted = false
+      if (this.navPhase === "preview") {
+        this.fitCurrentRoutes(false)
+      } else {
+        this.centerLat = this.hasGps ? this.gpsLat : Number(nav.fromLat) || this.centerLat
+        this.centerLon = this.hasGps ? this.gpsLon : Number(nav.fromLon) || this.centerLon
+        if (this.zoom < 15) this.zoom = nav.mode === "car" ? 15 : 16
+        this.followGps = true
+        this.persistMetaDebounced()
+      }
+    }
+    this.refreshRightThirdBtn()
+    this.refreshNavProgress(false)
+  },
+
+  selectPreviewRoute(idx) {
+    if (!this._navRoute) return
+    vibrateShort()
+    const next = selectNavRoute(this._navRoute, idx)
+    if (!next) return
+    this._navRoute = next
+    this._lastNavSig = `${next.id}:${next.phase}:${next.selectedIdx}`
+    this._navStepIdx = 0
+    this._navClosestPtIdx = 0
+    saveActiveNav(next)
+    this.refreshPreviewUi()
+    this.rebuildOverlays()
+  },
+
+  startActiveNavigation() {
+    if (!this._navRoute) return
+    vibrateShort()
+    this._navRoute.phase = "active"
+    this.navPhase = "active"
+    this._lastNavSig = `${this._navRoute.id}:active:${this._navRoute.selectedIdx}`
+    this._navStepIdx = 0
+    this._navClosestPtIdx = 0
+    this._lastVibeStep = -1
+    this._arrivedAlerted = false
+    this.followGps = true
+    this.centerLat = this.hasGps ? this.gpsLat : Number(this._navRoute.fromLat) || this.centerLat
+    this.centerLon = this.hasGps ? this.gpsLon : Number(this._navRoute.fromLon) || this.centerLon
+    this.zoom = this._navRoute.mode === "car" ? 15 : 16
+    saveActiveNav(this._navRoute)
+    this.persistMetaDebounced()
+    this.startGpsWatch()
+    this.refreshRightThirdBtn()
+    this.refreshNavProgress(false)
+    this.rebuildMapView(true)
+    showToast(`开始${this.navModeLabel}导航`)
+  },
+
+  backToRoutePreview() {
+    if (!this._navRoute) return
+    vibrateShort()
+    this._navRoute.phase = "preview"
+    this.navPhase = "preview"
+    this._lastNavSig = `${this._navRoute.id}:preview:${this._navRoute.selectedIdx}`
+    this.followGps = false
+    this.stopGpsWatch()
+    saveActiveNav(this._navRoute)
+    this.refreshPreviewUi()
+    this.fitCurrentRoutes(true)
+  },
+
+  cyclePreviewMode() {
+    if (!this._navRoute) return
+    vibrateShort()
+    const order = ["foot", "bike", "car"]
+    const nextMode = order[(order.indexOf(this._navRoute.mode) + 1) % order.length]
+    const lat = this.hasGps ? this.gpsLat : Number(this._navRoute.fromLat) || this.centerLat
+    const lon = this.hasGps ? this.gpsLon : Number(this._navRoute.fromLon) || this.centerLon
+    router.push({
+      uri: "/pages/map-nav",
+      params: {
+        fromLat: String(lat),
+        fromLon: String(lon),
+        fromLabel: this.hasGps ? "实时 GPS" : "当前起点",
+        initMode: nextMode,
+        autoLat: String(this._navRoute.destLat),
+        autoLon: String(this._navRoute.destLon),
+        autoName: this.navDestName
+      }
+    })
+  },
+
+  refreshNavProgress(allowHaptic) {
+    if (!this._navRoute || this.navPhase !== "active") return
+    const curLat = this.hasGps ? this.gpsLat : this.centerLat
+    const curLon = this.hasGps ? this.gpsLon : this.centerLon
+    const prog = evaluateNavProgress(this._navRoute, curLat, curLon, this._navStepIdx, this._compassDeg)
+    if (!prog) return
+    this._navStepIdx = prog.stepIdx
+    this._navClosestPtIdx = Number(prog.closestPtIdx) || 0
+    this.navTurn = prog.turn
+    this.navTurnDist = prog.nextDistStr || ""
+    this.navTurnInstr = prog.instr || prog.headline || ""
+    this.navSubline = prog.subline
+    this.navOffRoute = !!prog.offRoute
+    this.navArrived = !!prog.arrived
+    const totSteps = Array.isArray(this._navRoute.steps) ? this._navRoute.steps.length : 1
+    this.navStepFoot = this._navRoute.isOfflineDirect
+      ? `罗盘直导 · ${this.headingTxt}`
+      : `第 ${Math.min(totSteps, prog.stepIdx + 1)}/${totSteps} 步 · ${this.headingTxt}`
+
+    if (allowHaptic && this.hasGps) {
+      if (prog.arrived && !this._arrivedAlerted) {
+        this._arrivedAlerted = true
+        vibrateLong()
+        showToast(`已到达 ${this.navDestName}`)
+      } else if (prog.approachTurn && this._lastVibeStep !== prog.stepIdx) {
+        this._lastVibeStep = prog.stepIdx
+        vibrateShort()
+      }
+    }
+  },
+
+  applyMetaToState(m) {
+    if (!m) return
+    this.centerLat = Number(m.lat) || 39.9087
+    this.centerLon = Number(m.lon) || 116.3975
+    this.zoom = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, Math.round(Number(m.z) || 14)))
+    this.src = getMapSourceMeta(m.src).id
+    this.srcShort = getMapSourceMeta(this.src).short
+    this.onlineMode = m.onlineMode !== false
+    this.netMode = m.netMode || (this.onlineMode ? "auto" : "offline")
+    if (!this.onlineMode) this.netMode = "offline"
+    this.followGps = !!m.followGps
+    this.activeTrackId = String(m.activeTrackId || "")
+    if (m.selectedPinId !== undefined) this.selectedPinId = String(m.selectedPinId || "")
+  },
+
+  loadAllMapData() {
+    loadMapMeta((m) => {
+      this.applyMetaToState(m)
+      loadActiveNav((nav) => {
+        this.applyNavRoute(nav, false)
+        syncTileIndexFromDisk((idx) => {
+          this._tileIndex = idx || {}
+          this.cachedCount = Object.keys(this._tileIndex).length
+          this.rebuildMapView(true)
+        })
+      })
+    })
+    loadMapPins((pns) => {
+      this.pins = pns
+      this.rebuildOverlays()
+    })
+    loadMapTracks((tks) => {
+      this.tracks = tks
+      this.rebuildOverlays()
+    })
+  },
+
+  persistMetaDebounced() {
+    if (this._saveTimer) clearTimeout(this._saveTimer)
+    this._saveTimer = setTimeout(() => {
+      this._saveTimer = null
+      saveMapMeta({
+        lat: Number(this.centerLat.toFixed(6)),
+        lon: Number(this.centerLon.toFixed(6)),
+        z: this.zoom,
+        src: this.src,
+        onlineMode: this.onlineMode,
+        netMode: this.netMode,
+        followGps: this.followGps,
+        activeTrackId: this.activeTrackId
+      })
+    }, 500)
+  },
+
+  rebuildMapView(shouldRequestMissing) {
+    const meta = getMapSourceMeta(this.src)
+    this.srcShort = meta.short
+    this.scaleLabel = formatScaleBar(this.centerLat, this.zoom, 64).label
+    this.coordText = `${this.centerLat.toFixed(5)}, ${this.centerLon.toFixed(5)}`
+
+    const disp = toDisplayCoord(this.centerLat, this.centerLon, this.src)
+    const ct = latLonToTile(disp.lat, disp.lon, this.zoom)
+    const maxT = Math.pow(2, this.zoom)
+    const halfW = this.viewW / 2
+    const halfH = this.viewH / 2
+    const nextTiles = []
+    const missing = []
+    const now = Date.now()
+
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const ty = ct.ty + dy
+        const tx = ((ct.tx + dx) % maxT + maxT) % maxT
+        const slot = `${dy + 1}_${dx + 1}`
+        const left = Math.round(halfW - ct.fx + dx * TILE_SIZE + this._panDx)
+        const top = Math.round(halfH - ct.fy + dy * TILE_SIZE + this._panDy)
+        if (ty < 0 || ty >= maxT) {
+          nextTiles.push({slot, left, top, uri: "", status: ""})
+          continue
+        }
+        const key = makeTileKey(this.src, this.zoom, tx, ty)
+        const cachedExt = this._tileIndex[key]
+        const uri = cachedExt ? tileUriFor(this.src, this.zoom, tx, ty, cachedExt) : ""
+        let status = ""
+        if (!uri) {
+          if (this._inFlight[key]) status = "加载中"
+          else if (!this.onlineMode || this.netMode === "offline") status = "未缓存"
+          else status = "待加载"
+          const failTs = this._failedAt[key] || 0
+          if (shouldRequestMissing && this.onlineMode && this.netMode !== "offline" && !this._inFlight[key] && now - failTs > 15000) {
+            missing.push({src: this.src, z: this.zoom, x: tx, y: ty, key, prio: Math.abs(dx) + Math.abs(dy)})
+          }
+        }
+        nextTiles.push({slot, left, top, uri, status})
+      }
+    }
+    this.tiles = nextTiles
+    this.rebuildOverlays()
+    this.refreshNavProgress(false)
+    this.updateBottomHud()
+
+    if (missing.length > 0) {
+      missing.sort((a, b) => a.prio - b.prio)
+      this.enqueueTileDownloads(missing)
+    }
+  },
+
+  enqueueTileDownloads(list) {
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i]
+      if (this._inFlight[it.key] || this._tileIndex[it.key]) continue
+      this._inFlight[it.key] = 1
+      if (this.netMode === "plugin") {
+        if (this._pluginQueue.length < 12) this._pluginQueue.push(it)
+      } else {
+        if (this._fetchQueue.length < 12) this._fetchQueue.push(it)
+      }
+    }
+    this.loadingCount = Object.keys(this._inFlight).length
+    if (this.netMode === "plugin") this.pumpPluginQueue()
+    else this.pumpFetchQueue()
+  },
+
+  pumpFetchQueue() {
+    while (this._activeFetch < 2 && this._fetchQueue.length > 0 && !this._destroyed) {
+      const it = this._fetchQueue.shift()
+      if (!it || this._tileIndex[it.key]) {
+        if (it) delete this._inFlight[it.key]
+        continue
+      }
+      this._activeFetch++
+      fetchTileViaSystemFetch(it.src, it.z, it.x, it.y, (ok, uri) => {
+        this._activeFetch = Math.max(0, this._activeFetch - 1)
+        if (this._destroyed) return
+        if (ok && uri) {
+          this._tileIndex[it.key] = uri.indexOf(".png") >= 0 ? "p" : "j"
+          delete this._inFlight[it.key]
+          this.cachedCount = Object.keys(this._tileIndex).length
+          this.loadingCount = Object.keys(this._inFlight).length
+          this.rebuildMapView(false)
+        } else if (this.netMode === "auto" && isMapPluginConnected()) {
+          this._pluginQueue.push(it)
+          this.pumpPluginQueue()
+        } else {
+          delete this._inFlight[it.key]
+          this._failedAt[it.key] = Date.now()
+          this.loadingCount = Object.keys(this._inFlight).length
+          this.rebuildMapView(false)
+        }
+        this.pumpFetchQueue()
+      })
+    }
+  },
+
+  pumpPluginQueue() {
+    if (this._pluginPulling || this._pluginQueue.length === 0 || this._destroyed) return
+    const it = this._pluginQueue.shift()
+    if (!it || this._tileIndex[it.key]) {
+      if (it) delete this._inFlight[it.key]
+      this.pumpPluginQueue()
+      return
+    }
+    this._pluginPulling = true
+    requestMapTileFromPlugin(it.src, it.z, it.x, it.y, (sent) => {
+      if (!sent) {
+        this._pluginPulling = false
+        delete this._inFlight[it.key]
+        this._failedAt[it.key] = Date.now()
+        this.loadingCount = Object.keys(this._inFlight).length
+        this.rebuildMapView(false)
+        this.pumpPluginQueue()
+        return
+      }
+      if (this._pluginTimer) clearTimeout(this._pluginTimer)
+      this._pluginTimer = setTimeout(() => {
+        this._pluginTimer = null
+        this._pluginPulling = false
+        delete this._inFlight[it.key]
+        this._failedAt[it.key] = Date.now()
+        this.loadingCount = Object.keys(this._inFlight).length
+        this.rebuildMapView(false)
+        this.pumpPluginQueue()
+      }, 9000)
+    })
+  },
+
+  rebuildOverlays() {
+    if (this.hasGps) {
+      const p = projectPointToScreen(this.gpsLat, this.gpsLon, this.centerLat, this.centerLon, this.zoom, this.viewW, this.viewH, this.src)
+      const sx = p.x + this._panDx
+      const sy = p.y + this._panDy
+      this.gpsInView = sx >= -16 && sx <= this.viewW + 16 && sy >= -16 && sy <= this.viewH + 16
+      this.gpsScreenX = Math.round(sx) - 10
+      this.gpsScreenY = Math.round(sy) - 10
+    } else {
+      this.gpsInView = false
+    }
+
+    const visiblePins = []
+    for (let i = 0; i < this.pins.length && visiblePins.length < 12; i++) {
+      const pn = this.pins[i]
+      const p = projectPointToScreen(pn.lat, pn.lon, this.centerLat, this.centerLon, this.zoom, this.viewW, this.viewH, this.src)
+      const sx = p.x + this._panDx
+      const sy = p.y + this._panDy
+      if (sx < -16 || sx > this.viewW + 16 || sy < -16 || sy > this.viewH + 16) continue
+      visiblePins.push({
+        id: pn.id,
+        name: pn.name,
+        lat: pn.lat,
+        lon: pn.lon,
+        tag: String(pn.name || "点").slice(0, 1),
+        x: Math.round(sx) - 12,
+        y: Math.round(sy) - 12
+      })
+    }
+    this.screenPins = visiblePins
+
+    const dx = Math.round(this._panDx)
+    const dy = Math.round(this._panDy)
+    const altSegs = []
+    let mainSegs = []
+    let sPt = null
+    let ePt = null
+
+    if (this.navPhase !== "none" && this._navRoute && Array.isArray(this._navRoute.pts) && this._navRoute.pts.length >= 2) {
+      const nav = this._navRoute
+      if (this.navPhase === "preview" && Array.isArray(nav.routes) && nav.routes.length > 1) {
+        const perAlt = nav.routes.length > 2 ? 36 : 52
+        for (let i = 0; i < nav.routes.length; i++) {
+          if (i === nav.selectedIdx) continue
+          const ar = nav.routes[i]
+          if (!ar || !Array.isArray(ar.pts) || ar.pts.length < 2) continue
+          const aRes = sampleRouteLine(ar.pts, this.centerLat, this.centerLon, this.zoom, this.viewW, this.viewH, this.src, {
+            thick: 6,
+            maxNodes: perAlt,
+            panDx: dx,
+            panDy: dy
+          })
+          for (let j = 0; j < aRes.segs.length; j++) {
+            const sg = aRes.segs[j]
+            altSegs.push({id: `a${i}_${j}`, x: sg.x, y: sg.y, w: sg.w, h: sg.h})
+          }
+        }
+      }
+
+      const fullPts = nav.pts
+      let aheadPts = fullPts
+      if (this.navPhase === "active" && this._navClosestPtIdx > 0 && this._navClosestPtIdx < fullPts.length - 1) {
+        const dRes = sampleRouteLine(fullPts.slice(0, this._navClosestPtIdx + 1), this.centerLat, this.centerLon, this.zoom, this.viewW, this.viewH, this.src, {
+          thick: 6,
+          maxNodes: 40,
+          panDx: dx,
+          panDy: dy
+        })
+        for (let j = 0; j < dRes.segs.length; j++) {
+          const sg = dRes.segs[j]
+          altSegs.push({id: `d_${j}`, x: sg.x, y: sg.y, w: sg.w, h: sg.h})
+        }
+        sPt = dRes.startPt
+        aheadPts = fullPts.slice(this._navClosestPtIdx)
+      }
+
+      const mRes = sampleRouteLine(aheadPts, this.centerLat, this.centerLon, this.zoom, this.viewW, this.viewH, this.src, {
+        thick: 8,
+        maxNodes: 96,
+        panDx: dx,
+        panDy: dy
+      })
+      mainSegs = mRes.segs.map((sg, idx) => ({id: "m" + idx, x: sg.x, y: sg.y, w: sg.w, h: sg.h}))
+      if (!sPt) sPt = mRes.startPt
+      ePt = mRes.endPt
+    } else {
+      let actTrack = null
+      for (let i = 0; i < this.tracks.length; i++) {
+        if (this.tracks[i].id === this.activeTrackId) {
+          actTrack = this.tracks[i]
+          break
+        }
+      }
+      this.activeTrackName = actTrack ? actTrack.name : ""
+      if (actTrack && Array.isArray(actTrack.pts) && actTrack.pts.length >= 2) {
+        const gRes = sampleRouteLine(actTrack.pts, this.centerLat, this.centerLon, this.zoom, this.viewW, this.viewH, this.src, {
+          thick: 6,
+          maxNodes: 80,
+          panDx: dx,
+          panDy: dy
+        })
+        mainSegs = gRes.segs.map((sg, idx) => ({id: "g" + idx, x: sg.x, y: sg.y, w: sg.w, h: sg.h}))
+        sPt = gRes.startPt
+        ePt = gRes.endPt
+      }
+    }
+
+    this.altRouteSegs = altSegs
+    this.mainRouteSegs = mainSegs
+    this.trackStart = sPt
+    this.trackEnd = ePt
+  },
+
+  updateBottomHud() {
+    if (this.selectedPinId) {
+      const sp = this.pins.find((x) => x.id === this.selectedPinId)
+      if (sp) {
+        const refLat = this.hasGps ? this.gpsLat : this.centerLat
+        const refLon = this.hasGps ? this.gpsLon : this.centerLon
+        const dStr = formatDistMeters(haversineMeters(refLat, refLon, sp.lat, sp.lon))
+        this.bottomMain = `${sp.name} · 距${this.hasGps ? "GPS" : "中心"} ${dStr}`
+        this.bottomSub = `${sp.lat.toFixed(4)}, ${sp.lon.toFixed(4)} · 点此清除`
+        return
+      }
+    }
+    const ns = this.centerLat >= 0 ? "N" : "S"
+    const ew = this.centerLon >= 0 ? "E" : "W"
+    this.bottomMain = `${Math.abs(this.centerLat).toFixed(3)}${ns} ${Math.abs(this.centerLon).toFixed(3)}${ew}`
+    if (this.loadingCount > 0) this.bottomSub = `加载瓦片中(${this.loadingCount}) · ${this.headingTxt}`
+    else if (this.activeTrackName) this.bottomSub = `轨迹 ${this.activeTrackName} · ${this.headingTxt}`
+    else if (this.hasGps) this.bottomSub = `距GPS ${formatDistMeters(haversineMeters(this.gpsLat, this.gpsLon, this.centerLat, this.centerLon))} · ${this.headingTxt}`
+    else this.bottomSub = `缓存${this.cachedCount}张 · ${this.headingTxt}`
+  },
+
+  onMapTouchStart(e) {
+    const pt = readPt(e)
+    this._touching = true
+    this._startX = pt.x
+    this._startY = pt.y
+    this._panDx = 0
+    this._panDy = 0
+    this._lastMoveAt = 0
+  },
+
+  onMapTouchMove(e) {
+    if (!this._touching) return
+    const pt = readPt(e)
+    this._panDx = pt.x - this._startX
+    this._panDy = pt.y - this._startY
+    const now = Date.now()
+    if (now - this._lastMoveAt >= 48) {
+      this._lastMoveAt = now
+      this.rebuildMapView(false)
+    }
+  },
+
+  onMapTouchEnd(e) {
+    if (!this._touching) return
+    this._touching = false
+    const pt = readPt(e)
+    const dx = pt.x - this._startX
+    const dy = pt.y - this._startY
+    this._panDx = 0
+    this._panDy = 0
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) {
+      this.rebuildMapView(false)
+      return
+    }
+    const disp = toDisplayCoord(this.centerLat, this.centerLon, this.src)
+    const ct = latLonToTile(disp.lat, disp.lon, this.zoom)
+    const nextDisp = worldPxToLatLon(ct.wx - dx, ct.wy - dy, this.zoom)
+    const nextWgs = srcUsesGcj02(this.src) ? gcj02ToWgs84(nextDisp.lat, nextDisp.lon) : nextDisp
+    this.centerLat = nextWgs.lat
+    this.centerLon = nextWgs.lon
+    if (this.followGps) {
+      this.followGps = false
+      this.refreshRightThirdBtn()
+    }
+    this.persistMetaDebounced()
+    this.rebuildMapView(true)
+  },
+
+  zoomBy(delta) {
+    vibrateShort()
+    const next = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, this.zoom + delta))
+    if (next === this.zoom) {
+      showToast(delta > 0 ? "已到最大缩放 Z17" : "已到最小缩放 Z10")
+      return
+    }
+    this.zoom = next
+    this.persistMetaDebounced()
+    this.rebuildMapView(true)
+  },
+
+  cycleSource() {
+    vibrateShort()
+    let idx = 0
+    for (let i = 0; i < MAP_SOURCES.length; i++) {
+      if (MAP_SOURCES[i].id === this.src) {
+        idx = i
+        break
+      }
+    }
+    const next = MAP_SOURCES[(idx + 1) % MAP_SOURCES.length]
+    this.src = next.id
+    this.persistMetaDebounced()
+    showToast(`已切换：${next.label}`)
+    this.rebuildMapView(true)
+  },
+
+  toggleOnlineQuick() {
+    vibrateShort()
+    this.onlineMode = !this.onlineMode
+    this.netMode = this.onlineMode ? "auto" : "offline"
+    this._failedAt = {}
+    this.persistMetaDebounced()
+    showToast(this.onlineMode ? "已开启联网加载" : "已切为纯离线模式")
+    this.rebuildMapView(this.onlineMode)
+  },
+
+  onRightThirdBtn() {
+    vibrateShort()
+    if (this.navPhase === "preview" && this._navRoute) {
+      this.fitCurrentRoutes(true)
+      return
+    }
+    if (this.navPhase === "active" && !this.followGps) {
+      this.followGps = true
+      this.refreshRightThirdBtn()
+      if (this.hasGps) {
+        this.centerLat = this.gpsLat
+        this.centerLon = this.gpsLon
+        if (this.zoom < 15) this.zoom = this._navRoute && this._navRoute.mode === "car" ? 15 : 16
+        this.persistMetaDebounced()
+        this.rebuildMapView(true)
+      } else {
+        this.locateGps(false)
+      }
+      return
+    }
+    this.locateGps(false)
+  },
+
+  handleGpsFix(d, recenter) {
+    if (!d || isNaN(Number(d.latitude)) || isNaN(Number(d.longitude))) return
+    let la = Number(d.latitude)
+    let lo = Number(d.longitude)
+    if (String(d.coordType || "").toLowerCase() === "gcj02") {
+      const w = gcj02ToWgs84(la, lo)
+      la = w.lat
+      lo = w.lon
+    }
+    this.hasGps = true
+    this.gpsLat = la
+    this.gpsLon = lo
+    this.gpsAcc = Math.round(Number(d.accuracy) || 0)
+    this.gpsSummary = `${la.toFixed(4)}, ${lo.toFixed(4)}${this.gpsAcc > 0 ? " (+-" + this.gpsAcc + "m)" : ""}`
+    this.refreshNavProgress(true)
+    if (recenter || this.followGps) {
+      this.centerLat = la
+      this.centerLon = lo
+      this.persistMetaDebounced()
+      this.rebuildMapView(true)
+    } else {
+      this.rebuildOverlays()
+      this.updateBottomHud()
+    }
+  },
+
+  locateGps(silent) {
+    if (!geolocation || typeof geolocation.getLocation !== "function") {
+      if (!silent) showToast("设备不支持 GPS，可用插件定位")
+      return
+    }
+    this.gpsLoading = true
+    this.refreshRightThirdBtn()
+    try {
+      geolocation.getLocation({
+        coordType: "wgs84",
+        timeout: 12000,
+        success: (d) => {
+          this.gpsLoading = false
+          this.refreshRightThirdBtn()
+          if (this._destroyed) return
+          this.handleGpsFix(d, true)
+          if (!silent) showToast("GPS 定位成功")
+        },
+        fail: (data, code) => {
+          this.gpsLoading = false
+          this.refreshRightThirdBtn()
+          if (this._destroyed || silent) return
+          showToast(Number(code) === 203 || Number(code) === 204 ? "无 GPS 或未授权，可用插件定位" : "GPS 搜星超时，请在室外重试")
+        }
+      })
+    } catch (e) {
+      this.gpsLoading = false
+      this.refreshRightThirdBtn()
+      if (!silent) showToast("定位接口不可用")
+    }
+  },
+
+  startGpsWatch() {
+    if (this._gpsSubscribed || !geolocation || typeof geolocation.subscribe !== "function") return
+    try {
+      this._gpsSubscribed = true
+      geolocation.subscribe({
+        coordType: "wgs84",
+        callback: (d) => {
+          if (!this._destroyed) this.handleGpsFix(d, false)
+        },
+        fail: () => {
+          this._gpsSubscribed = false
+        }
+      })
+    } catch (e) {
+      this._gpsSubscribed = false
+    }
+  },
+
+  stopGpsWatch() {
+    if (!this._gpsSubscribed) return
+    this._gpsSubscribed = false
+    try {
+      if (geolocation && typeof geolocation.unsubscribe === "function") geolocation.unsubscribe()
+    } catch (e) {}
+  },
+
+  startCompass() {
+    try {
+      if (!sensor || typeof sensor.subscribeCompass !== "function") return
+      sensor.subscribeCompass({
+        callback: (ret) => {
+          const now = Date.now()
+          if (now - this._lastCompassAt < 280) return
+          this._lastCompassAt = now
+          const deg = ret && typeof ret.direction === "number" ? ret.direction : ret && typeof ret.accuracy === "number" ? ret.accuracy : null
+          if (deg === null || isNaN(deg)) return
+          const norm = Math.round(((deg % 360) + 360) % 360)
+          this._compassDeg = norm
+          this.headingTxt = `${headingLabel(norm)}${norm}°`
+          if (this.navPhase === "active") this.refreshNavProgress(false)
+          this.updateBottomHud()
+        },
+        fail() {}
+      })
+    } catch (e) {}
+  },
+
+  stopCompass() {
+    try {
+      if (sensor && typeof sensor.unsubscribeCompass === "function") sensor.unsubscribeCompass()
+    } catch (e) {}
+  },
+
+  openNavPlanner() {
+    vibrateShort()
+    const lat = this.hasGps ? this.gpsLat : this.centerLat
+    const lon = this.hasGps ? this.gpsLon : this.centerLon
+    const lbl = this.hasGps ? `实时 GPS (${lat.toFixed(3)}, ${lon.toFixed(3)})` : `地图中心 (${lat.toFixed(3)}, ${lon.toFixed(3)})`
+    const mode = this._navRoute && this._navRoute.mode ? getNavModeMeta(this._navRoute.mode).id : "foot"
+    router.push({
+      uri: "/pages/map-nav",
+      params: {fromLat: String(lat), fromLon: String(lon), fromLabel: lbl, initMode: mode}
+    })
+  },
+
+  openMenuPage(initView) {
+    vibrateShort()
+    router.push({
+      uri: "/pages/map-menu",
+      params: {
+        initView,
+        coordText: this.coordText,
+        zoom: String(this.zoom),
+        scaleLabel: this.scaleLabel,
+        headingTxt: this.headingTxt,
+        cachedCount: String(this.cachedCount),
+        gpsSummary: this.gpsSummary,
+        hasGps: this.hasGps ? "1" : "0",
+        gpsLat: String(this.gpsLat),
+        gpsLon: String(this.gpsLon),
+        gpsAcc: String(this.gpsAcc),
+        centerLat: String(this.centerLat),
+        centerLon: String(this.centerLon),
+        navStepIdx: String(this._navStepIdx)
+      }
+    })
+  },
+
+  openMenu() {
+    this.openMenuPage("menu")
+  },
+
+  openStepsView() {
+    this.openMenuPage("steps")
+  },
+
+  onNavBannerTap() {
+    vibrateShort()
+    if (this.navOffRoute && this._navRoute) {
+      const lat = this.hasGps ? this.gpsLat : this.centerLat
+      const lon = this.hasGps ? this.gpsLon : this.centerLon
+      router.push({
+        uri: "/pages/map-nav",
+        params: {
+          fromLat: String(lat),
+          fromLon: String(lon),
+          fromLabel: "当前位置",
+          initMode: getNavModeMeta(this._navRoute.mode).id,
+          autoLat: String(this._navRoute.destLat),
+          autoLon: String(this._navRoute.destLon),
+          autoName: this.navDestName
+        }
+      })
+      return
+    }
+    this.openStepsView()
+  },
+
+  stopNavigation() {
+    vibrateShort()
+    const wasActive = this.navPhase === "active"
+    this._navRoute = null
+    this.navPhase = "none"
+    this.navOffRoute = false
+    this.navArrived = false
+    this.navDestName = ""
+    this.navRoutesList = []
+    this._navClosestPtIdx = 0
+    this._lastNavSig = ""
+    if (!this.followGps) this.stopGpsWatch()
+    clearActiveNav()
+    this.refreshRightThirdBtn()
+    showToast(wasActive ? "已结束导航" : "已取消路线预览")
+    this.rebuildOverlays()
+    this.updateBottomHud()
+  },
+
+  selectScreenPin(p) {
+    vibrateShort()
+    this.selectedPinId = p && p.id ? p.id : ""
+    this.updateBottomHud()
+  },
+
+  clearSelectedPin() {
+    if (!this.selectedPinId) return
+    vibrateShort()
+    this.selectedPinId = ""
+    this.updateBottomHud()
+  },
+
+  goBack() {
+    vibrateShort()
+    router.back()
+  }
+}
+</script>
+
+<style>
+.page-stack {
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+}
+
+.col {
+  flex-direction: column;
+}
+
+.flex-1 {
+  flex: 1;
+}
+
+.ml-4 {
+  margin-left: 4px;
+}
+
+.ml-6 {
+  margin-left: 6px;
+}
+
+.mt-6 {
+  margin-top: 6px;
+}
+
+.ic-22 {
+  width: 22px;
+  height: 22px;
+}
+
+.map-stage {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #0b111c;
+}
+
+.tile-slot {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+}
+
+.tile-img {
+  width: 256px;
+  height: 256px;
+}
+
+.tile-empty {
+  width: 256px;
+  height: 256px;
+  background-color: #101725;
+  border-width: 1px;
+  border-color: #1f2b3f;
+  align-items: center;
+  justify-content: center;
+}
+
+.tile-empty-txt {
+  font-size: 18px;
+  color: #4b5d78;
+}
+
+.route-alt-seg {
+  position: absolute;
+  border-radius: 3px;
+  background-color: #64748b;
+}
+
+.route-blue-seg {
+  position: absolute;
+  border-radius: 4px;
+  background-color: #2563eb;
+}
+
+.route-gpx-seg {
+  position: absolute;
+  border-radius: 3px;
+  background-color: #06b6d4;
+}
+
+.trk-tag {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  border-width: 2px;
+  border-color: #ffffff;
+  align-items: center;
+  justify-content: center;
+}
+
+.trk-start {
+  background-color: #16a34a;
+}
+
+.trk-end {
+  background-color: #dc2626;
+}
+
+.trk-tag-txt {
+  font-size: 13px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.pin-dot {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background-color: #f97316;
+  border-width: 2px;
+  border-color: #ffffff;
+  align-items: center;
+  justify-content: center;
+}
+
+.pin-dot-txt {
+  font-size: 14px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.gps-dot {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background-color: #1d8cff;
+  border-width: 3px;
+  border-color: #ffffff;
+}
+
+.cross-h {
+  position: absolute;
+  width: 12px;
+  height: 2px;
+  background-color: #ffffff;
+}
+
+.cross-v {
+  position: absolute;
+  width: 2px;
+  height: 12px;
+  background-color: #ffffff;
+}
+
+.row-align {
+  flex-direction: row;
+  align-items: center;
+}
+
+.hud-top {
+  position: absolute;
+  top: 16px;
+  left: 14px;
+  right: 14px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nav-top {
+  position: absolute;
+  top: 16px;
+  left: 14px;
+  right: 14px;
+}
+
+.nav-banner {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  background-color: #0e223d;
+  border-width: 2px;
+  border-color: #3b82f6;
+  border-radius: 24px;
+  padding: 8px 10px;
+}
+
+.nav-banner-prev {
+  background-color: #111b2c;
+  border-color: #2563eb;
+}
+
+.nav-banner-warn {
+  background-color: #38210d;
+  border-color: #f59e0b;
+}
+
+.nav-turn-badge {
+  width: 50px;
+  height: 44px;
+  border-radius: 16px;
+  background-color: #2563eb;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nav-badge-ok {
+  background-color: #16a34a;
+}
+
+.nav-badge-warn {
+  background-color: #d97706;
+}
+
+.nav-turn-txt {
+  font-size: 16px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.nav-dist-txt {
+  font-size: 20px;
+  font-weight: bold;
+  color: #60a5fa;
+  margin-right: 5px;
+  flex-shrink: 0;
+}
+
+.nav-head-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.nav-sub-txt {
+  font-size: 14px;
+  color: #cbd5e1;
+  lines: 1;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.nav-stop-btn {
+  height: 36px;
+  border-radius: 18px;
+  background-color: #7f1d1d;
+  border-width: 1px;
+  border-color: #ef4444;
+  padding: 0 9px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.prev-cancel-btn {
+  height: 36px;
+  border-radius: 18px;
+  background-color: #1e293b;
+  border-width: 1px;
+  border-color: #475569;
+  padding: 0 9px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.prev-mode-btn {
+  height: 36px;
+  border-radius: 18px;
+  background-color: #1d4ed8;
+  border-width: 1px;
+  border-color: #60a5fa;
+  padding: 0 9px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nav-stop-txt {
+  font-size: 15px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.hud-circle {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background-color: #141a24;
+  border-width: 1px;
+  border-color: #3a4659;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-ic-txt {
+  font-size: 17px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.hud-pill {
+  flex: 1;
+  height: 44px;
+  border-radius: 22px;
+  background-color: #141a24;
+  border-width: 1px;
+  border-color: #3a4659;
+  margin-left: 6px;
+  margin-right: 6px;
+  padding: 0 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-pill-txt {
+  font-size: 18px;
+  font-weight: bold;
+  color: #e2e8f0;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.hud-right {
+  position: absolute;
+  right: 12px;
+  top: 144px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.hud-act {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background-color: #141a24;
+  border-width: 1px;
+  border-color: #3a4659;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-act-on {
+  background-color: #0c62e6;
+  border-color: #60a5fa;
+}
+
+.hud-act-txt {
+  font-size: 28px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.hud-gps-txt {
+  font-size: 16px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.hud-bottom {
+  position: absolute;
+  bottom: 16px;
+  left: 14px;
+  right: 14px;
+}
+
+.hud-bar {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  background-color: #141a24;
+  border-width: 1px;
+  border-color: #3a4659;
+  border-radius: 26px;
+  padding: 8px 10px;
+}
+
+.prev-bottom {
+  position: absolute;
+  bottom: 14px;
+  left: 12px;
+  right: 12px;
+}
+
+.prev-card {
+  width: 100%;
+  flex-direction: column;
+  background-color: #101927;
+  border-width: 1px;
+  border-color: #334155;
+  border-radius: 24px;
+  padding: 8px 8px;
+}
+
+.route-tabs {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+}
+
+.route-tab {
+  height: 42px;
+  border-radius: 14px;
+  background-color: #1c2738;
+  border-width: 1px;
+  border-color: #334155;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+.route-tab-on {
+  background-color: #1d4ed8;
+  border-color: #60a5fa;
+}
+
+.route-tab-t {
+  font-size: 14px;
+  font-weight: bold;
+  color: #ffffff;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.route-tab-s {
+  font-size: 12px;
+  color: #cbd5e1;
+  lines: 1;
+}
+
+.prev-act-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+}
+
+.hud-info-main {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.hud-info-sub {
+  font-size: 15px;
+  color: #94a3b8;
+  lines: 1;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.hud-chip {
+  height: 40px;
+  border-radius: 20px;
+  background-color: #222b3a;
+  border-width: 1px;
+  border-color: #46546a;
+  padding: 0 10px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hud-chip-on {
+  background-color: #2563eb;
+  border-color: #60a5fa;
+}
+
+.hud-chip-green {
+  background-color: #15803d;
+  border-color: #4ade80;
+}
+
+.hud-chip-txt {
+  font-size: 17px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+/* 圆表适配 (466x466 Watch S3/S4/S5): 弦宽安全内收(R=233 零裁切)，右侧操控键居于赤道最宽处 */
+@media screen and (shape: circle) {
+  .hud-top {
+    top: 46px;
+    left: 82px;
+    right: 82px;
+  }
+  .nav-top {
+    top: 48px;
+    left: 78px;
+    right: 78px;
+  }
+  .hud-circle,
+  .hud-act {
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+  }
+  .hud-pill {
+    height: 42px;
+    border-radius: 21px;
+  }
+  .nav-banner,
+  .hud-bar,
+  .prev-card {
+    padding: 6px 8px;
+    border-radius: 24px;
+  }
+  .nav-turn-badge {
+    width: 44px;
+    height: 38px;
+  }
+  .nav-turn-txt,
+  .nav-stop-txt {
+    font-size: 14px;
+  }
+  .nav-dist-txt {
+    font-size: 18px;
+  }
+  .nav-head-txt {
+    font-size: 16px;
+  }
+  .nav-sub-txt {
+    font-size: 13px;
+  }
+  .nav-stop-btn,
+  .prev-cancel-btn,
+  .prev-mode-btn {
+    height: 34px;
+    padding: 0 8px;
+  }
+  .hud-right {
+    right: 16px;
+    top: 161px;
+  }
+  .hud-bottom {
+    bottom: 48px;
+    left: 78px;
+    right: 78px;
+  }
+  .prev-bottom {
+    bottom: 46px;
+    left: 82px;
+    right: 82px;
+  }
+  .route-tab {
+    height: 36px;
+    border-radius: 12px;
+  }
+  .route-tab-t {
+    font-size: 13px;
+  }
+  .route-tab-s {
+    font-size: 11px;
+  }
+  .hud-info-main {
+    font-size: 16px;
+  }
+  .hud-info-sub {
+    font-size: 13px;
+  }
+  .hud-chip {
+    height: 36px;
+    padding: 0 8px;
+  }
+  .hud-chip-txt {
+    font-size: 15px;
+  }
+}
+
+/* 胶囊手环适配 (192x490 / 212x520) */
+@media screen and (shape: pill-shaped) {
+  .hud-top {
+    top: 16px;
+    left: 6px;
+    right: 6px;
+  }
+  .nav-top {
+    top: 14px;
+    left: 6px;
+    right: 6px;
+  }
+  .nav-banner,
+  .prev-card {
+    padding: 6px 6px;
+    border-radius: 18px;
+  }
+  .nav-turn-badge {
+    width: 36px;
+    height: 34px;
+    border-radius: 12px;
+  }
+  .nav-turn-txt,
+  .nav-stop-txt {
+    font-size: 12px;
+  }
+  .nav-dist-txt,
+  .nav-head-txt {
+    font-size: 14px;
+  }
+  .nav-sub-txt,
+  .route-tab-t {
+    font-size: 12px;
+  }
+  .route-tab-s {
+    font-size: 10px;
+  }
+  .nav-stop-btn,
+  .prev-cancel-btn,
+  .prev-mode-btn {
+    height: 30px;
+    padding: 0 6px;
+  }
+  .hud-right {
+    right: 6px;
+    top: 148px;
+  }
+  .hud-bottom,
+  .prev-bottom {
+    bottom: 14px;
+    left: 6px;
+    right: 6px;
+  }
+  .route-tab {
+    height: 34px;
+    border-radius: 10px;
+  }
+  .hud-circle,
+  .hud-act {
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+  }
+  .hud-pill {
+    height: 38px;
+    padding: 0 6px;
+  }
+  .hud-pill-txt,
+  .hud-info-main {
+    font-size: 14px;
+  }
+  .hud-info-sub,
+  .hud-ic-txt,
+  .hud-gps-txt,
+  .hud-chip-txt {
+    font-size: 12px;
+  }
+  .hud-chip {
+    height: 32px;
+    padding: 0 6px;
+  }
+}
+</style>

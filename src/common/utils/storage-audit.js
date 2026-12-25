@@ -57,7 +57,14 @@ export const KNOWN_STORAGE_KEYS = [
   "ai_stats",
   "ai_memory",
   "ai_audit_log",
-  "album_index"
+  "album_index",
+  "map_meta",
+  "map_packs",
+  "map_pins",
+  "map_tracks",
+  "map_tile_idx",
+  "map_nav",
+  "map_hist"
 ]
 
 export const CACHE_STORAGE_KEYS = [
@@ -74,6 +81,7 @@ export const CACHE_STORAGE_KEYS = [
 
 export const DOC_STORAGE_KEYS = ["ebook_index", "reader_docs", "ebook_bookmarks", "eb_active_sess"]
 export const ALBUM_STORAGE_KEYS = ["album_index"]
+export const MAP_STORAGE_KEYS = ["map_meta", "map_packs", "map_pins", "map_tracks", "map_tile_idx", "map_nav", "map_hist"]
 
 export const AI_STORAGE_KEYS = ["ai_config", "ai_skills", "ai_sessions", "ai_memory", "ai_stats", "ai_audit_log"]
 export const AI_HISTORY_KEYS = ["ai_sessions", "ai_stats", "ai_audit_log"]
@@ -138,6 +146,8 @@ export function scanStorageBreakdown(cb) {
     docBytes: 0,
     albumBytes: 0,
     albumCount: 0,
+    mapBytes: 0,
+    mapTileCount: 0,
     aiBytes: 0,
     aiSessionBytes: 0,
     aiSkillBytes: 0,
@@ -149,6 +159,7 @@ export function scanStorageBreakdown(cb) {
     cacheFiles: [],
     docFiles: [],
     albumFiles: [],
+    mapFiles: [],
     ebookFallbackKeys: []
   }
 
@@ -161,8 +172,8 @@ export function scanStorageBreakdown(cb) {
     const doneDir = () => {
       dirPending--
       if (dirPending <= 0) {
-        stats.totalBytes = stats.cacheBytes + stats.docBytes + stats.albumBytes + stats.aiBytes + stats.coreBytes
-        stats.clearableBytes = stats.cacheBytes + stats.docBytes + stats.albumBytes + stats.aiSessionBytes
+        stats.totalBytes = stats.cacheBytes + stats.docBytes + stats.albumBytes + stats.mapBytes + stats.aiBytes + stats.coreBytes
+        stats.clearableBytes = stats.cacheBytes + stats.docBytes + stats.albumBytes + stats.mapBytes + stats.aiSessionBytes
         if (typeof cb === "function") cb(stats)
       }
     }
@@ -172,10 +183,15 @@ export function scanStorageBreakdown(cb) {
         if (!f || !f.uri) continue
         const len = Math.max(0, Number(f.length) || 0)
         stats.fileCount++
-        if (String(f.uri).indexOf("/al_") >= 0) {
+        const uriStr = String(f.uri)
+        if (uriStr.indexOf("/al_") >= 0) {
           stats.albumBytes += len
           stats.albumCount++
           stats.albumFiles.push(f.uri)
+        } else if (uriStr.indexOf("/mt_") >= 0) {
+          stats.mapBytes += len
+          stats.mapTileCount++
+          stats.mapFiles.push(f.uri)
         } else {
           stats.docBytes += len
           stats.docFiles.push(f.uri)
@@ -252,6 +268,8 @@ export function scanStorageBreakdown(cb) {
               stats.docBytes += sz
             } else if (ALBUM_STORAGE_KEYS.indexOf(k) >= 0) {
               stats.albumBytes += sz
+            } else if (MAP_STORAGE_KEYS.indexOf(k) >= 0) {
+              stats.mapBytes += sz
             } else if (AI_STORAGE_KEYS.indexOf(k) >= 0) {
               stats.aiBytes += sz
               if (k === "ai_sessions" || k === "ai_audit_log") stats.aiSessionBytes += sz
@@ -346,6 +364,20 @@ export function clearAlbumOnly(cb) {
       removeKey(ALBUM_STORAGE_KEYS[i], doneOne)
     }
     deleteFileUris(st.albumFiles || [], doneOne)
+  })
+}
+
+export function clearMapOnly(cb) {
+  scanStorageBreakdown((st) => {
+    let pending = MAP_STORAGE_KEYS.length + 1
+    const doneOne = () => {
+      pending--
+      if (pending <= 0 && typeof cb === "function") cb(true)
+    }
+    for (let i = 0; i < MAP_STORAGE_KEYS.length; i++) {
+      removeKey(MAP_STORAGE_KEYS[i], doneOne)
+    }
+    deleteFileUris(st.mapFiles || [], doneOne)
   })
 }
 

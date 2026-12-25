@@ -1,0 +1,529 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <scroll class="scroll-clear" scroll-y="true" bounces="true">
+      <div class="content-wrap">
+        <!-- 1. 搜索框与出行方式 -->
+        <div class="card">
+          <text class="text-xs">起点：{{ fromLabel }}</text>
+          <div class="search-box mt-8" onclick="openDestIme">
+            <text class="search-txt {{queryText ? '' : 'search-ph'}}">{{ queryText || "点击键盘输入目的地 / 经纬度" }}</text>
+          </div>
+
+          <div class="row-between mt-10">
+            <div
+              class="mode-btn flex-1 {{mode === m.id ? 'mode-btn-on' : ''}} {{idx > 0 ? 'ml-6' : ''}}"
+              for="{{(idx, m) in modes}}"
+              tid="id"
+              onclick="selectMode(m.id)"
+            >
+              <text class="mode-txt">{{ m.label }}</text>
+            </div>
+          </div>
+
+          <div class="row-between mt-10">
+            <div class="btn-secondary flex-1 mr-6" onclick="openDestIme">
+              <text class="btn-text">输入</text>
+            </div>
+            <div class="btn-primary flex-1" onclick="doSearch">
+              <text class="btn-text">{{ searching ? "搜索中..." : "搜索" }}</text>
+            </div>
+          </div>
+        </div>
+
+        <!-- 状态提示卡片 -->
+        <div if="{{statusText}}" class="card card-active">
+          <text class="text-sm text-blue text-center">{{ statusText }}</text>
+        </div>
+
+        <!-- 2. 搜索结果 -->
+        <text if="{{results.length > 0}}" class="section-label">搜索结果 ({{ results.length }})</text>
+        <div
+          class="card"
+          for="{{r in results}}"
+          tid="id"
+        >
+          <text class="text-md">{{ r.name }}</text>
+          <text class="text-xs mt-4">{{ r.sub }} · 直线 {{ r.distStr }}</text>
+          <div class="row-between mt-10">
+            <div class="btn-primary flex-1 mr-6" onclick="startRoadNav(r)">
+              <text class="btn-sm-text">{{ routing ? "规划中..." : "查看路线" }}</text>
+            </div>
+            <div class="btn-sm mr-6" onclick="startDirectNav(r)">
+              <text class="btn-sm-text">直线</text>
+            </div>
+            <div class="btn-sm" onclick="viewOnMap(r)">
+              <text class="btn-sm-text">看点</text>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 收藏标点快捷规划 -->
+        <text if="{{pinItems.length > 0}}" class="section-label">收藏标点</text>
+        <div
+          class="card-row"
+          for="{{pn in pinItems}}"
+          tid="id"
+          onclick="startRoadNav(pn)"
+        >
+          <div class="col flex-1">
+            <text class="text-md">{{ pn.name }}</text>
+            <text class="text-xs mt-4">直线 {{ pn.distStr }} · 点此查看路线</text>
+          </div>
+          <text class="text-sm text-blue">路线</text>
+        </div>
+
+        <!-- 4. 最近搜索 -->
+        <text if="{{histItems.length > 0}}" class="section-label">最近目的地</text>
+        <div
+          class="card-row"
+          for="{{h in histItems}}"
+          tid="id"
+          onclick="startRoadNav(h)"
+        >
+          <div class="col flex-1">
+            <text class="text-md">{{ h.name }}</text>
+            <text class="text-xs mt-4">{{ h.sub }} · 直线 {{ h.distStr }}</text>
+          </div>
+          <text class="text-sm text-blue">路线</text>
+        </div>
+
+        <!-- 5. 热门快捷目的地 -->
+        <text class="section-label">快捷地标</text>
+        <div class="row-wrap">
+          <div
+            class="chip"
+            for="{{q in quickDests}}"
+            tid="name"
+            onclick="pickQuickDest(q)"
+          >
+            <text class="chip-text">{{ q.name }}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="搜索与路线"></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {haversineMeters, formatDistMeters} from "../../common/utils/map-core"
+import {loadMapMeta, saveMapMeta, loadMapPins} from "../../common/utils/map-store"
+import {
+  NAV_MODES,
+  getNavModeMeta,
+  buildOfflineDirectNav,
+  saveActiveNav,
+  loadSearchHistory,
+  pushSearchHistory,
+  searchLocalPlaces,
+  searchPlacesViaFetch,
+  fetchRouteViaFetch
+} from "../../common/utils/map-nav"
+import {
+  initMapInterconnect,
+  clearMapInterconnectListener,
+  isMapPluginConnected,
+  probeMapConnection,
+  requestMapSearchFromPlugin,
+  requestMapRouteFromPlugin
+} from "../../common/utils/interconnect-map"
+
+const QUICK_DESTS = [
+  {name: "北京天安门", lat: 39.9087, lon: 116.3975, sub: "北京市东城区"},
+  {name: "北京故宫", lat: 39.9163, lon: 116.3972, sub: "北京市东城区"},
+  {name: "上海外滩", lat: 31.2397, lon: 121.4904, sub: "上海市黄浦区"},
+  {name: "杭州西湖", lat: 30.2431, lon: 120.1502, sub: "浙江省杭州市"},
+  {name: "广州塔", lat: 23.1065, lon: 113.3245, sub: "广州市海珠区"},
+  {name: "深圳市民中心", lat: 22.5431, lon: 114.0579, sub: "深圳市福田区"},
+  {name: "香港维多利亚港", lat: 22.2932, lon: 114.1722, sub: "香港特别行政区"},
+  {name: "成都春熙路", lat: 30.6569, lon: 104.0815, sub: "四川省成都市"}
+]
+
+export default {
+  protected: {
+    fromLat: "",
+    fromLon: "",
+    fromLabel: "",
+    initMode: "foot",
+    autoLat: "",
+    autoLon: "",
+    autoName: ""
+  },
+  private: {
+    originLat: 39.9087,
+    originLon: 116.3975,
+    fromLabel: "地图中心",
+    queryText: "",
+    mode: "foot",
+    modes: NAV_MODES,
+    searching: false,
+    routing: false,
+    statusText: "",
+    results: [],
+    pinItems: [],
+    histItems: [],
+    quickDests: QUICK_DESTS
+  },
+
+  onInit() {
+    this._destroyed = false
+    this._relayTimer = null
+    this._pendingTarget = null
+    if (this.initMode) this.mode = getNavModeMeta(this.initMode).id
+    const triggerAuto = () => {
+      const aLa = Number(this.autoLat)
+      const aLo = Number(this.autoLon)
+      if (this.autoLat !== "" && this.autoLon !== "" && !isNaN(aLa) && !isNaN(aLo)) {
+        const nm = String(this.autoName || "目的地").trim().slice(0, 20) || "目的地"
+        this.queryText = nm
+        setTimeout(() => {
+          if (!this._destroyed) this.startRoadNav({name: nm, lat: aLa, lon: aLo, sub: ""})
+        }, 80)
+      }
+    }
+    const la = Number(this.fromLat)
+    const lo = Number(this.fromLon)
+    if (!isNaN(la) && !isNaN(lo) && (la !== 0 || lo !== 0)) {
+      this.originLat = la
+      this.originLon = lo
+      if (!this.fromLabel) this.fromLabel = `${la.toFixed(4)}, ${lo.toFixed(4)}`
+      this.loadLists()
+      triggerAuto()
+    } else {
+      loadMapMeta((m) => {
+        this.originLat = Number(m.lat) || 39.9087
+        this.originLon = Number(m.lon) || 116.3975
+        this.fromLabel = `地图中心 (${this.originLat.toFixed(3)}, ${this.originLon.toFixed(3)})`
+        this.loadLists()
+        triggerAuto()
+      })
+    }
+    this.bindInterconnect()
+  },
+
+  onShow() {
+    this.bindInterconnect()
+    probeMapConnection()
+    consumeGlassIme(
+      "map_dest",
+      (txt) => {
+        this.queryText = String(txt || "").trim().slice(0, 40)
+        if (this.queryText) this.doSearch()
+      },
+      this
+    )
+  },
+
+  onHide() {
+    this.clearRelayTimer()
+  },
+
+  onDestroy() {
+    this._destroyed = true
+    this.clearRelayTimer()
+    clearMapInterconnectListener()
+    triggerGC()
+  },
+
+  clearRelayTimer() {
+    if (this._relayTimer) {
+      clearTimeout(this._relayTimer)
+      this._relayTimer = null
+    }
+  },
+
+  bindInterconnect() {
+    initMapInterconnect((ev) => {
+      if (this._destroyed || !ev) return
+      if (ev.kind === "map_search_res") {
+        this.clearRelayTimer()
+        this.searching = false
+        const arr = Array.isArray(ev.items) ? ev.items : []
+        if (arr.length > 0) {
+          this.results = this.decoratePlaces(arr)
+          this.statusText = ""
+        } else {
+          this.statusText = ev.err || "未找到匹配地点，请换个关键词"
+        }
+        return
+      }
+      if (ev.kind === "map_nav" && ev.data) {
+        this.clearRelayTimer()
+        this.routing = false
+        this.statusText = ""
+        const cnt = Array.isArray(ev.data.routes) && ev.data.routes.length > 1 ? `(${ev.data.routes.length}条路线)` : ""
+        showToast(`已生成路线预览${cnt}`)
+        router.back()
+      }
+    })
+  },
+
+  decoratePlaces(list) {
+    const out = []
+    for (let i = 0; i < list.length && out.length < 10; i++) {
+      const it = list[i]
+      if (!it || isNaN(Number(it.lat)) || isNaN(Number(it.lon))) continue
+      const la = Number(it.lat)
+      const lo = Number(it.lon)
+      const d = haversineMeters(this.originLat, this.originLon, la, lo)
+      out.push({
+        id: `p_${i}_${Math.round(la * 1000)}`,
+        name: String(it.name || "地点").slice(0, 20),
+        lat: la,
+        lon: lo,
+        sub: String(it.sub || `${la.toFixed(4)}, ${lo.toFixed(4)}`).slice(0, 22),
+        distStr: formatDistMeters(d)
+      })
+    }
+    return out
+  },
+
+  loadLists() {
+    loadMapPins((pns) => {
+      this.pinItems = this.decoratePlaces(pns.slice(0, 6))
+    })
+    loadSearchHistory((hs) => {
+      this.histItems = this.decoratePlaces(hs.slice(0, 6))
+    })
+  },
+
+  openDestIme() {
+    vibrateShort()
+    openGlassIme({
+      target: "map_dest",
+      initial: this.queryText,
+      placeholder: "输入地名/景点/经纬度",
+      sendLabel: "搜索"
+    })
+  },
+
+  selectMode(id) {
+    vibrateShort()
+    this.mode = getNavModeMeta(id).id
+  },
+
+  doSearch() {
+    vibrateShort()
+    const q = String(this.queryText || "").trim()
+    if (!q) {
+      this.openDestIme()
+      return
+    }
+    if (this.searching || this.routing) return
+    this.searching = true
+    this.statusText = `正在搜索「${q}」...`
+    this.clearRelayTimer()
+
+    searchPlacesViaFetch(q, (ok, items) => {
+      if (this._destroyed) return
+      if (ok && items && items.length > 0) {
+        this.searching = false
+        this.results = this.decoratePlaces(items)
+        this.statusText = ""
+        return
+      }
+      // Fallback to AstroBox Bluetooth relay search if watch has no direct internet
+      if (isMapPluginConnected()) {
+        this.statusText = "正在经 AstroBox 插件搜索..."
+        const sent = requestMapSearchFromPlugin(q, (sOk) => {
+          if (!sOk && !this._destroyed) {
+            this.searching = false
+            const loc = searchLocalPlaces(q)
+            this.results = this.decoratePlaces(loc)
+            this.statusText = loc.length > 0 ? "" : "搜索失败，请检查网络或输入经纬度"
+          }
+        })
+        if (sent) {
+          this._relayTimer = setTimeout(() => {
+            this._relayTimer = null
+            if (this._destroyed || !this.searching) return
+            this.searching = false
+            const loc = searchLocalPlaces(q)
+            this.results = this.decoratePlaces(loc)
+            this.statusText = loc.length > 0 ? "" : "插件搜索超时，可换关键词或输入经纬度"
+          }, 12000)
+          return
+        }
+      }
+      this.searching = false
+      const loc = searchLocalPlaces(q)
+      this.results = this.decoratePlaces(loc)
+      this.statusText = loc.length > 0 ? "" : "未搜索到地点（离线可输入经纬度，如 39.9087,116.3975）"
+    })
+  },
+
+  pickQuickDest(q) {
+    vibrateShort()
+    this.queryText = q.name
+    this.results = this.decoratePlaces([q])
+    this.statusText = ""
+  },
+
+  startRoadNav(dest) {
+    vibrateShort()
+    if (!dest || this.routing) return
+    this.routing = true
+    this._pendingTarget = dest
+    const mMeta = getNavModeMeta(this.mode)
+    this.statusText = `正在规划${mMeta.label}备选路线...`
+    pushSearchHistory(dest)
+    this.clearRelayTimer()
+
+    const fallbackDirect = (tip) => {
+      const directNav = buildOfflineDirectNav(dest.name, this.originLat, this.originLon, dest.lat, dest.lon, this.mode, "preview")
+      saveActiveNav(directNav, () => {
+        if (this._destroyed) return
+        this.routing = false
+        this.statusText = ""
+        showToast(tip || "当前离线，已生成直线路线预览")
+        router.back()
+      })
+    }
+
+    fetchRouteViaFetch(this.originLat, this.originLon, dest.lat, dest.lon, this.mode, dest.name, (ok, navObj) => {
+      if (this._destroyed) return
+      if (ok && navObj) {
+        navObj.phase = "preview"
+        saveActiveNav(navObj, () => {
+          if (this._destroyed) return
+          this.routing = false
+          this.statusText = ""
+          const cnt = Array.isArray(navObj.routes) ? navObj.routes.length : 1
+          showToast(cnt > 1 ? `已生成 ${cnt} 条${mMeta.label}路线，点选预览` : `已生成${mMeta.label}路线 (${formatDistMeters(navObj.totalDistM)})`)
+          router.back()
+        })
+        return
+      }
+      if (isMapPluginConnected()) {
+        this.statusText = "正在经 AstroBox 插件算路..."
+        const sent = requestMapRouteFromPlugin(this.originLat, this.originLon, dest.lat, dest.lon, this.mode, dest.name, (sOk) => {
+          if (!sOk && !this._destroyed) fallbackDirect("无联网算路，已生成离线直线预览")
+        })
+        if (sent) {
+          this._relayTimer = setTimeout(() => {
+            this._relayTimer = null
+            if (this._destroyed || !this.routing) return
+            fallbackDirect("算路超时，已生成离线直线预览")
+          }, 14000)
+          return
+        }
+      }
+      fallbackDirect("无网络连接，已生成离线直线预览")
+    })
+  },
+
+  startDirectNav(dest) {
+    vibrateShort()
+    if (!dest || this.routing) return
+    pushSearchHistory(dest)
+    const directNav = buildOfflineDirectNav(dest.name, this.originLat, this.originLon, dest.lat, dest.lon, this.mode, "preview")
+    saveActiveNav(directNav, () => {
+      showToast(`已生成直线路线预览：${dest.name}`)
+      router.back()
+    })
+  },
+
+  viewOnMap(dest) {
+    vibrateShort()
+    if (!dest) return
+    pushSearchHistory(dest)
+    loadMapMeta((m) => {
+      m.lat = Number(dest.lat) || m.lat
+      m.lon = Number(dest.lon) || m.lon
+      saveMapMeta(m, () => {
+        showToast(`已定位到「${dest.name}」`)
+        router.back()
+      })
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.search-box {
+  width: 100%;
+  height: 56px;
+  border-radius: 18px;
+  background-color: #0d121c;
+  border-width: 2px;
+  border-color: #2f3b52;
+  padding: 0 14px;
+  justify-content: center;
+}
+
+.search-txt {
+  font-size: 22px;
+  color: #ffffff;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.search-ph {
+  color: #7c8799;
+}
+
+.mode-btn {
+  height: 46px;
+  border-radius: 23px;
+  background-color: #1c222d;
+  border-width: 2px;
+  border-color: #343c4a;
+  align-items: center;
+  justify-content: center;
+}
+
+.mode-btn-on {
+  background-color: #0c62e6;
+  border-color: #5b9dff;
+}
+
+.mode-txt {
+  font-size: 20px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+@media screen and (shape: circle) {
+  .search-box {
+    height: 48px;
+    padding: 0 12px;
+  }
+  .search-txt {
+    font-size: 20px;
+  }
+  .mode-btn {
+    height: 42px;
+    border-radius: 21px;
+  }
+  .mode-txt {
+    font-size: 18px;
+  }
+}
+
+@media screen and (shape: pill-shaped) {
+  .search-box {
+    height: 40px;
+    padding: 0 10px;
+  }
+  .search-txt {
+    font-size: 16px;
+  }
+  .mode-btn {
+    height: 36px;
+    border-radius: 18px;
+  }
+  .mode-txt {
+    font-size: 15px;
+  }
+}
+</style>

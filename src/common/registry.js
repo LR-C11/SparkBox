@@ -72,8 +72,9 @@ export const TOOLS = [
   {id: "water", category: "schedule", name: "饮水记录", desc: "每日饮水目标一键打卡", icon: "/common/icons/t_drop.png", page: "/pages/water", params: {}},
   {id: "breathe", category: "schedule", name: "呼吸引导", desc: "箱式呼吸与4-7-8助眠", icon: "/common/icons/t_wave.png", page: "/pages/breathe", params: {}},
 
-  // ==================== 3. 实用与系统 (21) ====================
+  // ==================== 3. 实用与系统 (22) ====================
   {id: "aichat", category: "utility", name: "AI 助手", desc: "插件联网大模型对话与记忆", icon: "/common/icons/t_ai.png", page: "/pages/ai-chat", params: {}},
+  {id: "map", category: "utility", name: "腕上地图", desc: "联网离线双模地图、GPS定位与GPX轨迹", icon: "/common/icons/t_map.png", page: "/pages/map", params: {}},
   {id: "calc", category: "utility", name: "科学计算器", desc: "表达式、函数与历史记录", icon: "/common/icons/t_calc.png", page: "/pages/calculator", params: {}},
   {id: "unit", category: "utility", name: "单位换算", desc: "12大类103个单位互转", icon: "/common/icons/t_swap.png", page: "/pages/unit-converter", params: {}},
   {id: "fx", category: "utility", name: "汇率换算", desc: "8种常用货币实时与离线互转", icon: "/common/icons/t_globe.png", page: "/pages/fx", params: {}},

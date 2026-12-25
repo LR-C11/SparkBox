@@ -112,7 +112,7 @@
 
           <div if="{{confirmWipeAll}}" class="card card-danger mt-8">
             <text class="text-md text-center">确认删除所有数据并退出？</text>
-            <text class="text-xs text-center mt-6">将清空全部本地记录、缓存、电子书、相册、设置与协议状态，重新进入需再次同意协议</text>
+            <text class="text-xs text-center mt-6">将清空全部本地记录、缓存、电子书、相册、离线地图、设置与协议状态，重新进入需再次同意协议</text>
             <div class="row-between mt-10">
               <div class="btn-secondary flex-1 mr-6" onclick="cancelWipeAll">
                 <text class="btn-text">取消</text>
@@ -384,7 +384,7 @@ export default {
     ],
     visibleToolItems: [],
     deviceSummary: "",
-    appVersion: "1.0.68",
+    appVersion: "1.0.69",
     policyUpdatedDate: POLICY_UPDATED_DATE,
     confirmWipeAll: false,
     wipingAll: false
