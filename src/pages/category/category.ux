@@ -9,6 +9,10 @@
           <text class="text-xs text-center">点击卡片即可置顶或取消首页快捷入口</text>
         </div>
 
+        <div if="{{!pinMode}}" class="card-row search-entry" onclick="openSearch">
+          <image class="search-glyph" src="/common/icons/search_tool.png"></image><text class="text-md">搜索本分类</text>
+        </div>
+
         <div
           class="card-row {{pinMode && item.pinned ? 'card-active' : ''}}"
           for="{{item in toolList}}"
@@ -118,6 +122,7 @@ export default {
     }
     this.toolList = next
   },
+  openSearch() { vibrateShort(); router.push({uri:"/pages/search",params:{categoryId:this.categoryId}}) },
   togglePinMode() {
     this.pinMode = !this.pinMode
     showToast(this.pinMode ? "进入首页置顶编辑" : "已退出编辑")
@@ -178,4 +183,6 @@ export default {
   flex-direction: column;
   align-items: center;
 }
+.search-entry { min-height: 58px; align-items: center; }
+.search-glyph { width: 30px; height: 30px; margin-right: 10px; flex-shrink: 0; }
 </style>

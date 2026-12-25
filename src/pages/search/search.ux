@@ -1,0 +1,107 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <scroll class="scroll-body" scroll-y="true">
+      <div class="content-wrap">
+        <div class="card-row" onclick="openInput">
+          <image class="tool-icon" src="/common/icons/search_tool.png"></image>
+          <text class="text-md flex-1">{{ query || '输入搜索词' }}</text>
+        </div>
+        <text if="{{!query}}" class="section-label">{{ categoryId ? '搜索本分类' : '按名称或说明搜索工具' }}</text>
+        <text if="{{query && !count}}" class="section-label">没有找到匹配的工具</text>
+        <text if="{{count}}" class="section-label">{{ count }} 项 · {{ page + 1 }}/{{ pageCount }}</text>
+        <div class="card-row" for="{{item in results}}" tid="id" onclick="openTool(item)">
+          <div class="col flex-1">
+            <text class="text-md">{{ item.name }}</text>
+            <text class="text-xs desc">{{ item.desc }}</text>
+          </div>
+        </div>
+        <div if="{{page > 0}}" class="btn-secondary mb-8" onclick="previous"><text class="btn-text">上一页</text></div>
+        <div if="{{page + 1 < pageCount}}" class="btn-secondary mb-8" onclick="next"><text class="btn-text">下一页</text></div>
+      </div>
+    </scroll>
+    <sb-header title="搜索功能" right-text="清空" onrightclick="clearQuery"></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {TOOLS, CATEGORIES} from "../../common/registry"
+import {getSettingsImmediate, loadSettingsCached, recordRecentCached} from "../../common/utils/app-cache"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
+
+const PAGE_SIZE = 6
+const IME_TARGET = "tool_search"
+
+export default {
+  protected: {categoryId: ""},
+  private: {query: "", results: [], count: 0, page: 0, pageCount: 0},
+  onShow() {
+    if (!this._awaitingQuery) return
+    this._awaitingQuery = false
+    consumeGlassIme(IME_TARGET, (text) => {
+      if (this._destroyed) return
+      this.query = text.slice(0, 80).trim()
+      this.page = 0
+      this.refresh()
+    }, this)
+  },
+  onDestroy() { this._destroyed = true },
+  openInput() {
+    this._awaitingQuery = true
+    openGlassIme({target: IME_TARGET, initial: this.query, placeholder: "输入工具关键词…", sendLabel: "搜索"})
+  },
+  clearQuery() {
+    this.query = ""
+    this.page = 0
+    this.refresh()
+  },
+  refresh() {
+    const query = this.query.toLowerCase()
+    if (!query) {
+      this.results = []
+      this.count = 0
+      this.pageCount = 0
+      return
+    }
+    const cfg = getSettingsImmediate(this)
+    if (cfg.ready) this.renderMatches(cfg.settings)
+    else loadSettingsCached((settings) => {
+      if (!this._destroyed && this.query.toLowerCase() === query) this.renderMatches(settings)
+    }, this)
+  },
+  renderMatches(settings) {
+    const query = this.query.toLowerCase()
+    const hidden = (settings && settings.hiddenTools) || []
+    const rows = []
+    let count = 0
+    const start = this.page * PAGE_SIZE
+    for (let i = 0; i < TOOLS.length; i++) {
+      const tool = TOOLS[i]
+      if (hidden.indexOf(tool.id) >= 0 || (this.categoryId && tool.category !== this.categoryId)) continue
+      const cat = CATEGORIES.find((c) => c.id === tool.category)
+      const text = tool.name + " " + tool.desc + " " + tool.id + (cat ? " " + cat.name + " " + cat.shortName : "")
+      if (text.toLowerCase().indexOf(query) < 0) continue
+      if (count >= start && rows.length < PAGE_SIZE) rows.push({id: tool.id, name: tool.name, desc: tool.desc})
+      count++
+    }
+    this.results = rows
+    this.count = count
+    this.pageCount = Math.ceil(count / PAGE_SIZE)
+  },
+  previous() { if (this.page > 0) { this.page--; this.refresh() } },
+  next() { if (this.page + 1 < this.pageCount) { this.page++; this.refresh() } },
+  openTool(item) {
+    const tool = TOOLS.find((entry) => entry.id === item.id)
+    if (!tool) return
+    recordRecentCached(tool.id, null, this)
+    router.push({uri: tool.page, params: tool.params || {}})
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+.desc { lines: 1; text-overflow: ellipsis; margin-top: 3px; }
+</style>
