@@ -10,7 +10,7 @@
         </div>
 
         <div if="{{!pinMode}}" class="card-row search-entry" onclick="openSearch">
-          <text class="search-glyph">⌕</text><text class="text-md">搜索全部功能</text>
+          <image class="search-glyph" src="/common/icons/search_tool.png"></image><text class="text-md">搜索本分类</text>
         </div>
 
         <div
@@ -184,5 +184,5 @@ export default {
   align-items: center;
 }
 .search-entry { min-height: 58px; align-items: center; }
-.search-glyph { width: 44px; font-size: 32px; color: #70c8ff; text-align: center; }
+.search-glyph { width: 30px; height: 30px; margin-right: 10px; flex-shrink: 0; }
 </style>

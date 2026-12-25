@@ -17,7 +17,7 @@
         </div>
 
         <div class="card-row search-entry" onclick="openSearch">
-          <text class="search-glyph">⌕</text>
+          <image class="search-glyph" src="/common/icons/search_tool.png"></image>
           <text class="text-md flex-1">搜索功能</text>
           <text class="search-hint">按名称或说明查找</text>
         </div>
@@ -590,6 +590,6 @@ export default {
   }
 }
 .search-entry { min-height: 62px; align-items: center; }
-.search-glyph { width: 42px; font-size: 34px; color: #70c8ff; text-align: center; }
+.search-glyph { width: 30px; height: 30px; margin-right: 10px; flex-shrink: 0; }
 .search-hint { font-size: 16px; color: #8d9baa; }
 </style>
