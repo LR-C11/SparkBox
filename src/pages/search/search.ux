@@ -6,7 +6,7 @@
     <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
     <div class="search-panel">
       <div class="search-box" onclick="focusSearch">
-        <text class="magnify">⌕</text>
+        <div class="magnify"><div class="magnify-ring"></div><div class="magnify-handle"></div></div>
         <text class="query {{query ? 'query-active' : ''}}">{{ query || '名称、说明、类别' }}</text>
         <text if="{{query}}" class="clear" onclick="clearQuery">清空</text>
       </div>
@@ -29,7 +29,7 @@
         </div>
       </scroll>
     </div>
-    <input-method style="position:absolute;left:0;bottom:0;width:100%;height:283px" hide="{{keyboardHide}}" keyboardtype="QWERTY" maxlength="5" screentype="rect" @complete="onInput" @delete="onDelete"></input-method>
+    <input-method if="{{!keyboardHide}}" style="position:absolute;left:0;bottom:0;width:100%;height:283px" hide="false" keyboardtype="QWERTY" maxlength="5" screentype="rect" @complete="onInput" @delete="onDelete"></input-method>
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
     <sb-header title="搜索功能" show-back="true"></sb-header>
   </stack>
@@ -69,7 +69,9 @@ export default {
 @import '../../common/styles/base.css';
 .search-panel { position:absolute;left:0;top:94px;width:100%;height:calc(100% - 94px);padding-left:18px;padding-right:18px;padding-bottom:24px;flex-direction:column; }
 .search-box { width:100%;height:58px;flex-shrink:0;flex-direction:row;align-items:center;background-color:#182233;border-width:2px;border-color:#45647a;border-radius:24px;padding-left:12px;padding-right:12px; }
-.magnify { width:34px;font-size:32px;color:#70c8ff;text-align:center; }
+.magnify { width:34px;height:34px;position:relative; }
+.magnify-ring { position:absolute;left:4px;top:3px;width:18px;height:18px;border-width:3px;border-color:#70c8ff;border-radius:12px; }
+.magnify-handle { position:absolute;left:21px;top:21px;width:11px;height:3px;background-color:#70c8ff;transform:rotate(45deg); }
 .query { flex:1;font-size:22px;color:#8291a4;lines:1;text-overflow:ellipsis; }
 .query-active { color:#fff; }
 .clear { font-size:17px;color:#70c8ff;padding-left:8px; }
