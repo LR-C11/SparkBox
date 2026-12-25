@@ -1,0 +1,90 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+<import name="input-method" src="../../components/InputMethod/InputMethod.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <div class="search-panel">
+      <div class="search-box" onclick="focusSearch">
+        <text class="magnify">⌕</text>
+        <text class="query {{query ? 'query-active' : ''}}">{{ query || '名称、说明、类别' }}</text>
+        <text if="{{query}}" class="clear" onclick="clearQuery">清空</text>
+      </div>
+      <div class="search-actions">
+        <div class="action-btn" onclick="toggleKeyboard"><text>{{keyboardHide ? '输入搜索词' : '收起键盘'}}</text></div>
+        <text class="match-count">{{results.length}} 项</text>
+      </div>
+      <scroll class="results" scroll-y="true" bounces="true">
+        <div for="{{item in results}}" tid="id" class="result-card" onclick="openTool(item)">
+          <image class="result-icon" src="{{item.icon}}"></image>
+          <div class="result-copy">
+            <text class="result-name">{{item.name}}</text>
+            <text class="result-desc">{{item.categoryName}} · {{item.desc}}</text>
+          </div>
+          <text class="chevron">›</text>
+        </div>
+        <div if="{{results.length === 0}}" class="empty">
+          <text class="empty-title">没有找到匹配功能</text>
+          <text class="empty-hint">试试“地图”“计时”“换算”或功能描述里的关键词</text>
+        </div>
+      </scroll>
+    </div>
+    <input-method style="position:absolute;left:0;bottom:0;width:100%;height:283px" hide="{{keyboardHide}}" keyboardtype="QWERTY" maxlength="5" screentype="rect" @complete="onInput" @delete="onDelete"></input-method>
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header title="搜索功能" show-back="true"></sb-header>
+  </stack>
+</template>
+<script>
+import router from '@system.router'
+import {TOOLS,CATEGORIES} from '../../common/registry'
+import {getSettingsImmediate,recordRecentCached} from '../../common/utils/app-cache'
+import {vibrateShort} from '../../common/utils/hw-core'
+export default {
+  protected:{categoryId:''},
+  private:{query:'',results:[],keyboardHide:true},
+  onInit(){this.hidden=((getSettingsImmediate(this).settings||{}).hiddenTools||[]).slice();this.refresh()},
+  onShow(){this.hidden=((getSettingsImmediate(this).settings||{}).hiddenTools||[]).slice();this.refresh()},
+  focusSearch(){this.keyboardHide=false},
+  toggleKeyboard(){this.keyboardHide=!this.keyboardHide},
+  clearQuery(){this.query='';this.refresh();this.keyboardHide=false},
+  onInput(e){const value=e&&e.detail&&e.detail.content;if(!value)return;this.query+=String(value);this.refresh()},
+  onDelete(){if(this.query)this.query=this.query.slice(0,-1);this.refresh()},
+  refresh(){
+    const q=String(this.query||'').trim().toLowerCase()
+    const list=[]
+    for(let i=0;i<TOOLS.length;i++){
+      const t=TOOLS[i]
+      if(this.hidden.indexOf(t.id)>=0)continue
+      if(this.categoryId&&t.category!==this.categoryId)continue
+      const c=CATEGORIES.find(x=>x.id===t.category)
+      const hay=(t.name+' '+t.desc+' '+t.id+' '+(c?c.name+' '+c.shortName:'')).toLowerCase()
+      if(!q||hay.indexOf(q)>=0)list.push(Object.assign({},t,{categoryName:c?c.name:''}))
+    }
+    this.results=list
+  },
+  openTool(item){if(!item||!item.page)return;vibrateShort();if(item.id)recordRecentCached(item.id,null,this);router.push({uri:String(item.page),params:item.params||{}})}
+}
+</script>
+<style>
+@import '../../common/styles/base.css';
+.search-panel { position:absolute;left:0;top:94px;width:100%;height:calc(100% - 94px);padding-left:18px;padding-right:18px;padding-bottom:24px;flex-direction:column; }
+.search-box { width:100%;height:58px;flex-shrink:0;flex-direction:row;align-items:center;background-color:#182233;border-width:2px;border-color:#45647a;border-radius:24px;padding-left:12px;padding-right:12px; }
+.magnify { width:34px;font-size:32px;color:#70c8ff;text-align:center; }
+.query { flex:1;font-size:22px;color:#8291a4;lines:1;text-overflow:ellipsis; }
+.query-active { color:#fff; }
+.clear { font-size:17px;color:#70c8ff;padding-left:8px; }
+.search-actions { height:40px;flex-shrink:0;align-items:center;justify-content:space-between;flex-direction:row; }
+.action-btn { width:112px;height:34px;align-items:center;justify-content:center;border-radius:17px;background-color:#253244; }
+.action-btn text { font-size:17px;color:#dce8f1; }
+.match-count { font-size:17px;color:#a8b5c4; }
+.results { width:100%;flex:1;flex-direction:column; }
+.result-card { width:100%;min-height:68px;flex-direction:row;align-items:center;background-color:#171d27;border:1px solid #323a47;border-radius:18px;padding:9px 10px;margin-bottom:7px; }
+.result-icon { width:42px;height:42px;margin-right:10px; }
+.result-copy { flex:1;flex-direction:column; }
+.result-name { font-size:20px;font-weight:bold;color:#fff;lines:1;text-overflow:ellipsis; }
+.result-desc { margin-top:3px;font-size:15px;color:#a7b0bd;lines:1;text-overflow:ellipsis; }
+.chevron { width:18px;font-size:25px;color:#8192a4;text-align:center; }
+.empty { width:100%;height:160px;justify-content:center;align-items:center;flex-direction:column; }
+.empty-title { font-size:20px;color:#e2e9f1; }
+.empty-hint { margin-top:8px;font-size:16px;color:#93a0ad;text-align:center; }
+</style>
