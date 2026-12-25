@@ -28,6 +28,19 @@ function ensureCache(vmOrApp) {
   return appDef._sbCache
 }
 
+function mirrorGlobal(appDef, cfg) {
+  if (!cfg || typeof cfg !== "object") return
+  const hap = cfg.haptic !== false
+  if (appDef) {
+    appDef._sbSettings = cfg
+    appDef._sbHaptic = hap
+  }
+  if (typeof global !== "undefined") {
+    global._sbSettings = cfg
+    global._sbHaptic = hap
+  }
+}
+
 export function bindAppCache(appDef) {
   const cache = ensureCache(appDef)
   if (!cache) return
@@ -39,6 +52,7 @@ export function bindAppCache(appDef) {
         cache.settings = norm(Object.assign({}, cfg || {}, cache.settings || {}))
       }
       cache.settingsReady = true
+      mirrorGlobal(appDef, cache.settings)
     })
   }
   if (!cache.recentReady) {
@@ -68,6 +82,7 @@ export function getRecentImmediate(vm) {
 }
 
 export function loadSettingsCached(cb, vm) {
+  const appDef = getAppDef(vm)
   const cache = ensureCache(vm)
   loadSettings((cfg) => {
     const merged = norm(cfg)
@@ -75,16 +90,19 @@ export function loadSettingsCached(cb, vm) {
       cache.settings = merged
       cache.settingsReady = true
     }
+    mirrorGlobal(appDef, merged)
     if (typeof cb === "function") cb(merged)
   })
 }
 
 export function saveSettingsCached(patch, cb, vm) {
+  const appDef = getAppDef(vm)
   const cache = ensureCache(vm)
   if (cache) {
     cache.settings = norm(Object.assign({}, cache.settings, patch || {}))
     cache.settingsReady = true
     cache.settingsDirty = true
+    mirrorGlobal(appDef, cache.settings)
   }
   return saveSettings(patch, cb)
 }
@@ -114,6 +132,7 @@ export function recordRecentCached(toolId, cb, vm) {
 }
 
 export function clearAllStorageCached(cb, vm) {
+  const appDef = getAppDef(vm)
   const cache = ensureCache(vm)
   if (cache) {
     cache.settings = norm(null)
@@ -121,8 +140,8 @@ export function clearAllStorageCached(cb, vm) {
     cache.settingsReady = true
     cache.settingsDirty = false
     cache.recentReady = true
+    mirrorGlobal(appDef, cache.settings)
   }
-  const appDef = getAppDef(vm)
   if (appDef) appDef._sbPolicyAckVer = 0
   clearAllStorage(cb)
 }

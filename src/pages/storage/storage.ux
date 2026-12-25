@@ -36,6 +36,10 @@
             <text class="text-md text-blue">{{ docStr }}</text>
           </div>
           <div class="row-between mt-8">
+            <text class="text-sm">{{ albumLabel }}</text>
+            <text class="text-md text-purple">{{ albumStr }}</text>
+          </div>
+          <div class="row-between mt-8">
             <text class="text-sm">AI 助手数据</text>
             <text class="text-md text-green">{{ aiStr }}</text>
           </div>
@@ -97,12 +101,29 @@
 
         <div if="{{confirmAction === 'docs'}}" class="card mt-8">
           <text class="text-md text-center">确认清理电子书与阅读文档？</text>
-          <text class="text-xs text-center mt-6">可释放 {{ docStr }}，保留设置、口令与便签</text>
+          <text class="text-xs text-center mt-6">可释放 {{ docStr }}，保留相册、设置、口令与便签</text>
           <div class="row-between mt-10">
             <div class="btn-secondary flex-1 mr-6" onclick="cancelConfirm">
               <text class="btn-text">取消</text>
             </div>
             <div class="btn-danger flex-1" onclick="confirmClearDocs">
+              <text class="btn-text">确认清理</text>
+            </div>
+          </div>
+        </div>
+
+        <div class="btn-secondary mt-8" onclick="askClearAlbum">
+          <text class="btn-text">清理相册图片 ({{ albumStr }})</text>
+        </div>
+
+        <div if="{{confirmAction === 'album'}}" class="card mt-8">
+          <text class="text-md text-center">确认清理相册图片？</text>
+          <text class="text-xs text-center mt-6">可释放 {{ albumStr }}，保留电子书、设置、口令与便签</text>
+          <div class="row-between mt-10">
+            <div class="btn-secondary flex-1 mr-6" onclick="cancelConfirm">
+              <text class="btn-text">取消</text>
+            </div>
+            <div class="btn-danger flex-1" onclick="confirmClearAlbum">
               <text class="btn-text">确认清理</text>
             </div>
           </div>
@@ -114,7 +135,7 @@
 
         <div if="{{confirmAction === 'all'}}" class="card mt-8">
           <text class="text-md text-center">确认清空 SparkBox 全部数据？</text>
-          <text class="text-xs text-center mt-6">将删除所有缓存、电子书、便签、课表与动态口令</text>
+          <text class="text-xs text-center mt-6">将删除所有缓存、电子书、相册、便签、课表与动态口令</text>
           <div class="row-between mt-10">
             <div class="btn-secondary flex-1 mr-6" onclick="cancelConfirm">
               <text class="btn-text">取消</text>
@@ -156,6 +177,7 @@ import {
   clearCacheOnly,
   clearAiHistoryOnly,
   clearDocsAndEbooks,
+  clearAlbumOnly,
   clearAllDataAndFiles
 } from "../../common/utils/storage-audit"
 
@@ -188,6 +210,8 @@ export default {
     clearableStr: "0 B",
     cacheStr: "0 B",
     docStr: "0 B",
+    albumLabel: "相册图片",
+    albumStr: "0 B",
     aiStr: "0 B",
     aiSessionStr: "0 B",
     aiSkillStr: "0 B",
@@ -196,7 +220,7 @@ export default {
     coreStr: "0 B",
     clearablePct: 0,
     itemSummary: "0 项 · 0 文件",
-    confirmAction: "", // "" | "ai_hist" | "docs" | "all"
+    confirmAction: "", // "" | "ai_hist" | "docs" | "album" | "all"
     devSupported: false,
     totalStr: "",
     availStr: "",
@@ -217,6 +241,8 @@ export default {
       this.clearableStr = formatBytes(st.clearableBytes)
       this.cacheStr = formatBytes(st.cacheBytes)
       this.docStr = formatBytes(st.docBytes)
+      this.albumStr = formatBytes(st.albumBytes || 0)
+      this.albumLabel = st.albumCount > 0 ? `相册图片 (${st.albumCount} 张)` : "相册图片"
       this.aiStr = formatBytes(st.aiBytes || 0)
       this.aiSessionStr = formatBytes(st.aiSessionBytes || 0)
       this.aiSkillStr = formatBytes(st.aiSkillBytes || 0)
@@ -270,6 +296,18 @@ export default {
       showToast("已清理电子书与阅读文档")
     })
   },
+  askClearAlbum() {
+    vibrateShort()
+    this.confirmAction = this.confirmAction === "album" ? "" : "album"
+  },
+  confirmClearAlbum() {
+    vibrateShort()
+    this.confirmAction = ""
+    clearAlbumOnly(() => {
+      this.loadStorage()
+      showToast("已清理相册图片")
+    })
+  },
   askClearAll() {
     vibrateShort()
     this.confirmAction = "all"
@@ -301,6 +339,10 @@ export default {
   font-size: 46px;
   font-weight: bold;
   color: #ffffff;
+}
+
+.text-purple {
+  color: #a78bfa;
 }
 
 .mt-10 {

@@ -4,7 +4,7 @@ const PREFIX = "sb_v1_"
 const memCache = {}
 
 export const DEFAULT_SETTINGS = {
-  haptic: true, showRecent: true, accentColor: "#0d6eff",
+  haptic: true, showRecent: true, showCollab: true, accentColor: "#0d6eff",
   pinnedTools: ["pight", "ebook", "calc", "flashlight", "qrcode", "calendar", "notes", "muyu"],
   hiddenTools: [], birthYear: 2000, birthMonth: 1, lifeSpan: 80, waterGoal: 2000,
   rulerScale: 1.0, zodiacIndex: 0, weatherSyncMode: "plugin", newsSyncMode: "plugin", stockSyncMode: "plugin",
@@ -12,6 +12,29 @@ export const DEFAULT_SETTINGS = {
 }
 
 let cachedSettings = Object.assign({}, DEFAULT_SETTINGS), settingsSaving = 0, pendingPatch = null, pendingCbs = []
+
+function sharedBox() {
+  if (typeof global !== "undefined") return global.__sbAppDef || global
+  if (typeof globalThis !== "undefined") return globalThis.__sbAppDef || globalThis
+  return null
+}
+
+function syncSharedSettings(cfg) {
+  if (!cfg || typeof cfg !== "object") return
+  cachedSettings = cfg
+  const b = sharedBox()
+  if (!b) return
+  b._sbSettings = cfg
+  b._sbHaptic = cfg.haptic !== false
+  if (b._sbCache && typeof b._sbCache === "object") {
+    b._sbCache.settings = cfg
+    b._sbCache.settingsReady = true
+  }
+  if (typeof global !== "undefined") {
+    global._sbSettings = cfg
+    global._sbHaptic = cfg.haptic !== false
+  }
+}
 
 function cloneFb(v) {
   if (!v || typeof v !== "object") return v
@@ -55,7 +78,7 @@ export function removeKey(key, cb) {
 
 export function clearAllStorage(cb) {
   Object.keys(memCache).forEach((k) => delete memCache[k])
-  cachedSettings = Object.assign({}, DEFAULT_SETTINGS)
+  syncSharedSettings(Object.assign({}, DEFAULT_SETTINGS))
   try { storage.clear({success() { cb && cb(true) }, fail() { cb && cb(false) }}) } catch (e) { cb && cb(false) }
 }
 
@@ -67,10 +90,24 @@ function normSettings(raw, patch) {
 }
 
 export function loadSettings(cb) {
-  getJson("settings", DEFAULT_SETTINGS, (d) => { cachedSettings = normSettings(d, pendingPatch); cb && cb(cachedSettings) })
+  getJson("settings", DEFAULT_SETTINGS, (d) => {
+    const next = normSettings(d, pendingPatch)
+    syncSharedSettings(next)
+    cb && cb(next)
+  })
 }
 
-export function getSettingsSync() { return cachedSettings }
+export function getSettingsSync() {
+  const b = sharedBox()
+  if (b && b._sbCache && b._sbCache.settings && (b._sbCache.settingsReady || b._sbCache.settingsDirty)) {
+    return b._sbCache.settings
+  }
+  if (b && b._sbSettings && typeof b._sbSettings === "object") return b._sbSettings
+  if (typeof global !== "undefined" && global._sbSettings && typeof global._sbSettings === "object") {
+    return global._sbSettings
+  }
+  return cachedSettings
+}
 
 function flushSettingsQueue() {
   if (settingsSaving || !pendingPatch) return
@@ -79,7 +116,7 @@ function flushSettingsQueue() {
   pendingPatch = null; pendingCbs = []
   getJson("settings", DEFAULT_SETTINGS, (base) => {
     const next = normSettings(base, patch)
-    cachedSettings = next
+    syncSharedSettings(next)
     setJson("settings", next, (ok) => {
       settingsSaving = 0
       cbs.forEach((fn) => { try { fn(ok, next) } catch (e) {} })
@@ -90,9 +127,10 @@ function flushSettingsQueue() {
 
 export function saveSettings(patch, cb) {
   const p = patch && typeof patch === "object" ? patch : {}
-  cachedSettings = Object.assign({}, cachedSettings, p)
+  const base = getSettingsSync()
+  syncSharedSettings(normSettings(base, p))
   pendingPatch = Object.assign({}, pendingPatch || {}, p)
   if (typeof cb === "function") pendingCbs.push(cb)
   flushSettingsQueue()
-  return cachedSettings
+  return getSettingsSync()
 }

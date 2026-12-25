@@ -31,6 +31,14 @@
             <text class="text-md {{showRecent ? 'text-blue' : 'text-sm'}}">{{ showRecent ? "开启" : "关闭" }}</text>
           </div>
 
+          <div class="card-row" onclick="toggleShowCollab">
+            <div class="col flex-1">
+              <text class="text-md">首页联动专区</text>
+              <text class="text-xs mt-4">在首页显示或隐藏联动专区入口</text>
+            </div>
+            <text class="text-md {{showCollab ? 'text-blue' : 'text-sm'}}">{{ showCollab ? "显示" : "隐藏" }}</text>
+          </div>
+
           <div class="card-row" onclick="cycleWaterGoal">
             <div class="col flex-1">
               <text class="text-md">每日饮水目标</text>
@@ -104,7 +112,7 @@
 
           <div if="{{confirmWipeAll}}" class="card card-danger mt-8">
             <text class="text-md text-center">确认删除所有数据并退出？</text>
-            <text class="text-xs text-center mt-6">将清空全部本地记录、缓存、电子书、设置与协议状态，重新进入需再次同意协议</text>
+            <text class="text-xs text-center mt-6">将清空全部本地记录、缓存、电子书、相册、设置与协议状态，重新进入需再次同意协议</text>
             <div class="row-between mt-10">
               <div class="btn-secondary flex-1 mr-6" onclick="cancelWipeAll">
                 <text class="btn-text">取消</text>
@@ -350,6 +358,7 @@ export default {
     headerTitle: "设置",
     haptic: true,
     showRecent: true,
+    showCollab: true,
     waterGoal: 2000,
     birthYear: 2000,
     birthMonth: 1,
@@ -375,7 +384,7 @@ export default {
     ],
     visibleToolItems: [],
     deviceSummary: "",
-    appVersion: "1.0.67",
+    appVersion: "1.0.68",
     policyUpdatedDate: POLICY_UPDATED_DATE,
     confirmWipeAll: false,
     wipingAll: false
@@ -501,6 +510,7 @@ export default {
     if (!cfg) return
     this.haptic = cfg.haptic !== false
     this.showRecent = cfg.showRecent !== false
+    this.showCollab = cfg.showCollab !== false
     this.waterGoal = Number(cfg.waterGoal) || 2000
     this.birthYear = Number(cfg.birthYear) || 2000
     this.birthMonth = Math.max(1, Math.min(12, Number(cfg.birthMonth) || 1))
@@ -618,6 +628,12 @@ export default {
     this.showRecent = !this.showRecent
     saveSettings({showRecent: this.showRecent}, null, this)
     showToast(this.showRecent ? "已开启首页最近浏览" : "已关闭首页最近浏览")
+  },
+  toggleShowCollab() {
+    vibrateShort()
+    this.showCollab = !this.showCollab
+    saveSettings({showCollab: this.showCollab}, null, this)
+    showToast(this.showCollab ? "已显示首页联动专区" : "已隐藏首页联动专区")
   },
   cycleWaterGoal() {
     vibrateShort()

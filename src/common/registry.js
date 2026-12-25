@@ -32,7 +32,7 @@ export const CATEGORIES = [
     id: "fun",
     name: "趣味与媒体",
     shortName: "趣味",
-    desc: "魔方、木鱼、荧光棒、体感、2048",
+    desc: "相册、魔方、木鱼、荧光棒、2048",
     icon: "/common/icons/cat_fun.png",
     color: "#7c5cff"
   }
@@ -95,7 +95,8 @@ export const TOOLS = [
   {id: "storage", category: "utility", name: "存储空间", desc: "设备容量监测与缓存清理", icon: "/common/icons/t_note.png", page: "/pages/storage", params: {}},
   {id: "benchmark", category: "utility", name: "性能测试", desc: "JS算力与哈希综合跑分", icon: "/common/icons/t_bolt.png", page: "/pages/benchmark", params: {}},
 
-  // ==================== 4. 趣味与媒体 (21) ====================
+  // ==================== 4. 趣味与媒体 (22) ====================
+  {id: "album", category: "fun", name: "相册", desc: "AstroBox导入照片离线浏览", icon: "/common/icons/t_album.png", page: "/pages/album", params: {}},
   {id: "pight", category: "fun", name: "推方块", desc: "200关机械活塞益智解谜 · Pight", icon: "/common/icons/game_pight.png", page: "/pages/pight-home", params: {}},
   {id: "glowstick", category: "fun", name: "应援荧光棒", desc: "多色节奏闪烁与彩虹循环", icon: "/common/icons/t_palette.png", page: "/pages/glowstick", params: {}},
   {id: "marquee", category: "fun", name: "跑马灯弹幕", desc: "全屏滚动弹幕与预设文本", icon: "/common/icons/t_music.png", page: "/pages/marquee", params: {}},

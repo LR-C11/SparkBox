@@ -1,0 +1,533 @@
+<import name="sb-header" src="../../components/sb-header.ux"></import>
+
+<template>
+  <stack class="page-stack">
+    <!-- ==================== 1. 相册网格列表 ==================== -->
+    <scroll id="albumScroll" show="{{view === 'grid'}}" class="scroll-body" scroll-y="true" bounces="true" onscroll="onGridScroll" ontouchstart="onGridTouch">
+      <div class="content-wrap">
+        <div if="{{syncBanner}}" class="card sync-live-card" onclick="openSync">
+          <text class="text-sm text-blue">{{ syncBanner }}</text>
+          <text class="text-xs mt-4">{{ syncBannerSub }}</text>
+        </div>
+
+        <div class="card-row" onclick="openStorage">
+          <div class="col flex-1">
+            <text class="text-md">已存 {{ photos.length }}/{{ maxPhotos }} 张照片</text>
+            <text class="text-xs mt-4">占用 {{ totalSizeStr }} · 点此查看存储空间</text>
+          </div>
+          <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+        </div>
+
+        <div if="{{photos.length > 0}}" class="thumb-grid">
+          <div
+            class="thumb-card"
+            for="{{(idx, item) in photos}}"
+            tid="id"
+            style="width: {{thumbCardW}}px;"
+            onclick="openPhoto(idx)"
+          >
+            <image class="thumb-img" src="{{item.uri}}" style="width: {{thumbImgW}}px; height: {{thumbImgH}}px;"></image>
+            <text class="thumb-name">{{ item.name }}</text>
+            <text class="thumb-meta">{{ item.meta }}</text>
+          </div>
+        </div>
+
+        <div if="{{photos.length === 0}}" class="card col-center empty-card">
+          <image class="empty-ic" src="/common/icons/t_album.png"></image>
+          <text class="text-md mt-8">相册暂无照片</text>
+          <text class="text-xs text-center mt-6">请在手机或电脑 AstroBox 插件「相册」导入 JPG / PNG 图片</text>
+        </div>
+
+        <div class="btn-secondary mt-8" onclick="openSync">
+          <text class="btn-text">前往 AstroBox 同步中心</text>
+        </div>
+      </div>
+    </scroll>
+
+    <!-- ==================== 2. 全屏沉浸看图 ==================== -->
+    <div
+      if="{{view === 'viewer'}}"
+      class="viewer-stage"
+      ontouchstart="onViewerTouchStart"
+      ontouchend="onViewerTouchEnd"
+    >
+      <image
+        class="viewer-img"
+        src="{{curPhoto.uri}}"
+        style="width: {{stageW}}px; height: {{stageH}}px; object-fit: {{fitMode}};"
+      ></image>
+    </div>
+
+    <!-- 底部操作栏（点中央呼出） -->
+    <div if="{{view === 'viewer' && showHud && !confirmDel}}" class="hud-bottom">
+      <div class="hud-bar">
+        <div class="hud-round" onclick="stepPhoto(-1)">
+          <image class="ic-22" src="/common/icons/ic_back.png"></image>
+        </div>
+        <div class="hud-mid-btn" onclick="toggleFitMode">
+          <text class="hud-btn-txt">{{ fitMode === 'contain' ? '适应' : '铺满' }}</text>
+        </div>
+        <div class="col-center flex-1">
+          <text class="hud-btn-txt">{{ curIdx + 1 }}/{{ photos.length }}</text>
+          <text class="hud-sub">{{ curPhoto.meta }}</text>
+        </div>
+        <div class="hud-mid-btn hud-del-btn" onclick="askDelete">
+          <text class="hud-btn-txt">删除</text>
+        </div>
+        <div class="hud-round" onclick="stepPhoto(1)">
+          <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+        </div>
+      </div>
+    </div>
+
+    <!-- 删除确认浮层 -->
+    <div if="{{view === 'viewer' && confirmDel}}" class="del-overlay">
+      <div class="card del-box">
+        <text class="text-md text-center">删除照片「{{ curPhoto.name }}」？</text>
+        <text class="text-xs text-center mt-6">{{ curPhoto.meta }} · 删除后可重新导入</text>
+        <div class="row-between mt-10">
+          <div class="btn-secondary flex-1 mr-6" onclick="cancelDelete">
+            <text class="btn-text">取消</text>
+          </div>
+          <div class="btn-danger flex-1" onclick="confirmDeletePhoto">
+            <text class="btn-text">确认删除</text>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <image if="{{view === 'grid'}}" class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      if="{{view === 'grid' || showHud}}"
+      title="{{hdrTitle}}"
+      custom-back="{{true}}"
+      right-icon="{{view === 'grid' ? 'sync' : ''}}"
+      right-text="{{view === 'viewer' ? (fitMode === 'contain' ? '铺满' : '适应') : ''}}"
+      right-type="primary"
+      onbackclick="onHeaderBack"
+      onrightclick="onHeaderRight"
+    ></sb-header>
+  </stack>
+</template>
+
+<script>
+import router from "@system.router"
+import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {MAX_ALBUM_PHOTOS, loadAlbumIndex, deleteAlbumPhoto, formatPhotoBytes} from "../../common/utils/album-store"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
+
+const getIc = (vm) => (vm && vm.$app && vm.$app.$def && vm.$app.$def._sbIc) || (typeof global !== "undefined" && global.__sbAppDef && global.__sbAppDef._sbIc) || null
+
+function readTouchPt(e) {
+  const t = (e && e.touches && e.touches[0]) || (e && e.changedTouches && e.changedTouches[0]) || e || {}
+  const x = typeof t.clientX === "number" ? t.clientX : typeof t.pageX === "number" ? t.pageX : typeof t.offsetX === "number" ? t.offsetX : Number(t.x) || 0
+  const y = typeof t.clientY === "number" ? t.clientY : typeof t.pageY === "number" ? t.pageY : typeof t.offsetY === "number" ? t.offsetY : Number(t.y) || 0
+  return {x, y}
+}
+
+function buildPhotoMeta(p) {
+  const sz = formatPhotoBytes(p.bytes || 0)
+  if (p.w > 0 && p.h > 0) return `${p.w}x${p.h} · ${sz}`
+  return sz
+}
+
+export default {
+  private: {
+    view: "grid", // grid | viewer
+    hdrTitle: "相册",
+    maxPhotos: MAX_ALBUM_PHOTOS,
+    photos: [],
+    totalSizeStr: "0 B",
+    curIdx: 0,
+    curPhoto: {id: "", name: "", uri: "", meta: ""},
+    fitMode: "contain", // contain | cover
+    showHud: false,
+    confirmDel: false,
+    syncBanner: "",
+    syncBannerSub: "",
+    stageW: 336,
+    stageH: 480,
+    thumbCardW: 146,
+    thumbImgW: 130,
+    thumbImgH: 112
+  },
+  onInit() {
+    this._touchStartX = 0
+    this._touchStartY = 0
+    this._lastRefreshAt = 0
+    const ic = getIc(this)
+    if (ic) ic.initInterconnect(true)
+    const applyLayout = (p) => {
+      if (!p) return
+      const w = Math.max(180, Number(p.width) || 336)
+      const h = Math.max(300, Number(p.height) || 480)
+      this.stageW = w
+      this.stageH = h
+      if (p.isPill) {
+        const cw = Math.max(140, w - 16)
+        this.thumbCardW = cw
+        this.thumbImgW = cw - 16
+        this.thumbImgH = Math.round((cw - 16) * 0.78)
+      } else {
+        const padX = p.isCircle ? 42 : 14
+        const inner = Math.max(200, w - padX * 2)
+        const cw = Math.floor((inner - 10) / 2)
+        this.thumbCardW = cw
+        this.thumbImgW = Math.max(80, cw - 16)
+        this.thumbImgH = Math.max(76, Math.round((cw - 16) * 0.85))
+      }
+    }
+    applyLayout(getDeviceProfile())
+    initDeviceProfile((rp) => { if (rp) applyLayout(rp) })
+    this._unsubSync = ic ? ic.subscribeSyncState((st) => {
+      if (!st) return
+      if (st.phase === "syncing") {
+        this.syncBanner = `${st.label || "正在同步"} ${st.progress || 0}%`
+        this.syncBannerSub = st.subLabel || st.itemName || ""
+      } else {
+        this.syncBanner = ""
+        this.syncBannerSub = ""
+        if (st.phase === "success") {
+          const now = Date.now()
+          if (now - this._lastRefreshAt > 400) {
+            this._lastRefreshAt = now
+            this.loadPhotos()
+          }
+        }
+      }
+    }) : null
+    this.loadPhotos()
+  },
+  onShow() {
+    const ic = getIc(this)
+    if (ic) ic.initInterconnect(true)
+    this.loadPhotos()
+    if (this.view === "grid") restoreScroll(this, "albumScroll", "grid")
+  },
+  onHide() {
+    hideScroll(this)
+    const ic = getIc(this)
+    if (ic && ic.cancelAwakeTimer) ic.cancelAwakeTimer()
+  },
+  onDestroy() {
+    cancelScrollRestore(this)
+    if (this._unsubSync) this._unsubSync()
+    this._unsubSync = null
+    this.photos = []
+    triggerGC()
+  },
+  onBackPress() {
+    if (this.confirmDel) {
+      this.confirmDel = false
+      return true
+    }
+    if (this.view === "viewer") {
+      this.backToGrid()
+      return true
+    }
+    return false
+  },
+  onGridScroll(e) {
+    if (this.view === "grid") trackScroll(this, e, "grid")
+  },
+  onGridTouch() {
+    touchScroll(this)
+  },
+  loadPhotos() {
+    loadAlbumIndex((arr) => {
+      let totalB = 0
+      const mapped = arr.map((p) => {
+        totalB += Math.max(0, Number(p.bytes) || 0)
+        return Object.assign({}, p, {meta: buildPhotoMeta(p)})
+      })
+      this.photos = mapped
+      this.totalSizeStr = formatPhotoBytes(totalB)
+      if (this.view === "viewer") {
+        if (!mapped.length) {
+          this.backToGrid()
+        } else {
+          const idx = Math.max(0, Math.min(mapped.length - 1, this.curIdx))
+          this.curIdx = idx
+          this.curPhoto = mapped[idx]
+          this.hdrTitle = mapped[idx].name || "相册"
+        }
+      }
+    })
+  },
+  openPhoto(idx) {
+    const i = Number(idx) || 0
+    if (i < 0 || i >= this.photos.length) return
+    vibrateShort()
+    this.curIdx = i
+    this.curPhoto = this.photos[i]
+    this.hdrTitle = this.curPhoto.name || "相册"
+    this.showHud = false
+    this.confirmDel = false
+    this.view = "viewer"
+  },
+  backToGrid() {
+    vibrateShort()
+    this.confirmDel = false
+    this.showHud = false
+    this.view = "grid"
+    this.hdrTitle = "相册"
+    restoreScroll(this, "albumScroll", "grid", true)
+  },
+  onHeaderBack() {
+    if (this.view === "viewer") this.backToGrid()
+    else router.back()
+  },
+  onHeaderRight() {
+    if (this.view === "grid") this.openSync()
+    else if (this.view === "viewer") this.toggleFitMode()
+  },
+  openSync() {
+    vibrateShort()
+    router.push({uri: "/pages/sync", params: {}})
+  },
+  openStorage() {
+    vibrateShort()
+    router.push({uri: "/pages/storage", params: {}})
+  },
+  toggleFitMode() {
+    vibrateShort()
+    this.fitMode = this.fitMode === "contain" ? "cover" : "contain"
+    showToast(this.fitMode === "contain" ? "完整适应屏幕" : "铺满屏幕显示")
+  },
+  stepPhoto(delta) {
+    if (!this.photos.length) return
+    vibrateShort()
+    const next = this.curIdx + Number(delta || 0)
+    if (next < 0) {
+      showToast("已是第一张")
+      return
+    }
+    if (next >= this.photos.length) {
+      showToast("已是最后一张")
+      return
+    }
+    this.curIdx = next
+    this.curPhoto = this.photos[next]
+    this.hdrTitle = this.curPhoto.name || "相册"
+  },
+  onViewerTouchStart(e) {
+    const pt = readTouchPt(e)
+    this._touchStartX = pt.x
+    this._touchStartY = pt.y
+  },
+  onViewerTouchEnd(e) {
+    if (this.view !== "viewer" || this.confirmDel) return
+    const pt = readTouchPt(e)
+    const dx = pt.x - this._touchStartX
+    const dy = pt.y - this._touchStartY
+    const w = this.stageW || 336
+    if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx < 0) this.stepPhoto(1)
+      else this.stepPhoto(-1)
+      return
+    }
+    if (this.showHud) {
+      this.showHud = false
+      return
+    }
+    if (pt.x >= w * 0.72) this.stepPhoto(1)
+    else if (pt.x <= w * 0.28) this.stepPhoto(-1)
+    else this.showHud = true
+  },
+  askDelete() {
+    vibrateShort()
+    this.confirmDel = true
+  },
+  cancelDelete() {
+    vibrateShort()
+    this.confirmDel = false
+  },
+  confirmDeletePhoto() {
+    vibrateShort()
+    const target = this.curPhoto
+    this.confirmDel = false
+    if (!target || !target.id) return
+    deleteAlbumPhoto(target.id, (ok) => {
+      if (ok) {
+        showToast("已删除照片")
+        this.loadPhotos()
+      } else {
+        showToast("删除失败")
+      }
+    })
+  }
+}
+</script>
+
+<style>
+@import "../../common/styles/base.css";
+
+.sync-live-card {
+  background-color: #0e1728;
+}
+
+.thumb-grid {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.thumb-card {
+  flex-direction: column;
+  padding: 8px;
+  margin-bottom: 10px;
+  border-radius: 18px;
+  background-color: #16181c;
+  border: 1px solid #2b2f38;
+}
+
+.thumb-img {
+  border-radius: 12px;
+  background-color: #0a0c10;
+  object-fit: cover;
+}
+
+.thumb-name {
+  width: 100%;
+  margin-top: 6px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffffff;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.thumb-meta {
+  width: 100%;
+  margin-top: 2px;
+  font-size: 13px;
+  color: #8f95a0;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.empty-card {
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+
+.empty-ic {
+  width: 50px;
+  height: 50px;
+}
+
+.viewer-stage {
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+  align-items: center;
+  justify-content: center;
+}
+
+.viewer-img {
+  background-color: #000000;
+}
+
+.hud-bottom {
+  position: absolute;
+  bottom: 12px;
+  left: 0;
+  width: 100%;
+  padding: 0 8px;
+}
+
+.hud-bar {
+  width: 100%;
+  height: 66px;
+  border-radius: 33px;
+  background-color: #171a1f;
+  border: 2px solid #404347;
+  padding: 0 8px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hud-round,
+.hud-mid-btn {
+  align-items: center;
+  justify-content: center;
+  margin: 0 2px;
+}
+
+.hud-round {
+  width: 46px;
+  height: 46px;
+  border-radius: 23px;
+  background-color: #1f2328;
+  border-width: 1px;
+  border-color: #45484c;
+}
+
+.hud-mid-btn {
+  height: 42px;
+  padding: 0 10px;
+  border-radius: 21px;
+  background-color: #1f1f1f;
+}
+
+.hud-del-btn {
+  background-color: #5c1919;
+}
+
+.hud-btn-txt {
+  font-size: 17px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.hud-sub {
+  font-size: 12px;
+  color: #a6a8aa;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.del-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.78);
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+}
+
+.del-box {
+  width: 100%;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+@media screen and (shape: pill-shaped) {
+  .thumb-name { font-size: 15px; }
+  .thumb-meta { font-size: 11px; }
+  .hud-bottom { padding: 0 4px; }
+  .hud-bar { height: 48px; border-radius: 24px; padding: 0 3px; }
+  .hud-round { width: 28px; height: 28px; border-radius: 14px; }
+  .hud-mid-btn { height: 28px; padding: 0 5px; border-radius: 14px; }
+  .hud-btn-txt { font-size: 12px; }
+  .hud-sub { font-size: 10px; }
+}
+
+@media screen and (shape: circle) {
+  .hud-bottom { bottom: 52px; padding: 0 84px; }
+  .hud-bar { height: 52px; border-radius: 26px; padding: 0 6px; }
+  .hud-round { width: 38px; height: 38px; border-radius: 19px; }
+  .hud-mid-btn { height: 36px; padding: 0 8px; border-radius: 18px; }
+  .hud-btn-txt { font-size: 15px; }
+  .del-overlay { padding: 0 52px; }
+}
+</style>

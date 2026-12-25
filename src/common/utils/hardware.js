@@ -1,9 +1,9 @@
 import vibrator from "@system.vibrator"
 import brightness from "@system.brightness"
 import sensor from "@system.sensor"
-import {showToast, vibrateShort, vibrateLong, setKeepScreenOn, getBatteryInfo, triggerGC} from "./hw-core"
+import {showToast, isHapticEnabled, vibrateShort, vibrateLong, setKeepScreenOn, getBatteryInfo, triggerGC} from "./hw-core"
 
-export {showToast, vibrateShort, vibrateLong, setKeepScreenOn, getBatteryInfo, triggerGC}
+export {showToast, isHapticEnabled, vibrateShort, vibrateLong, setKeepScreenOn, getBatteryInfo, triggerGC}
 
 let activeVibId = null
 let vibTimer = null

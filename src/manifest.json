@@ -1,8 +1,8 @@
 {
   "package": "com.lrc.sparkbox",
   "name": "SparkBox",
-  "versionName": "1.0.67",
-  "versionCode": 167,
+  "versionName": "1.0.68",
+  "versionCode": 168,
   "minPlatformVersion": 1000,
   "icon": "/common/logo.png",
   "deviceTypeList": [
@@ -147,6 +147,10 @@
       "pages/ebook": {
         "component": "ebook",
         "path": "/pages/ebook"
+      },
+      "pages/album": {
+        "component": "album",
+        "path": "/pages/album"
       },
       "pages/habits": {
         "component": "habits",

@@ -52,9 +52,11 @@ from wit_world.exports import event as event_types
 from wit_world.imports import client as http_client
 from wit_world.imports import clipboard, device, dialog, interconnect, register, thirdpartyapp, timer, ui, wasi_http_types
 
+from img_codec import MAX_WATCH_PHOTO_BYTES, prepare_watch_image, probe_image_info
+
 
 WATCH_PKG_NAME = "com.lrc.sparkbox"
-PLUGIN_VERSION = "1.0.29"
+PLUGIN_VERSION = "1.0.31"
 PLUGIN_AUTHOR = "LRC"
 MAX_AI_SKILLS = 5
 MAX_SKILL_CHARS = 1250
@@ -63,6 +65,10 @@ MIN_HABIT_VERSION_TUPLE = (1, 0, 4)
 MIN_HABIT_VERSION_CODE = 104
 MIN_EBOOK_VERSION_TUPLE = (1, 0, 5)
 MIN_EBOOK_VERSION_CODE = 105
+MIN_ALBUM_VERSION_TUPLE = (1, 0, 68)
+MIN_ALBUM_VERSION_CODE = 168
+MAX_ALBUM_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_ALBUM_FAST_PACKET_BYTES = 512
 MIN_TURBO_VERSION_CODE = 112
 MIN_FEC_VERSION_CODE = 117
 EBOOK_VOLUME_CHARS = 30000
@@ -352,7 +358,7 @@ class PluginState:
         self.devices: List[device.DeviceInfo] = []
         self.registered_addrs: set[str] = set()
         self.active_addr: str = ""
-        self.active_tab: str = "note"  # note | lyrics | ebook | life | study | timetable | habit | target | totp | code | feed | remote
+        self.active_tab: str = "note"  # note | lyrics | ebook | album | life | study | timetable | habit | target | totp | code | feed | remote
         self.life_sub: str = "passbox"  # passbox | todo
         self.pb_kind: str = "pickup"  # pickup | train | flight | ticket
         self.pb_code: str = ""
@@ -398,6 +404,20 @@ class PluginState:
         self.ebook_resume_book_id: str = ""
         self.ebook_preview_text: str = ""
         self.ebook_job: Optional[Dict[str, Any]] = None
+        self.album_title_input: str = ""
+        self.album_file_name: str = ""
+        self.album_raw_bytes: bytes = b""
+        self.album_raw_info: Dict[str, Any] = {}
+        self.album_out_bytes: bytes = b""
+        self.album_out_ext: str = "jpg"
+        self.album_out_w: int = 0
+        self.album_out_h: int = 0
+        self.album_out_note: str = ""
+        self.album_max_edge: int = 360  # 240 | 360 | 466
+        self.album_quality: int = 76  # 76 (清晰) | 60 (省空间)
+        self.album_direct: bool = False  # True => 原图直传
+        self.album_fast_tx: bool = True  # True => 高速防丢 (burst 640B), False => 稳速兼容 (320B)
+        self.album_form_rev: int = 0
         self.tt_input: str = ""
         self.tt_mode: str = "week"  # week | day
         self.tt_day: int = 1  # 1..6, 0=Sun
@@ -4781,6 +4801,45 @@ def check_ebook_sync_eligible() -> Tuple[bool, str]:
     )
 
 
+def check_album_sync_eligible() -> Tuple[bool, str]:
+    """Album photo import strictly requires watch SparkBox >= 1.0.68 (versionCode >= 168)."""
+    if STATE.watch_app_installed is False:
+        return (
+            False,
+            "未在手环上检测到 SparkBox（com.lrc.sparkbox），请先安装 1.0.68 及以上版本",
+        )
+    v_tuple = parse_semver(STATE.watch_version_name)
+    if STATE.watch_version_name and v_tuple > (0, 0, 0) and v_tuple < MIN_ALBUM_VERSION_TUPLE:
+        return (
+            False,
+            f"当前手环端为 v{STATE.watch_version_name}，相册图片导入仅支持 1.0.68 及以上版本，请先更新手环端",
+        )
+    if (
+        STATE.watch_version_code > 0
+        and STATE.watch_version_code < MIN_ALBUM_VERSION_CODE
+        and v_tuple < MIN_ALBUM_VERSION_TUPLE
+    ):
+        return (
+            False,
+            f"当前手环端为旧版（versionCode {STATE.watch_version_code}，低于 1.0.68），相册图片导入仅限 1.0.68 及以上版本，请先更新手环端",
+        )
+    if (
+        STATE.watch_version_code >= MIN_ALBUM_VERSION_CODE
+        or v_tuple >= MIN_ALBUM_VERSION_TUPLE
+        or "album" in STATE.watch_caps
+    ):
+        ver_label = (
+            f"v{STATE.watch_version_name} ({STATE.watch_version_code})"
+            if STATE.watch_version_name and STATE.watch_version_code
+            else (f"v{STATE.watch_version_name}" if STATE.watch_version_name else f"code {STATE.watch_version_code}")
+        )
+        return True, f"已检测到手环端 {ver_label}，支持相册图片导入"
+    return (
+        False,
+        "尚未检测到手环 SparkBox 版本，请先点击「检测版本 / 刷新设备」确认已升级至 1.0.68+",
+    )
+
+
 STD_CHAPTER_RE = re.compile(
     r"^(?:第[零一二三四五六七八九十百千万两〇0-9]{1,8}[章节回卷部篇节集话幕](?:[\s:：·—\-\.\、].{0,36})?"
     r"|(?:序章|序言|楔子|引子|前言|尾声|后记|终章|完结感言|番外.{0,24})"
@@ -6157,19 +6216,32 @@ def _tx_rechunk(job: Dict[str, Any], pkt_cap: int) -> List[str]:
 
 def _tx_step_down_mtu(job: Dict[str, Any]) -> bool:
     cur = int(job.get("pkt_cap") or MAX_PACKET_BYTES)
-    if cur <= MAX_PACKET_BYTES:
+    use_burst = bool(job.get("use_burst"))
+    if cur > MAX_PACKET_BYTES:
+        # Stage 1: drop oversized burst (512B/640B) down to safe 360B burst
+        nxt_cap = MAX_PACKET_BYTES
+        nxt_burst = bool(job.get("want_burst"))
+    elif use_burst or cur > MAX_CHUNK_BYTES:
+        # Stage 2: drop burst completely down to ultra-compatible 320B 1-by-1 ACK
+        nxt_cap = MAX_CHUNK_BYTES
+        nxt_burst = False
+    else:
         return False
     # Assign a fresh tx ID so any late in-flight old-MTU packets cannot collide with the new total
     STATE.tx_attempt_seq += 1
     job["tx"] = f"tx_{now_ms() % 100000000}_{STATE.tx_attempt_seq}"
-    job["pkt_cap"] = MAX_PACKET_BYTES
-    job["parts"] = _tx_rechunk(job, MAX_PACKET_BYTES)
-    job["use_burst"] = len(job["parts"]) > 1 and bool(job.get("want_burst"))
+    job["pkt_cap"] = nxt_cap
+    job["want_burst"] = nxt_burst
+    job["parts"] = _tx_rechunk(job, nxt_cap)
+    job["use_burst"] = len(job["parts"]) > 1 and nxt_burst
     job["queue"] = []
     job["q_pos"] = 0
     job["next_win"] = 0
     job["idx"] = 0
     job["retries"] = 0
+    job["win_stalls"] = 0
+    mode_lbl = f"{nxt_cap}B 兼容分片" if nxt_burst else f"{nxt_cap}B 逐包稳传"
+    set_status(f"自动切换为 {mode_lbl} 继续传输「{job.get('title') or ''}」...", "info", update_card=False)
     return True
 
 
@@ -6186,6 +6258,7 @@ async def _start_next_queued_tx() -> bool:
         extra=nxt.get("extra"),
         safe_mtu=bool(nxt.get("safe_mtu", True)),
         clear_queue=False,
+        want_burst=bool(nxt.get("want_burst", False)),
     )
 
 
@@ -6206,12 +6279,16 @@ async def start_chunk_tx(
     extra: Optional[Dict[str, Any]] = None,
     safe_mtu: bool = True,
     clear_queue: bool = True,
+    want_burst: bool = False,
 ) -> bool:
-    """Normal reliable 1-by-1 chunk transfer for weather/news/stocks/AI/notes/etc.
-    Strictly decoupled from the high-speed E-Book turbo burst engine.
+    """Chunk transfer for notes/lyrics/feeds/AI/album.
+    Uses 1-by-1 ACK by default; enables paced anti-drop burst windowing with auto MTU fallback when want_burst=True.
     """
     cancel_tx_job(clear_queue=clear_queue)
-    pkt_cap = MAX_CHUNK_BYTES if safe_mtu else MAX_PACKET_BYTES
+    if want_burst and not safe_mtu:
+        pkt_cap = MAX_ALBUM_FAST_PACKET_BYTES if kind == "album" else MAX_FAST_PACKET_BYTES
+    else:
+        pkt_cap = MAX_CHUNK_BYTES if safe_mtu else MAX_PACKET_BYTES
     STATE.tx_attempt_seq += 1
     tx = f"tx_{now_ms() % 100000000}_{STATE.tx_attempt_seq}"
     job: Dict[str, Any] = {
@@ -6221,7 +6298,7 @@ async def start_chunk_tx(
         "body_text": body_text,
         "extra": extra,
         "pkt_cap": pkt_cap,
-        "want_burst": False,
+        "want_burst": bool(want_burst),
         "parts": [],
         "use_burst": False,
         "queue": [],
@@ -6229,6 +6306,7 @@ async def start_chunk_tx(
         "next_win": 0,
         "idx": 0,
         "retries": 0,
+        "win_stalls": 0,
         "timer_id": 0,
         "attempt_id": 0,
         "in_send": False,
@@ -6239,6 +6317,7 @@ async def start_chunk_tx(
         "done_level": done_level,
     }
     job["parts"] = _tx_rechunk(job, pkt_cap)
+    job["use_burst"] = len(job["parts"]) > 1 and bool(want_burst)
     STATE.tx_job = job
     return await _send_current_chunk()
 
@@ -6255,10 +6334,22 @@ async def handle_chunk_ack(tx: str, seq: int, msg: Optional[Dict[str, Any]] = No
         next_win = int(job.get("next_win") or 0)
         miss_in_win = [m for m in miss_all if 0 <= m < next_win]
         if miss_in_win:
+            prev_q = job.get("queue") or []
+            if prev_q and len(miss_in_win) >= len(prev_q):
+                # Zero packets in the previous burst reached the watch -> BLE MTU too large or link congested!
+                job["win_stalls"] = int(job.get("win_stalls") or 0) + 1
+                cur_cap = int(job.get("pkt_cap") or MAX_PACKET_BYTES)
+                if (cur_cap > MAX_PACKET_BYTES and job["win_stalls"] >= 1) or job["win_stalls"] >= 2:
+                    if _tx_step_down_mtu(job):
+                        await _send_current_chunk()
+                        return
+            else:
+                job["win_stalls"] = 0
             job["queue"] = miss_in_win
             job["q_pos"] = 0
             await _send_current_chunk()
             return
+        job["win_stalls"] = 0
         total = len(job["parts"])
         if next_win < total:
             job["queue"] = []
@@ -7845,8 +7936,13 @@ async def handle_timer_event(event_payload: str) -> None:
         if int(job.get("attempt_id", -1)) != att:
             return
         job["timer_id"] = 0
-        # Never silently blast 640B packets without stepping down MTU first!
+        # Never silently blast oversized packets without stepping down MTU first!
         if int(job.get("pkt_cap") or MAX_PACKET_BYTES) > MAX_PACKET_BYTES and int(job.get("retries", 0)) >= 1:
+            if _tx_step_down_mtu(job):
+                await _send_current_chunk()
+                return
+        # If 360B burst still stalls with uplink present, drop to ultra-reliable 320B 1-by-1 ACK
+        if job.get("use_burst") and STATE.rx_count > 0 and int(job.get("retries", 0)) >= 3:
             if _tx_step_down_mtu(job):
                 await _send_current_chunk()
                 return
@@ -8365,12 +8461,13 @@ def render_ui_tree(element_id: str) -> None:
     header = header.child(action_grid)
     root = root.child(header)
 
-    # ── 2. Balanced 4x3 Navigation Dock (12 Workspaces) ────────────────
+    # ── 2. Navigation Dock ─────────────────────────────────────────────
     tabs = (
         [
             ("note", "便签"),
             ("lyrics", "长文"),
             ("ebook", "电子书"),
+            ("album", "相册"),
             ("life", "票夹清单"),
             ("study", "词卡弹幕"),
             ("timetable", "课表"),
@@ -8387,6 +8484,7 @@ def render_ui_tree(element_id: str) -> None:
             ("note", "便签"),
             ("lyrics", "歌词长文"),
             ("ebook", "电子书"),
+            ("album", "相册导入"),
             ("life", "票夹与清单"),
             ("study", "词卡与弹幕"),
             ("timetable", "课程表"),
@@ -8860,6 +8958,310 @@ def render_ui_tree(element_id: str) -> None:
                 full_width=True,
                 is_disabled=(not eb_ok or STATE.ebook_job is not None),
             )
+        )
+
+    elif STATE.active_tab == "album":
+        al_ok, al_reason = check_album_sync_eligible()
+        al_tx_busy = STATE.tx_job is not None or STATE.ebook_job is not None
+        al_tx_mine = STATE.tx_job is not None and STATE.tx_job.get("kind") == "album"
+        panel = panel.child(
+            _panel_header(
+                "相册图片导入",
+                "1.0.68+",
+                "#0E2A1F" if al_ok else "#2F1E10",
+                "#34D399" if al_ok else "#FBBF24",
+            )
+        )
+        if not al_ok:
+            gate_card = (
+                ui.Element(ui.ElementType.DIV, None)
+                .flex()
+                .flex_direction(ui.FlexDirection.COLUMN)
+                .gap(6)
+                .padding(10)
+                .radius(12)
+                .bg("#2A1B10")
+                .border(1, "#6B4218")
+                .width_full()
+                .child(ui.Element(ui.ElementType.P, al_reason).text_color("#FDE68A").size(12))
+                .child(
+                    _btn(
+                        "检测版本",
+                        "action:check_album_version",
+                        bg="#3B2512",
+                        fg="#FDE68A",
+                        border_color="#784A1C",
+                        pad_y=7,
+                        size=12,
+                        full_width=True,
+                    )
+                )
+            )
+            panel = panel.child(gate_card)
+
+        panel = panel.child(
+            _btn(
+                "选择本地图片 (JPG / PNG / BMP / GIF)",
+                "action:pick_album_file",
+                bg="#162A4C",
+                fg="#93C5FD",
+                border_color="#2A4D87",
+                pad_y=11,
+                size=13,
+                full_width=True,
+                is_disabled=al_tx_busy,
+            )
+        )
+
+        if STATE.album_raw_bytes:
+            raw_info = STATE.album_raw_info or {}
+            raw_fmt = str(raw_info.get("fmt") or "img").upper()
+            raw_w = int(raw_info.get("w") or 0)
+            raw_h = int(raw_info.get("h") or 0)
+            raw_dim = f"{raw_w}x{raw_h}" if raw_w and raw_h else "未知尺寸"
+            raw_sz = _format_kb(len(STATE.album_raw_bytes))
+
+            img_card = (
+                ui.Element(ui.ElementType.DIV, None)
+                .flex()
+                .flex_direction(ui.FlexDirection.COLUMN)
+                .gap(7)
+                .padding(11)
+                .radius(12)
+                .bg("#0E1D2F")
+                .border(1, "#24436B")
+                .width_full()
+                .child(
+                    ui.Element(ui.ElementType.DIV, None)
+                    .flex()
+                    .flex_direction(ui.FlexDirection.ROW)
+                    .align_center()
+                    .gap(6)
+                    .width_full()
+                    .child(
+                        ui.Element(ui.ElementType.P, STATE.album_file_name or "已选图片")
+                        .text_color("#E2E8F0")
+                        .size(13)
+                        .flex_grow(1.0)
+                    )
+                    .child(_pill(raw_fmt, "#172E4F", "#60A5FA", "#2A4D87"))
+                    .child(_pill(raw_dim, "#102C24", "#34D399", "#1E5947"))
+                )
+            )
+            if STATE.album_out_bytes:
+                out_sz = _format_kb(len(STATE.album_out_bytes))
+                b64_est = ((len(STATE.album_out_bytes) + 2) // 3) * 4
+                pkt_eff = 360 if STATE.album_fast_tx else 190
+                est_pkts = max(1, (b64_est + pkt_eff - 1) // pkt_eff)
+                out_desc = (
+                    f"原图 {raw_sz} -> 待推送 {STATE.album_out_w}x{STATE.album_out_h} "
+                    f"{STATE.album_out_ext.upper()} ({out_sz} · 约 {est_pkts} 片)"
+                )
+                img_card = img_card.child(
+                    ui.Element(ui.ElementType.P, out_desc).text_color("#93C5FD").size(12)
+                )
+                if STATE.album_out_note:
+                    img_card = img_card.child(
+                        ui.Element(ui.ElementType.P, STATE.album_out_note).text_color("#6EE7B7").size(11)
+                    )
+            else:
+                img_card = img_card.child(
+                    ui.Element(ui.ElementType.P, STATE.album_out_note or "当前配置无法生成推送图片")
+                    .text_color("#FCA5A5")
+                    .size(12)
+                )
+            img_card = img_card.child(
+                _btn(
+                    "清除已选图片",
+                    "action:clear_album_file",
+                    bg="#2A1A1E",
+                    fg="#FCA5A5",
+                    border_color="#592832",
+                    pad_y=6,
+                    size=11,
+                    full_width=True,
+                    is_disabled=al_tx_busy,
+                )
+            )
+            panel = panel.child(img_card)
+
+        panel = panel.child(
+            _text_input(
+                "照片名称（可选）",
+                STATE.album_title_input,
+                STATE.album_file_name or "默认使用文件名",
+                "input:album_title",
+                multiline=False,
+                key=f"album_title_{STATE.album_form_rev}",
+            )
+        )
+
+        # Target resolution & compression mode box
+        opt_box = (
+            ui.Element(ui.ElementType.DIV, None)
+            .flex()
+            .flex_direction(ui.FlexDirection.COLUMN)
+            .gap(7)
+            .padding(10)
+            .radius(12)
+            .bg("#101726")
+            .border(1, "#253453")
+            .width_full()
+            .child(
+                ui.Element(ui.ElementType.DIV, None)
+                .flex()
+                .flex_direction(ui.FlexDirection.ROW)
+                .align_center()
+                .gap(6)
+                .width_full()
+                .child(
+                    ui.Element(ui.ElementType.P, "适配尺寸与画质")
+                    .text_color("#E2E8F0")
+                    .size(12)
+                    .flex_grow(1.0)
+                )
+                .child(
+                    _pill(
+                        "原图直传" if STATE.album_direct else f"长边 {STATE.album_max_edge}px · Q{STATE.album_quality}",
+                        "#2B194C" if STATE.album_direct else "#13284A",
+                        "#D8B4FE" if STATE.album_direct else "#93C5FD",
+                        "#7E22CE" if STATE.album_direct else "#2563EB",
+                    )
+                )
+            )
+        )
+        edge_grid = (
+            ui.Element(ui.ElementType.GRID, None)
+            .grid_template_columns("repeat(3, minmax(0, 1fr))")
+            .gap(5)
+            .width_full()
+        )
+        for edge_val, edge_lbl in ((240, "240px 手环"), (360, "360px 推荐"), (466, "466px 高清")):
+            act_e = (not STATE.album_direct) and STATE.album_max_edge == edge_val
+            edge_grid = edge_grid.child(
+                _btn(
+                    edge_lbl,
+                    f"action:album_edge:{edge_val}",
+                    bg="#0D6EFF" if act_e else "#171F30",
+                    fg="#FFFFFF" if act_e else "#94A3B8",
+                    border_color="#3B82F6" if act_e else "#253047",
+                    pad_y=7,
+                    pad_x=2,
+                    radius=9,
+                    size=11,
+                    full_width=True,
+                    is_disabled=al_tx_busy,
+                )
+            )
+        opt_box = opt_box.child(edge_grid)
+
+        mode_grid = (
+            ui.Element(ui.ElementType.GRID, None)
+            .grid_template_columns("repeat(3, minmax(0, 1fr))")
+            .gap(5)
+            .width_full()
+        )
+        cur_al_mode = "direct" if STATE.album_direct else ("compact" if STATE.album_quality <= 64 else "clear")
+        for m_id, m_lbl, m_bg, m_bd in (
+            ("clear", "清晰压缩", "#0D6EFF", "#3B82F6"),
+            ("compact", "省空间", "#0F766E", "#2DD4BF"),
+            ("direct", "原图直传", "#7C3AED", "#A78BFA"),
+        ):
+            act_m = cur_al_mode == m_id
+            mode_grid = mode_grid.child(
+                _btn(
+                    m_lbl,
+                    f"action:album_mode:{m_id}",
+                    bg=m_bg if act_m else "#171F30",
+                    fg="#FFFFFF" if act_m else "#94A3B8",
+                    border_color=m_bd if act_m else "#253047",
+                    pad_y=7,
+                    pad_x=2,
+                    radius=9,
+                    size=11,
+                    full_width=True,
+                    is_disabled=al_tx_busy,
+                )
+            )
+        opt_box = opt_box.child(mode_grid)
+        opt_box = opt_box.child(
+            _segmented_two(
+                "高速防丢 (推荐)",
+                "action:album_tx:fast",
+                STATE.album_fast_tx,
+                "稳速兼容",
+                "action:album_tx:safe",
+                not STATE.album_fast_tx,
+            )
+        )
+        panel = panel.child(opt_box)
+
+        if al_tx_mine and STATE.tx_job is not None:
+            aj = STATE.tx_job
+            tot_p = max(1, len(aj.get("parts") or []))
+            done_p = min(tot_p, int(aj.get("next_win") or 0) if aj.get("use_burst") else int(aj.get("idx") or 0) + 1)
+            pct_p = min(99, round((done_p / tot_p) * 100))
+            rate_p = _format_rate_kbps(int(aj.get("bytes_sent") or 0), int(aj.get("started_ms") or now_ms()))
+            al_prog_card = (
+                ui.Element(ui.ElementType.DIV, None)
+                .flex()
+                .flex_direction(ui.FlexDirection.COLUMN)
+                .gap(7)
+                .padding(11)
+                .radius(12)
+                .bg("#0F233A")
+                .border(1, "#2563EB")
+                .width_full()
+                .child(
+                    ui.Element(ui.ElementType.P, f"正在导入「{aj.get('title') or '照片'}」 {done_p}/{tot_p} ({pct_p}% · {rate_p})")
+                    .text_color("#E2E8F0")
+                    .size(12)
+                )
+                .child(
+                    _btn(
+                        "取消传输",
+                        "action:cancel_tx",
+                        bg="#3B151C",
+                        fg="#FCA5A5",
+                        border_color="#7F1D1D",
+                        pad_y=8,
+                        size=12,
+                        full_width=True,
+                    )
+                )
+            )
+            panel = panel.child(al_prog_card)
+
+        if al_tx_mine:
+            al_cta = "正在导入照片..."
+        elif not al_ok:
+            al_cta = "需手环端 1.0.68+"
+        elif STATE.album_out_bytes:
+            al_cta = f"导入到手表相册 ({_format_kb(len(STATE.album_out_bytes))})"
+        else:
+            al_cta = "请先选择图片"
+
+        al_can_push = al_ok and bool(STATE.album_out_bytes) and not al_tx_busy
+        panel = panel.child(
+            _btn(
+                al_cta,
+                "action:push_album",
+                bg="#0D6EFF" if al_can_push else "#22293B",
+                fg="#FFFFFF" if al_can_push else "#94A3B8",
+                border_color="#3B82F6" if al_can_push else "#2F3950",
+                pad_y=12,
+                size=14,
+                full_width=True,
+                is_disabled=not al_can_push,
+            )
+        )
+        panel = panel.child(
+            ui.Element(
+                ui.ElementType.P,
+                "支持 JPG/PNG/BMP/GIF（含渐进 JPG 与 16 位 PNG），大图自动缩放压缩适配手环；最多保存 24 张，可在手表「设置 → 存储空间」查看或一键清理。",
+            )
+            .text_color("#64748B")
+            .size(11)
         )
 
     elif STATE.active_tab == "life":
@@ -10095,6 +10497,137 @@ async def push_ebook_current(resume: bool = False) -> bool:
     )
 
 
+def _format_kb(size_bytes: int) -> str:
+    n = max(0, int(size_bytes or 0))
+    if n < 1024:
+        return f"{n} B"
+    if n < 1024 * 1024:
+        return f"{n / 1024:.1f} KB"
+    return f"{n / (1024 * 1024):.2f} MB"
+
+
+async def pick_image_file_bytes() -> Tuple[Optional[str], Optional[bytes], str]:
+    """Open native mobile/desktop file picker without restrictive extension filters."""
+    try:
+        res = await dialog.pick_file(
+            dialog.PickConfig(read=True, copy_to=None),
+            dialog.FilterConfig(
+                multiple=False,
+                extensions=[],
+                default_directory="",
+                default_file_name="",
+            ),
+        )
+        name = str(getattr(res, "name", "") or "").strip()
+        raw = getattr(res, "data", b"")
+        data = bytes(raw) if raw is not None else b""
+        if not name and not data:
+            return None, None, "已取消选择图片"
+        return name or "photo.jpg", data, ""
+    except Err as e:
+        return None, None, f"打开图片选择器失败: {e.value}"
+    except Exception as e:
+        return None, None, f"选择图片异常: {e}"
+
+
+def clear_album_selection() -> None:
+    STATE.album_file_name = ""
+    STATE.album_raw_bytes = b""
+    STATE.album_raw_info = {}
+    STATE.album_out_bytes = b""
+    STATE.album_out_ext = "jpg"
+    STATE.album_out_w = 0
+    STATE.album_out_h = 0
+    STATE.album_out_note = ""
+    STATE.album_title_input = ""
+    STATE.album_form_rev += 1
+
+
+def rebuild_album_preview() -> Tuple[bool, str]:
+    if not STATE.album_raw_bytes:
+        STATE.album_out_bytes = b""
+        STATE.album_out_w = 0
+        STATE.album_out_h = 0
+        STATE.album_out_note = ""
+        return False, "请先选择本地图片"
+    try:
+        out_bytes, out_ext, out_w, out_h, note = prepare_watch_image(
+            STATE.album_raw_bytes,
+            max_edge=STATE.album_max_edge,
+            quality=STATE.album_quality,
+            direct_passthrough=STATE.album_direct,
+        )
+        STATE.album_out_bytes = out_bytes
+        STATE.album_out_ext = out_ext
+        STATE.album_out_w = out_w
+        STATE.album_out_h = out_h
+        STATE.album_out_note = note
+        return True, f"已适配图片：{out_w}x{out_h} {out_ext.upper()} ({_format_kb(len(out_bytes))}) · {note}"
+    except Exception as e:
+        STATE.album_out_bytes = b""
+        STATE.album_out_w = 0
+        STATE.album_out_h = 0
+        STATE.album_out_note = str(e)
+        return False, str(e)
+
+
+async def push_album_current() -> bool:
+    if STATE.ebook_job is not None:
+        set_status("正在同步电子书，请先等待或停止电子书传输", "warn")
+        rerender()
+        return False
+    if STATE.tx_job is not None:
+        set_status("当前已有分片传输进行中，请稍候或先取消", "warn")
+        rerender()
+        return False
+    if not STATE.active_addr:
+        await refresh_devices(register_recv=True)
+    if STATE.active_addr and STATE.watch_version_code == 0 and not STATE.watch_version_name:
+        await probe_watch_app_version(STATE.active_addr)
+    eligible, reason = check_album_sync_eligible()
+    if not eligible:
+        set_status(reason, "warn")
+        rerender()
+        return False
+
+    if not STATE.album_out_bytes and STATE.album_raw_bytes:
+        ok_prep, msg_prep = rebuild_album_preview()
+        if not ok_prep:
+            set_status(msg_prep, "warn")
+            rerender()
+            return False
+    if not STATE.album_out_bytes:
+        set_status("请先选择并适配本地图片（JPG / PNG / BMP）", "warn")
+        rerender()
+        return False
+
+    title = (
+        STATE.album_title_input.strip()
+        or (Path(STATE.album_file_name).stem if STATE.album_file_name else "")
+        or "手表照片"
+    )[:24]
+    b64_str = base64.b64encode(STATE.album_out_bytes).decode("ascii")
+    done_msg = (
+        f"已导入照片「{title}」（{STATE.album_out_w}x{STATE.album_out_h} · "
+        f"{_format_kb(len(STATE.album_out_bytes))}）"
+    )
+    return await start_chunk_tx(
+        kind="album",
+        title=title,
+        body_text=b64_str,
+        done_msg=done_msg,
+        done_level="ok",
+        extra={
+            "ext": STATE.album_out_ext or "jpg",
+            "w": int(STATE.album_out_w or 0),
+            "h": int(STATE.album_out_h or 0),
+        },
+        safe_mtu=(not STATE.album_fast_tx),
+        clear_queue=True,
+        want_burst=STATE.album_fast_tx,
+    )
+
+
 async def push_timetable_text(raw_text: str, mode: str, day_idx: int) -> bool:
     table, count = parse_timetable_text(raw_text, day_idx)
     if count <= 0:
@@ -10285,11 +10818,13 @@ class Event(exports.Event):
                             set_status(done_msg, done_lvl)
                         else:
                             cancel_tx_job(clear_queue=True)
-                            set_status("手表返回保存失败，请重试", "err")
+                            err_d = str(msg.get("err") or "").strip()
+                            set_status(f"手表返回保存失败：{err_d}" if err_d else "手表返回保存失败，请重试", "err")
                     elif msg.get("ok"):
                         set_status("手表已确认接收并保存到本地", "ok")
                     else:
-                        set_status("手表返回接收失败，请重试", "err")
+                        err_d = str(msg.get("err") or "").strip()
+                        set_status(f"手表返回接收失败：{err_d}" if err_d else "手表返回接收失败，请重试", "err")
                 elif op == "remote":
                     cmd = str(msg.get("cmd") or "")
                     ok, detail = await dispatch_remote_webhook(STATE.remote_webhook_url, cmd)
@@ -10362,6 +10897,9 @@ class Event(exports.Event):
             return ""
         if eid == "input:ebook_end":
             STATE.ebook_range_end = extract_input_value(event_payload).strip()
+            return ""
+        if eid == "input:album_title":
+            STATE.album_title_input = extract_input_value(event_payload)
             return ""
         if eid == "input:timetable":
             STATE.tt_input = extract_input_value(event_payload)
@@ -10482,6 +11020,108 @@ class Event(exports.Event):
             eligible, reason = check_ebook_sync_eligible()
             set_status(reason, "ok" if eligible else "warn")
             rerender()
+            return ""
+
+        if eid == "action:check_album_version":
+            if not STATE.active_addr:
+                await refresh_devices(register_recv=True, send_ping=True)
+            else:
+                await probe_watch_app_version(STATE.active_addr)
+                await send_to_active_watch(build_ping_packet())
+            eligible, reason = check_album_sync_eligible()
+            set_status(reason, "ok" if eligible else "warn")
+            rerender()
+            return ""
+
+        if eid == "action:pick_album_file":
+            if STATE.tx_job is not None or STATE.ebook_job is not None:
+                set_status("当前正在传输，请等待完成或先取消", "warn")
+                rerender()
+                return ""
+            fname, raw_bytes, err = await pick_image_file_bytes()
+            if err:
+                set_status(err, "info" if "取消" in err else "warn")
+                rerender()
+                return ""
+            raw = raw_bytes or b""
+            if len(raw) > MAX_ALBUM_UPLOAD_BYTES:
+                set_status(f"图片文件过大（{_format_kb(len(raw))}），上限 50 MB", "warn")
+                rerender()
+                return ""
+            STATE.album_file_name = fname or "photo.jpg"
+            STATE.album_raw_bytes = raw
+            STATE.album_raw_info = probe_image_info(raw)
+            STATE.album_title_input = Path(STATE.album_file_name).stem[:24]
+            STATE.album_form_rev += 1
+            ok_prep, msg_prep = rebuild_album_preview()
+            set_status(msg_prep, "ok" if ok_prep else "warn")
+            rerender()
+            return ""
+
+        if eid == "action:clear_album_file":
+            if STATE.tx_job is None and STATE.ebook_job is None:
+                clear_album_selection()
+                set_status("已清除本地图片", "info")
+                rerender()
+            return ""
+
+        if eid.startswith("action:album_edge:"):
+            if STATE.tx_job is None and STATE.ebook_job is None:
+                try:
+                    ev = int(eid.split(":")[-1])
+                except Exception:
+                    ev = 360
+                if ev in (240, 360, 466):
+                    STATE.album_max_edge = ev
+                    STATE.album_direct = False
+                    if STATE.album_raw_bytes:
+                        ok_prep, msg_prep = rebuild_album_preview()
+                        set_status(msg_prep, "ok" if ok_prep else "warn")
+                    else:
+                        set_status(f"目标长边已设为 {ev}px", "info")
+                    rerender()
+            return ""
+
+        if eid.startswith("action:album_mode:"):
+            if STATE.tx_job is None and STATE.ebook_job is None:
+                mode_id = eid.split(":")[-1]
+                if mode_id == "clear":
+                    STATE.album_direct = False
+                    STATE.album_quality = 76
+                elif mode_id == "compact":
+                    STATE.album_direct = False
+                    STATE.album_quality = 60
+                elif mode_id == "direct":
+                    STATE.album_direct = True
+                if STATE.album_raw_bytes:
+                    ok_prep, msg_prep = rebuild_album_preview()
+                    set_status(msg_prep, "ok" if ok_prep else "warn")
+                else:
+                    lbl = "原图直传(超限自动压缩)" if STATE.album_direct else ("省空间" if STATE.album_quality <= 64 else "清晰压缩")
+                    set_status(f"相册压缩模式已设为「{lbl}」", "info")
+                rerender()
+            return ""
+
+        if eid.startswith("action:album_tx:"):
+            if STATE.tx_job is None and STATE.ebook_job is None:
+                tx_m = eid.split(":")[-1]
+                STATE.album_fast_tx = (tx_m != "safe")
+                set_status(
+                    "相册传输模式：高速防丢 (512B 分组·自动降级)" if STATE.album_fast_tx else "相册传输模式：稳速兼容 (320B 逐包)",
+                    "info",
+                )
+                rerender()
+            return ""
+
+        if eid == "action:push_album":
+            await push_album_current()
+            return ""
+
+        if eid == "action:cancel_tx":
+            if STATE.tx_job is not None:
+                cancel_tx_job(clear_queue=True)
+                set_status("已取消当前分片传输", "warn")
+                rerender()
             return ""
 
         if eid == "action:pick_ebook_file":

@@ -4,6 +4,7 @@ import interconnect from "@system.interconnect"
 import router from "@system.router"
 import {getDeviceProfile, initDeviceProfile} from "./device"
 import {getJson, setJson} from "./storage"
+import {saveAlbumPhotoFromBase64} from "./album-store"
 
 let ebookHandler = null
 let ebookRouteAt = 0
@@ -114,7 +115,7 @@ function findMissingSeqs(store, tot, isArr) {
  *  - Deduplicates packets by id/tx, prunes stale chunk sessions, splits live_feed into compact KV keys
  */
 const PROTO_VERSION = 1
-const CHUNK_SESSION_TTL_MS = 30000
+const CHUNK_SESSION_TTL_MS = 90000
 const LINK_META_KEY = "sync_link_meta"
 const LIVE_META_KEY = "sync_live_meta"
 const LINK_CACHE_TTL_MS = 30 * 60 * 1000
@@ -345,14 +346,14 @@ function getAppVersionInfo() {
     const info = app && typeof app.getInfo === "function" ? app.getInfo() : null
     if (info && typeof info === "object") {
       return {
-        ver: String(info.versionName || "1.0.67"),
-        verCode: Number(info.versionCode) || 167
+        ver: String(info.versionName || "1.0.68"),
+        verCode: Number(info.versionCode) || 168
       }
     }
   } catch (e) {
     // ignore
   }
-  return {ver: "1.0.67", verCode: 167}
+  return {ver: "1.0.68", verCode: 168}
 }
 
 function buildHelloFields() {
@@ -362,7 +363,7 @@ function buildHelloFields() {
     app: "SparkBox",
     ver: vInfo.ver,
     verCode: vInfo.verCode,
-    cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee,ai",
+    cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee,ai,album",
     model: prof && prof.info ? prof.info.model : "Vela",
     shape: prof ? prof.shape : "rect",
     width: prof ? prof.width : 0,
@@ -890,7 +891,9 @@ function handleIncomingRaw(raw) {
       chunkSessions[tx] = {
         kind: incomingKind,
         title: msg.title || kindLabel(incomingKind),
-        ext: String(msg.ext || "txt").slice(0, 10),
+        ext: String(msg.ext || (incomingKind === "album" ? "jpg" : "txt")).slice(0, 10),
+        w: Number(msg.w) || 0,
+        h: Number(msg.h) || 0,
         total,
         parts: new Array(total),
         received: 0,
@@ -902,10 +905,12 @@ function handleIncomingRaw(raw) {
     const sess = chunkSessions[tx]
     if (sess.committing) return
     sess.updatedAt = Date.now()
-    // Backfill title/ext if seq === 0 arrived out-of-order after seq > 0
+    // Backfill title/ext/dimensions if seq === 0 arrived out-of-order after seq > 0
     if (seq === 0) {
       if (msg.title) sess.title = String(msg.title)
       if (msg.ext) sess.ext = String(msg.ext).slice(0, 10)
+      if (msg.w) sess.w = Number(msg.w) || 0
+      if (msg.h) sess.h = Number(msg.h) || 0
     }
 
     if (sess.parts[seq] === undefined) {
@@ -932,7 +937,9 @@ function handleIncomingRaw(raw) {
     sess.committing = true
     const fullText = sess.parts.join("")
     let parsedData = fullText
-    if (sess.kind !== "lyrics" && sess.kind !== "note" && sess.kind !== "ebook") {
+    if (sess.kind === "album") {
+      parsedData = {b64: fullText, ext: sess.ext || "jpg", w: sess.w || 0, h: sess.h || 0}
+    } else if (sess.kind !== "lyrics" && sess.kind !== "note" && sess.kind !== "ebook") {
       try {
         parsedData = JSON.parse(fullText)
       } catch (e) {
@@ -950,12 +957,12 @@ function handleIncomingRaw(raw) {
       syncState.lastSyncAt = Date.now()
       syncState.lastSummary = summary || sess.title
       setSyncUi(ok ? "success" : "failed", ok ? "同步成功" : "同步失败", summary || (ok ? "同步完成" : "数据保存失败"), ok ? 100 : pct)
-      sendPacket({op: "ack", tx, ok})
+      sendPacket(ok ? {op: "ack", tx, ok: true} : {op: "ack", tx, ok: false, err: trimUtf8Bytes(String(summary || "数据保存失败"), 80)})
     })
   }
 }
 
-const KIND_LABELS = {note: "便签", lyrics: "长文", ebook: "电子书", timetable: "课表", target: "目标日", code: "快捷码", totp: "口令", habit: "打卡", feed: "资讯", passbox: "票夹", todo: "待办", fx: "汇率", flashcards: "词卡", marquee: "弹幕", ai_cfg: "AI配置", ai_skills: "AI Skills", ai_memory: "AI 记忆", restore: "还原"}
+const KIND_LABELS = {note: "便签", lyrics: "长文", ebook: "电子书", album: "相册", timetable: "课表", target: "目标日", code: "快捷码", totp: "口令", habit: "打卡", feed: "资讯", passbox: "票夹", todo: "待办", fx: "汇率", flashcards: "词卡", marquee: "弹幕", ai_cfg: "AI配置", ai_skills: "AI Skills", ai_memory: "AI 记忆", restore: "还原"}
 function kindLabel(k) {
   return KIND_LABELS[k] || "内容"
 }
@@ -1028,6 +1035,20 @@ function applyIncomingPayload(kind, title, data, done) {
   }
   if (kind === "ebook") {
     done(false, "请在同步页或电子书页导入")
+    return
+  }
+  if (kind === "album") {
+    const o = typeof data === "string" ? {b64: data, ext: "jpg"} : data && typeof data === "object" ? data : {}
+    saveAlbumPhotoFromBase64(
+      {
+        name: String(title || o.name || "手表照片").slice(0, 24),
+        ext: o.ext || "jpg",
+        w: o.w || 0,
+        h: o.h || 0,
+        b64: o.b64 || o.data || ""
+      },
+      (ok, summary) => done(!!ok, summary)
+    )
     return
   }
   if (kind === "timetable") {

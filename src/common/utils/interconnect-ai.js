@@ -52,9 +52,9 @@ function emit(type, o) {
 
 function helloFields() {
   const p = getDeviceProfile()
-  let ver = "1.0.67", verCode = 167
+  let ver = "1.0.68", verCode = 168
   try { const i = app && app.getInfo && app.getInfo(); if (i) { ver = String(i.versionName || ver); verCode = Number(i.versionCode) || verCode } } catch (e) {}
-  return {app: "SparkBox", ver, verCode, cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee,ai,ai_agent", model: p && p.info ? p.info.model : "Vela", shape: p ? p.shape : "rect", width: p ? p.width : 0, height: p ? p.height : 0}
+  return {app: "SparkBox", ver, verCode, cap: "chunk_ack,habit,ebook,ebook_v2,eb_turbo,eb_fec,timetable,backup,fx,passbox,todo,flashcards,marquee,ai,ai_agent,album", model: p && p.info ? p.info.model : "Vela", shape: p ? p.shape : "rect", width: p ? p.width : 0, height: p ? p.height : 0}
 }
 
 export function formatAiDiag() {

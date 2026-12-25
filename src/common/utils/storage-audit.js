@@ -56,7 +56,8 @@ export const KNOWN_STORAGE_KEYS = [
   "ai_sessions",
   "ai_stats",
   "ai_memory",
-  "ai_audit_log"
+  "ai_audit_log",
+  "album_index"
 ]
 
 export const CACHE_STORAGE_KEYS = [
@@ -72,6 +73,7 @@ export const CACHE_STORAGE_KEYS = [
 ]
 
 export const DOC_STORAGE_KEYS = ["ebook_index", "reader_docs", "ebook_bookmarks", "eb_active_sess"]
+export const ALBUM_STORAGE_KEYS = ["album_index"]
 
 export const AI_STORAGE_KEYS = ["ai_config", "ai_skills", "ai_sessions", "ai_memory", "ai_stats", "ai_audit_log"]
 export const AI_HISTORY_KEYS = ["ai_sessions", "ai_stats", "ai_audit_log"]
@@ -134,6 +136,8 @@ export function scanStorageBreakdown(cb) {
     clearableBytes: 0,
     cacheBytes: 0,
     docBytes: 0,
+    albumBytes: 0,
+    albumCount: 0,
     aiBytes: 0,
     aiSessionBytes: 0,
     aiSkillBytes: 0,
@@ -144,6 +148,7 @@ export function scanStorageBreakdown(cb) {
     fileCount: 0,
     cacheFiles: [],
     docFiles: [],
+    albumFiles: [],
     ebookFallbackKeys: []
   }
 
@@ -156,8 +161,8 @@ export function scanStorageBreakdown(cb) {
     const doneDir = () => {
       dirPending--
       if (dirPending <= 0) {
-        stats.totalBytes = stats.cacheBytes + stats.docBytes + stats.aiBytes + stats.coreBytes
-        stats.clearableBytes = stats.cacheBytes + stats.docBytes + stats.aiSessionBytes
+        stats.totalBytes = stats.cacheBytes + stats.docBytes + stats.albumBytes + stats.aiBytes + stats.coreBytes
+        stats.clearableBytes = stats.cacheBytes + stats.docBytes + stats.albumBytes + stats.aiSessionBytes
         if (typeof cb === "function") cb(stats)
       }
     }
@@ -167,8 +172,14 @@ export function scanStorageBreakdown(cb) {
         if (!f || !f.uri) continue
         const len = Math.max(0, Number(f.length) || 0)
         stats.fileCount++
-        stats.docBytes += len
-        stats.docFiles.push(f.uri)
+        if (String(f.uri).indexOf("/al_") >= 0) {
+          stats.albumBytes += len
+          stats.albumCount++
+          stats.albumFiles.push(f.uri)
+        } else {
+          stats.docBytes += len
+          stats.docFiles.push(f.uri)
+        }
       }
       doneDir()
     })
@@ -239,6 +250,8 @@ export function scanStorageBreakdown(cb) {
               stats.cacheBytes += sz
             } else if (DOC_STORAGE_KEYS.indexOf(k) >= 0) {
               stats.docBytes += sz
+            } else if (ALBUM_STORAGE_KEYS.indexOf(k) >= 0) {
+              stats.albumBytes += sz
             } else if (AI_STORAGE_KEYS.indexOf(k) >= 0) {
               stats.aiBytes += sz
               if (k === "ai_sessions" || k === "ai_audit_log") stats.aiSessionBytes += sz
@@ -319,6 +332,20 @@ export function clearDocsAndEbooks(cb) {
       removeKey(keysToRemove[i], doneOne)
     }
     deleteFileUris(st.docFiles || [], doneOne)
+  })
+}
+
+export function clearAlbumOnly(cb) {
+  scanStorageBreakdown((st) => {
+    let pending = ALBUM_STORAGE_KEYS.length + 1
+    const doneOne = () => {
+      pending--
+      if (pending <= 0 && typeof cb === "function") cb(true)
+    }
+    for (let i = 0; i < ALBUM_STORAGE_KEYS.length; i++) {
+      removeKey(ALBUM_STORAGE_KEYS[i], doneOne)
+    }
+    deleteFileUris(st.albumFiles || [], doneOne)
   })
 }
 

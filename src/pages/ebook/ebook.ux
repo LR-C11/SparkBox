@@ -132,14 +132,37 @@
           </div>
 
           <div class="card">
-            <text class="text-sm mb-6">自动向上滚屏</text>
-            <div class="row-wrap">
+            <text class="text-sm mb-6">翻页方式</text>
+            <div class="row-between">
+              <div class="btn-sm flex-1 mr-6 {{pageMode !== 'sim' ? 'btn-sm-active' : ''}}" onclick="setPageMode('scroll')">
+                <text class="btn-sm-text">上下滚屏</text>
+              </div>
+              <div class="btn-sm flex-1 {{pageMode === 'sim' ? 'btn-sm-active' : ''}}" onclick="setPageMode('sim')">
+                <text class="btn-sm-text">仿真翻页</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <text class="text-sm mb-6">{{ pageMode === 'sim' ? '自动仿真翻页 (' + simAutoSec + 's)' : '自动向上滚屏' }}</text>
+            <div if="{{pageMode !== 'sim'}}" class="row-wrap">
               <div
                 class="btn-sm mr-6 mb-4 {{autoSpeed === idx ? 'btn-sm-active' : ''}}"
                 for="{{(idx, lbl) in autoSpeedOpts}}"
                 onclick="setAutoSpeed(idx)"
               >
                 <text class="btn-sm-text">{{ lbl }}</text>
+              </div>
+            </div>
+            <div if="{{pageMode === 'sim'}}" class="row-between">
+              <div class="btn-sm flex-1 mr-6 {{simAutoOn ? 'btn-sm-active' : ''}}" onclick="toggleSimAuto">
+                <text class="btn-sm-text">{{ simAutoOn ? "关闭" : "开启" }}</text>
+              </div>
+              <div class="btn-sm flex-1 mr-6" onclick="stepSimAutoSec(-1)">
+                <text class="btn-sm-text">-1s</text>
+              </div>
+              <div class="btn-sm flex-1" onclick="stepSimAutoSec(1)">
+                <text class="btn-sm-text">+1s</text>
               </div>
             </div>
           </div>
@@ -179,8 +202,8 @@
       </div>
     </scroll>
 
-      <!-- ==================== 2. 上下滑动沉浸阅读视图（从右向左划进设置） ==================== -->
-      <div if="{{view === 'read'}}" class="reader-wrap" onswipe="onReadSwipe" style="background-color: {{themeBg}};">
+      <!-- ==================== 2A. 上下滑动沉浸阅读视图（从右向左划进设置） ==================== -->
+      <div if="{{view === 'read' && pageMode !== 'sim'}}" class="reader-wrap" onswipe="onReadSwipe" style="background-color: {{themeBg}};">
         <scroll id="readerScroll" class="reader-scroll" scroll-y="true" scroll-top="{{readerScrollTop}}" bounces="true" onscroll="onReaderScroll" ontouchstart="onReaderTouchStart" onscrollbottom="onReaderBottom">
           <div class="reader-inner">
             <div class="col-full" onclick="toggleHud">
@@ -215,6 +238,49 @@
         </scroll>
       </div>
 
+      <!-- ==================== 2B. 仿真翻页沉浸阅读视图（支持跟手卷页与点按翻页） ==================== -->
+      <div
+        if="{{view === 'read' && pageMode === 'sim'}}"
+        class="sim-stage"
+        style="background-color: {{themeBg}};"
+        onswipe="onSimSwipe"
+        ontouchstart="onSimTouchStart"
+        ontouchmove="onSimTouchMove"
+        ontouchend="onSimTouchEnd"
+        ontouchcancel="onSimTouchCancel"
+      >
+        <stack class="sim-stack">
+          <!-- 底层页：用 show 保持常驻最底层，避免 Vela 4 动态挂载改变 stack 叠放顺序 -->
+          <div show="{{simTurning}}" class="sim-page" style="width: {{simStageW}}px; height: {{simStageH}}px; padding-top: {{simPadV}}px; padding-bottom: {{simPadV}}px; padding-left: {{simPadH}}px; padding-right: {{simPadH}}px; background-color: {{themeBg}};">
+            <text class="sim-top-bar" style="color: {{themeSub}};">{{ simUnderTitle }}</text>
+            <div class="sim-body">
+              <text if="{{simUnderFirst}}" class="sim-ch-title" style="color: {{themeHeading}};">{{ simUnderTitle }}</text>
+              <text class="sim-text" style="font-size: {{fontSize}}px; line-height: {{lineHeight}}px; color: {{themeFg}};">{{ simUnderText }}</text>
+            </div>
+            <text class="sim-foot-bar" style="color: {{themeSub}};">{{ simUnderFoot }}</text>
+          </div>
+          <div show="{{simTurning && simUnderShade > 0}}" class="sim-veil" style="opacity: {{simUnderShade}};"></div>
+
+          <!-- 顶层翻动页：按 curlX 裁切，内部定宽防止文字重排 -->
+          <div class="sim-top-clip" style="width: {{simTurning ? simCurlX : simStageW}}px; background-color: {{themeBg}};">
+            <div class="sim-page" style="width: {{simStageW}}px; height: {{simStageH}}px; padding-top: {{simPadV}}px; padding-bottom: {{simPadV}}px; padding-left: {{simPadH}}px; padding-right: {{simPadH}}px; background-color: {{themeBg}};">
+              <text class="sim-top-bar" style="color: {{themeSub}};">{{ simTopTitle }}</text>
+              <div class="sim-body">
+                <text if="{{simTopFirst}}" class="sim-ch-title" style="color: {{themeHeading}};">{{ simTopTitle }}</text>
+                <text class="sim-text" style="font-size: {{fontSize}}px; line-height: {{lineHeight}}px; color: {{themeFg}};">{{ simTopText }}</text>
+              </div>
+              <text class="sim-foot-bar" style="color: {{themeSub}};">{{ simTopFoot }}</text>
+            </div>
+          </div>
+
+          <!-- 仿真纸张卷边背面、高光折痕与投射阴影：常驻顶层保证始终盖在接缝上方 -->
+          <div show="{{simTurning && simFlapW > 0}}" class="sim-flap" style="left: {{simFlapLeft}}px; width: {{simFlapW}}px; background-color: {{simBackBg}};"></div>
+          <div show="{{simTurning && simHiW > 0}}" class="sim-hi" style="left: {{simHiLeft}}px; width: {{simHiW}}px; background-color: {{simHiBg}};"></div>
+          <div show="{{simTurning && simShadow2W > 0}}" class="sim-shadow" style="left: {{simCurlX}}px; width: {{simShadow2W}}px; opacity: {{simShadow2Op}};"></div>
+          <div show="{{simTurning && simShadow1W > 0}}" class="sim-shadow" style="left: {{simCurlX}}px; width: {{simShadow1W}}px; opacity: {{simShadow1Op}};"></div>
+        </stack>
+      </div>
+
       <div if="{{view === 'read' && showHud}}" class="hud-bottom">
         <div class="hud-bar">
           <div class="hud-round" onclick="prevChapter">
@@ -228,7 +294,7 @@
           </div>
           <div class="col-center flex-1">
             <text class="hud-btn-txt">{{ curChapterShort }}</text>
-            <text class="hud-sub">{{ curPct }}%</text>
+            <text class="hud-sub">{{ pageMode === 'sim' ? (simPageIdx + 1) + '/' + simTotalPages + '页' : curPct + '%' }}</text>
           </div>
           <div class="hud-mid-btn" onclick="openOpt(false)">
             <text class="hud-btn-txt">设置</text>
@@ -274,15 +340,16 @@ import {
 } from "../../common/utils/ebook-store"
 import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hw-core"
 import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
+import {getSimLayout, paginateChapterForSim, calcCurlMetrics} from "../../common/utils/ebook-sim"
 
 const TOC_PAGE_SIZE = 30
 const DIM_LEVELS = [5, 8, 12, 18, 26, 38, 52, 70, 85, 100]
 
 const THEMES = {
-  dark: {bg: "#000000", fg: "#ececf0", heading: "#ffffff", sub: "#7a7a80"},
-  warm: {bg: "#262016", fg: "#ecd9ba", heading: "#f8ebd2", sub: "#887c68"},
-  green: {bg: "#12231b", fg: "#c8e6d5", heading: "#e4f7ec", sub: "#708277"},
-  light: {bg: "#f4f1ea", fg: "#1c1c1e", heading: "#000000", sub: "#666668"}
+  dark: {bg: "#000000", fg: "#ececf0", heading: "#ffffff", sub: "#7a7a80", back: "#1e2026", hi: "#343844"},
+  warm: {bg: "#262016", fg: "#ecd9ba", heading: "#f8ebd2", sub: "#887c68", back: "#3a3123", hi: "#524634"},
+  green: {bg: "#12231b", fg: "#c8e6d5", heading: "#e4f7ec", sub: "#708277", back: "#1d362a", hi: "#2e5240"},
+  light: {bg: "#f4f1ea", fg: "#1c1c1e", heading: "#000000", sub: "#666668", back: "#e0dbd0", hi: "#f9f6ef"}
 }
 
 function scaleHex(hex, pct) {
@@ -295,16 +362,33 @@ function scaleHex(hex, pct) {
   return out
 }
 
+function readTouchPt(e) {
+  const t = (e && e.touches && e.touches[0]) || (e && e.changedTouches && e.changedTouches[0]) || e || {}
+  const x = typeof t.clientX === "number" ? t.clientX : typeof t.pageX === "number" ? t.pageX : typeof t.offsetX === "number" ? t.offsetX : Number(t.x) || 0
+  const y = typeof t.clientY === "number" ? t.clientY : typeof t.pageY === "number" ? t.pageY : typeof t.offsetY === "number" ? t.offsetY : Number(t.y) || 0
+  return {x, y}
+}
+
 const SAMPLE_EBOOK = {
   id: "eb_sample_welcome",
   title: "电子书指南",
   ext: "txt",
   totalChapters: 1,
   syncedCount: 1,
-  length: 58,
+  length: 226,
   chapterIdx: 0,
   progress: 0,
-  chapters: [{title: "使用说明", uri: "", length: 34, sampleText: "用手机 AstroBox 插件传书，阅读页左划进设置，支持护眼调暗与自动滚屏。"}],
+  chapters: [
+    {
+      title: "使用说明",
+      uri: "",
+      length: 226,
+      sampleText:
+        "欢迎使用 SparkBox 电子书阅读器。你可以在手机端打开 AstroBox 配套插件，一键导入 TXT、EPUB 或 DOCX 章节到手环与手表离线阅读。\n" +
+        "在阅读设置中可以自由切换「上下滚屏」与「仿真翻页」两种模式。开启仿真翻页后，左右拖拽屏幕即可跟手卷动纸张，轻点右侧翻下一页、轻点左侧翻上一页、轻点中央呼出顶部与底部工具栏。\n" +
+        "同时支持四套护眼主题、最低 5% 夜间颜色调暗、多档字号调节、章节书签收藏、断点自动续读以及多速自动翻页功能。"
+    }
+  ],
   updatedAt: 0
 }
 
@@ -369,6 +453,34 @@ export default {
     themeFg: "#ececf0",
     themeHeading: "#ffffff",
     themeSub: "#7a7a80",
+    simBackBg: "#1e2026",
+    simHiBg: "#343844",
+    pageMode: "scroll", // scroll | sim
+    simStageW: 336,
+    simStageH: 480,
+    simPadH: 18,
+    simPadV: 16,
+    simPageIdx: 0,
+    simTotalPages: 1,
+    simTurning: false,
+    simCurlX: 336,
+    simFlapLeft: 0,
+    simFlapW: 0,
+    simHiLeft: 0,
+    simHiW: 0,
+    simShadow1W: 0,
+    simShadow2W: 0,
+    simShadow1Op: 0,
+    simShadow2Op: 0,
+    simUnderShade: 0,
+    simTopFirst: true,
+    simTopTitle: "",
+    simTopText: "",
+    simTopFoot: "",
+    simUnderFirst: false,
+    simUnderTitle: "",
+    simUnderText: "",
+    simUnderFoot: "",
     curChapterIdx: 0,
     curChapterTitle: "",
     curChapterPos: "第 1/1 章",
@@ -386,6 +498,8 @@ export default {
     curBookmarked: false,
     bookBookmarkCount: 0,
     autoSpeed: 0, // 0 off | 1 slow | 2 mid | 3 fast
+    simAutoOn: false,
+    simAutoSec: 5,
     keepAwake: false,
     confirmDel: false,
     readerScrollTop: 0
@@ -397,11 +511,30 @@ export default {
       _tocMap: {}, _bookmarks: {}, _readPosMap: {}, _posLoaded: false, _lastSession: null,
       _sessionReady: false, _autoResumedOnce: false, _savePosTimer: null, _restoreTimers: [],
       _restoringUntil: 0, _autoTimer: null, _autoDelayTimer: null, _scrollPosY: 0,
-      _lastShelfRefresh: 0, _prefsLoaded: false, _prefsReady: false, _loadToken: 0
+      _lastShelfRefresh: 0, _prefsLoaded: false, _prefsReady: false, _loadToken: 0,
+      _simPages: [], _simAnimTimer: null, _simDragging: false, _simDragDir: 0,
+      _simStartX: 0, _simStartY: 0, _simLastX: 0, _simLastY: 0, _simStartTs: 0,
+      _simPendingAction: null, _simTurnedAt: 0, _prof: getDeviceProfile()
     })
-    const setDef = (p) => { this.fontSize = p && p.isPill ? 20 : 26; this.lineHeight = Math.round(this.fontSize * 1.52) }
-    setDef(getDeviceProfile())
-    initDeviceProfile((rp) => { if (!this._prefsLoaded && rp) setDef(rp) })
+    const syncProf = (p, allowFont) => {
+      if (!p) return
+      this._prof = p
+      const lay = getSimLayout(p)
+      this.simStageW = lay.w
+      this.simStageH = lay.h
+      this.simPadH = lay.padH
+      this.simPadV = lay.padV
+      if (!this.simTurning) this.simCurlX = lay.w
+      if (allowFont) {
+        this.fontSize = p.isPill ? 20 : 26
+        this.lineHeight = Math.round(this.fontSize * 1.52)
+      }
+      if (this.pageMode === "sim" && this.chapterParas.length > 0) {
+        this.rebuildSimPages(this.simPageIdx)
+      }
+    }
+    syncProf(this._prof, true)
+    initDeviceProfile((rp) => { if (rp) syncProf(rp, !this._prefsLoaded) })
     getJson("ebook_bookmarks", {}, (bm) => {
       this._bookmarks = bm && typeof bm === "object" ? bm : {}
       if (this.view === "read") this.syncBookmarkState()
@@ -412,6 +545,8 @@ export default {
         if (p.fontSize >= 18 && p.fontSize <= 38) { this._prefsLoaded = true; this.fontSize = Number(p.fontSize); this.lineHeight = Math.round(this.fontSize * 1.52) }
         if (p.dimPct >= 5 && p.dimPct <= 100) this.dimPct = Number(p.dimPct)
         if (p.themeId && THEMES[p.themeId]) this.themeId = p.themeId
+        if (p.pageMode === "sim" || p.pageMode === "scroll") this.pageMode = p.pageMode
+        if (p.simAutoSec >= 1 && p.simAutoSec <= 10) this.simAutoSec = Math.round(Number(p.simAutoSec))
         this.applyTheme(this.themeId)
         if (p.keepAwake) { this.keepAwake = true; if (this.view === "read") setKeepScreenOn(true) }
       }
@@ -472,9 +607,9 @@ export default {
     } else if (this.view === "read") {
       const wasHid = !!this._skHid
       this._skHid = 0
-      if (this.keepAwake || this.autoSpeed > 0) setKeepScreenOn(true)
-      if (wasHid && this._scrollPosY > 0) this.restoreReaderScroll(this._scrollPosY)
-      if (this.autoSpeed > 0 && !this.showHud) this.startAutoScroll()
+      if (this.keepAwake || this.isAutoActive()) setKeepScreenOn(true)
+      if (this.pageMode !== "sim" && wasHid && this._scrollPosY > 0) this.restoreReaderScroll(this._scrollPosY)
+      if (this.isAutoActive() && !this.showHud) this.startAutoScroll()
     } else {
       this._skHid = 0
     }
@@ -488,6 +623,7 @@ export default {
   onHide() {
     hideScroll(this)
     this.stopAutoScroll()
+    this.stopSimAnim()
     this.cancelRestoreScroll()
     if ((this.view === "read" || this.view === "toc" || this.view === "opt") && this.activeBook && this.activeBook.id) {
       this.saveReadingPosition(true, true)
@@ -505,6 +641,7 @@ export default {
       this._savePosTimer = null
     }
     this.chapterParas = []
+    this._simPages = []
     this._tocMap = {}
     if (this._unsubSync) this._unsubSync()
     this._unsubSync = null
@@ -512,6 +649,15 @@ export default {
   },
   onBackPress() {
     if (this.view === "shelf") return false
+    if (this.view === "read" && this.pageMode === "sim") {
+      if (this.showHud) { this.closeBook(); return true }
+      const now = Date.now()
+      if (this._simDragging) { this._cancelSimDrag(true); return true }
+      if (this._simAnimTimer || now - (this._simTurnedAt || 0) < 650) return true
+      this._simTurnedAt = now
+      this.simTurnPrev(true)
+      return true
+    }
     this.onHeaderBack()
     return true
   },
@@ -580,6 +726,8 @@ export default {
     this.themeFg = scaleHex(t.fg, p)
     this.themeHeading = scaleHex(t.heading, p)
     this.themeSub = scaleHex(t.sub, p)
+    this.simBackBg = scaleHex(t.back, p)
+    this.simHiBg = scaleHex(t.hi, p)
   },
   setDim(pct) {
     vibrateShort()
@@ -593,10 +741,30 @@ export default {
     this.setDim(DIM_LEVELS[Math.max(0, Math.min(DIM_LEVELS.length - 1, i + Number(dir || 0)))])
   },
   savePrefs() {
-    setJson("ebook_prefs", {fontSize: this.fontSize, themeId: this.themeId, dimPct: this.dimPct, keepAwake: this.keepAwake})
+    setJson("ebook_prefs", {
+      fontSize: this.fontSize,
+      themeId: this.themeId,
+      dimPct: this.dimPct,
+      keepAwake: this.keepAwake,
+      pageMode: this.pageMode,
+      simAutoSec: this.simAutoSec
+    })
+  },
+  setPageMode(mode) {
+    vibrateShort()
+    const next = mode === "sim" ? "sim" : "scroll"
+    if (this.pageMode === next) return
+    this.stopAutoScroll()
+    this.stopSimAnim()
+    this.pageMode = next
+    if (next === "sim" && this.chapterParas.length > 0) {
+      this.rebuildSimPages(this.simPageIdx)
+    }
+    this.savePrefs()
+    showToast(next === "sim" ? "已切换为仿真翻页" : "已切换为上下滚屏")
   },
   onReadSwipe(e) {
-    if (this.view !== "read" || !e) return
+    if (this.view !== "read" || this.pageMode === "sim" || !e) return
     if (e.direction === "left") {
       this.showHud = false
       this.openOpt(false)
@@ -619,7 +787,7 @@ export default {
     this._scrollPosY = y
     this.readerScrollTop = y
     const apply = () => {
-      if (this.view !== "read") return
+      if (this.view !== "read" || this.pageMode === "sim") return
       try {
         const el = this.$element("readerScroll")
         if (el && typeof el.scrollTo === "function") el.scrollTo({top: y, behavior: "instant"})
@@ -650,6 +818,7 @@ export default {
     const rec = {
       chapterIdx: Math.max(0, Number(this.curChapterIdx) || 0),
       scrollY: Math.max(0, Math.round(Number(this._scrollPosY) || 0)),
+      simPage: Math.max(0, Math.round(Number(this.simPageIdx) || 0)),
       fontSize: Number(this.fontSize) || 26,
       ts: Date.now()
     }
@@ -658,10 +827,24 @@ export default {
     const writeNow = () => {
       let nextSess
       if (sessionActive !== undefined) {
-        this._lastSession = {active: !!sessionActive, bookId: bid, chapterIdx: rec.chapterIdx, scrollY: rec.scrollY, fontSize: rec.fontSize, ts: rec.ts}
+        this._lastSession = {
+          active: !!sessionActive,
+          bookId: bid,
+          chapterIdx: rec.chapterIdx,
+          scrollY: rec.scrollY,
+          simPage: rec.simPage,
+          fontSize: rec.fontSize,
+          ts: rec.ts
+        }
         nextSess = this._lastSession
       } else if (this._lastSession && this._lastSession.bookId === bid) {
-        this._lastSession = Object.assign({}, this._lastSession, {chapterIdx: rec.chapterIdx, scrollY: rec.scrollY, fontSize: rec.fontSize, ts: rec.ts})
+        this._lastSession = Object.assign({}, this._lastSession, {
+          chapterIdx: rec.chapterIdx,
+          scrollY: rec.scrollY,
+          simPage: rec.simPage,
+          fontSize: rec.fontSize,
+          ts: rec.ts
+        })
         nextSess = this._lastSession
       }
       saveEbookPosState(this, this._readPosMap, nextSess)
@@ -681,16 +864,292 @@ export default {
     this._scrollPosY = y
     this.saveReadingPosition(false)
   },
+  // ==================== 仿真翻页排版与跟手动画 ====================
+  _simFootLabel(idx, total) {
+    return `${idx + 1}/${total} 页 · ${this.curChapterShort}章 · 点中栏设置`
+  },
+  _setSimSlot(slot, pageObj, idx, total) {
+    const p = pageObj || {isFirst: false, title: this.curChapterTitle, text: ""}
+    const foot = p.foot || this._simFootLabel(idx, total)
+    if (slot === "top") {
+      this.simTopFirst = !!p.isFirst
+      this.simTopTitle = p.title || this.curChapterTitle
+      this.simTopText = p.text || ""
+      this.simTopFoot = foot
+    } else {
+      this.simUnderFirst = !!p.isFirst
+      this.simUnderTitle = p.title || this.curChapterTitle
+      this.simUnderText = p.text || ""
+      this.simUnderFoot = foot
+    }
+  },
+  _applySimCurl(curlX) {
+    const m = calcCurlMetrics(curlX, this.simStageW)
+    this.simCurlX = m.curlX
+    this.simFlapLeft = m.flapLeft
+    this.simFlapW = m.flapW
+    this.simHiLeft = m.hiLeft
+    this.simHiW = m.hiW
+    this.simShadow1W = m.shadow1W
+    this.simShadow2W = m.shadow2W
+    this.simShadow1Op = m.shadow1Op
+    this.simShadow2Op = m.shadow2Op
+    this.simUnderShade = m.underShade
+  },
+  stopSimAnim() {
+    if (this._simAnimTimer) {
+      clearInterval(this._simAnimTimer)
+      this._simAnimTimer = null
+    }
+    this._simDragging = false
+    this._simDragDir = 0
+    this._simPendingAction = null
+    this.simTurning = false
+    this.simCurlX = this.simStageW
+    this.simFlapW = 0
+    this.simHiW = 0
+    this.simShadow1W = 0
+    this.simShadow2W = 0
+    this.simUnderShade = 0
+  },
+  rebuildSimPages(targetPage) {
+    this.stopSimAnim()
+    const pages = paginateChapterForSim(this.chapterParas, this.curChapterTitle, this._prof || getDeviceProfile(), this.fontSize, this.lineHeight)
+    this._simPages = pages
+    this.simTotalPages = pages.length
+    let idx = targetPage === "last" ? pages.length - 1 : Number(targetPage) || 0
+    idx = Math.max(0, Math.min(pages.length - 1, idx))
+    this.simPageIdx = idx
+    this._setSimSlot("top", pages[idx], idx, pages.length)
+    this.simCurlX = this.simStageW
+  },
+  _prepareSimTurn(dir) {
+    const pages = this._simPages || []
+    const total = Math.max(1, pages.length)
+    const cur = this.simPageIdx
+    if (dir > 0) {
+      if (cur < total - 1) {
+        this._setSimSlot("top", pages[cur], cur, total)
+        this._setSimSlot("under", pages[cur + 1], cur + 1, total)
+        return {type: "page", idx: cur + 1}
+      }
+      const nextCh = this.findAdjacentSynced(this.curChapterIdx, 1)
+      if (nextCh < 0) return null
+      this._setSimSlot("top", pages[cur], cur, total)
+      this._setSimSlot("under", {isFirst: true, title: this.getChapterTitle(nextCh), text: "松手进入下一章...", foot: `下一章 · 第 ${nextCh + 1} 章`}, 0, 1)
+      return {type: "chapter", idx: nextCh, targetPage: 0}
+    }
+    if (cur > 0) {
+      this._setSimSlot("top", pages[cur - 1], cur - 1, total)
+      this._setSimSlot("under", pages[cur], cur, total)
+      return {type: "page", idx: cur - 1}
+    }
+    const prevCh = this.findAdjacentSynced(this.curChapterIdx, -1)
+    if (prevCh < 0) return null
+    this._setSimSlot("top", {isFirst: true, title: this.getChapterTitle(prevCh), text: "松手返回上一章...", foot: `上一章 · 第 ${prevCh + 1} 章`}, 0, 1)
+    this._setSimSlot("under", pages[cur], cur, total)
+    return {type: "chapter", idx: prevCh, targetPage: "last"}
+  },
+  _finishSimTurn(commit, action) {
+    this.stopSimAnim()
+    const pages = this._simPages || []
+    const total = Math.max(1, pages.length)
+    if (!commit || !action) {
+      this._setSimSlot("top", pages[this.simPageIdx], this.simPageIdx, total)
+      if (this.simAutoOn && !this.showHud && !this._autoTimer) this.startAutoScroll()
+      return
+    }
+    vibrateShort()
+    if (action.type === "page") {
+      this.simPageIdx = Math.max(0, Math.min(total - 1, action.idx))
+      this._setSimSlot("top", pages[this.simPageIdx], this.simPageIdx, total)
+      this.saveReadingPosition(false)
+      if (this.simAutoOn && !this.showHud && !this._autoTimer) this.startAutoScroll()
+    } else if (action.type === "chapter") {
+      this.loadChapter(action.idx, 0, action.targetPage)
+    }
+  },
+  _animateSimCurl(fromX, toX, commit, action) {
+    if (this._simAnimTimer) {
+      clearInterval(this._simAnimTimer)
+      this._simAnimTimer = null
+    }
+    const w = this.simStageW
+    const dist = Math.abs(toX - fromX)
+    const duration = Math.max(120, Math.min(250, Math.round((dist / Math.max(1, w)) * 240)))
+    const startTs = Date.now()
+    this.simTurning = true
+    this._applySimCurl(fromX)
+    this._simAnimTimer = setInterval(() => {
+      const t = Math.min(1, (Date.now() - startTs) / duration)
+      const eased = 1 - Math.pow(1 - t, 3)
+      const curX = fromX + (toX - fromX) * eased
+      this._applySimCurl(curX)
+      if (t >= 1) {
+        this._finishSimTurn(commit, action)
+      }
+    }, 16)
+  },
+  simTurnNext(fromAuto) {
+    if (this.view !== "read" || this.pageMode !== "sim" || this._simAnimTimer) return
+    this._simTurnedAt = Date.now()
+    const action = this._prepareSimTurn(1)
+    if (!action) {
+      if (fromAuto) {
+        this.simAutoOn = false
+        this.stopAutoScroll()
+      }
+      showToast("已是最后一页")
+      return
+    }
+    this.showHud = false
+    this._animateSimCurl(this.simStageW, 0, true, action)
+  },
+  simTurnPrev(fromBack) {
+    if (this.view !== "read" || this.pageMode !== "sim" || this._simAnimTimer) return
+    this._simTurnedAt = Date.now()
+    const action = this._prepareSimTurn(-1)
+    if (!action) {
+      showToast(fromBack ? "已是第一页，点中央呼出顶栏退出" : "已是第一页")
+      return
+    }
+    this.showHud = false
+    this._animateSimCurl(0, this.simStageW, true, action)
+  },
+  onSimSwipe(e) {
+    if (e && typeof e.stopPropagation === "function") e.stopPropagation()
+    if (this.view !== "read" || this.pageMode !== "sim" || !e) return
+    if (this._simDragging || this._simAnimTimer || Date.now() - (this._simTurnedAt || 0) < 500) return
+    if (e.direction === "left") this.simTurnNext(false)
+    else if (e.direction === "right") this.simTurnPrev(false)
+    else if (e.direction === "up") {
+      this.showHud = false
+      this.openOpt(false)
+    }
+  },
+  onSimTouchStart(e) {
+    if (this.view !== "read" || this.pageMode !== "sim") return
+    if (this._simAnimTimer) this.stopSimAnim()
+    const pt = readTouchPt(e)
+    this._simStartX = pt.x
+    this._simStartY = pt.y
+    this._simLastX = pt.x
+    this._simLastY = pt.y
+    this._simStartTs = Date.now()
+    this._simDragging = false
+    this._simDragDir = 0
+    this._simPendingAction = null
+  },
+  onSimTouchMove(e) {
+    if (this.view !== "read" || this.pageMode !== "sim" || this.showHud) return
+    const pt = readTouchPt(e)
+    this._simLastX = pt.x
+    this._simLastY = pt.y
+    const dx = pt.x - this._simStartX
+    const dy = pt.y - this._simStartY
+    const w = this.simStageW
+    if (!this._simDragging) {
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy)) return
+      const dir = dx < 0 ? 1 : -1
+      const action = this._prepareSimTurn(dir)
+      if (!action) return
+      this._simDragging = true
+      this._simDragDir = dir
+      this._simPendingAction = action
+      this.showHud = false
+      this.stopAutoScroll()
+      this.simTurning = true
+    }
+    const curlX = this._simDragDir > 0 ? Math.max(0, Math.min(w, w + dx * 1.15)) : Math.max(0, Math.min(w, dx * 1.15))
+    this._applySimCurl(curlX)
+  },
+  onSimTouchEnd(e) {
+    if (this.view !== "read" || this.pageMode !== "sim") return
+    const pt = readTouchPt(e)
+    const endX = pt.x || this._simLastX
+    const endY = pt.y || this._simLastY
+    const dx = endX - this._simStartX
+    const dy = endY - this._simStartY
+    const dt = Math.max(1, Date.now() - (this._simStartTs || Date.now()))
+    const w = this.simStageW
+
+    if (this._simDragging) {
+      const dir = this._simDragDir
+      const action = this._simPendingAction
+      const curX = this.simCurlX
+      const vx = dx / dt
+      this._simDragging = false
+      this._simDragDir = 0
+      this._simPendingAction = null
+      this._simTurnedAt = Date.now()
+      if (dir > 0) {
+        const commit = curX < w * 0.78 || vx < -0.32
+        this._animateSimCurl(curX, commit ? 0 : w, commit, action)
+      } else {
+        const commit = curX > w * 0.22 || vx > 0.32
+        this._animateSimCurl(curX, commit ? w : 0, commit, action)
+      }
+      return
+    }
+    if (Date.now() - (this._simTurnedAt || 0) < 400) return
+
+    // 上划快速打开阅读设置
+    if (dy < -56 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+      this.showHud = false
+      this.openOpt(false)
+      return
+    }
+    // 左右快速轻扫（若未触发跟手拖动）
+    if (Math.abs(dx) > 36 && Math.abs(dx) >= Math.abs(dy)) {
+      if (dx < 0) this.simTurnNext(false)
+      else this.simTurnPrev(false)
+      return
+    }
+    // 轻点屏幕分区域：已开 HUD 时先收起，否则左侧上一页、右侧下一页、中央呼出 HUD
+    if (this.showHud) {
+      this.toggleHud()
+      return
+    }
+    if (endX >= w * 0.65) this.simTurnNext(false)
+    else if (endX <= w * 0.32) this.simTurnPrev(false)
+    else this.toggleHud()
+  },
+  _cancelSimDrag(forceRight) {
+    const dir = this._simDragDir, act = this._simPendingAction, cx = this.simCurlX
+    this._simDragging = false
+    this._simDragDir = 0
+    this._simPendingAction = null
+    this._simTurnedAt = Date.now()
+    if (dir < 0 && act && (forceRight || cx > this.simStageW * 0.12)) {
+      this._animateSimCurl(cx, this.simStageW, true, act)
+    } else {
+      this._animateSimCurl(cx, dir > 0 ? this.simStageW : 0, false, null)
+    }
+  },
+  onSimTouchCancel() {
+    if (this._simDragging) this._cancelSimDrag(false)
+  },
+  isAutoActive() {
+    return this.pageMode === "sim" ? !!this.simAutoOn : this.autoSpeed > 0
+  },
   startAutoScroll() {
     this.stopAutoScroll()
-    if (!this.autoSpeed || this.view !== "read" || this.showHud) return
+    if (!this.isAutoActive() || this.view !== "read" || this.showHud) return
     setKeepScreenOn(true)
+    if (this.pageMode === "sim") {
+      const sec = Math.max(1, Math.min(10, Number(this.simAutoSec) || 5))
+      this._autoTimer = setInterval(() => {
+        if (this.view !== "read" || this.showHud || this.pageMode !== "sim" || !this.simAutoOn) return this.stopAutoScroll()
+        this.simTurnNext(true)
+      }, sec * 1000)
+      return
+    }
     const pxPerSec = [0, 24, 48, 92][this.autoSpeed] || 24
     let acc = 0
     let lastTs = Date.now()
     let cachedEl = null
     this._autoTimer = setInterval(() => {
-      if (this.view !== "read" || this.showHud) return this.stopAutoScroll()
+      if (this.view !== "read" || this.showHud || this.pageMode === "sim") return this.stopAutoScroll()
       const now = Date.now()
       acc += (pxPerSec * Math.min(80, Math.max(8, now - lastTs))) / 1000
       lastTs = now
@@ -708,16 +1167,20 @@ export default {
     this.stopAutoScroll()
   },
   _schedAuto(y) {
-    if (this.autoSpeed <= 0 || this.showHud) return
+    if (!this.isAutoActive() || this.showHud) return
     if (y > 0) this._autoDelayTimer = setTimeout(() => { this._autoDelayTimer = null; this.startAutoScroll() }, 650)
     else this.startAutoScroll()
   },
   _resetBook() {
+    this.stopSimAnim()
     this.activeBook = null
     this.curChapterIdx = 0
     this._scrollPosY = 0
     this.readerScrollTop = 0
+    this.simPageIdx = 0
+    this.simTotalPages = 1
     this.chapterParas = []
+    this._simPages = []
     this._tocMap = {}
     this.confirmDel = false
     this.setView("shelf")
@@ -740,6 +1203,24 @@ export default {
     this.autoSpeed = Number(sp) || 0
     if (!this.autoSpeed) this.stopAutoScroll()
     showToast(this.autoSpeed ? "已开启自动滚屏" : "已关闭自动滚屏")
+  },
+  toggleSimAuto() {
+    vibrateShort()
+    this.simAutoOn = !this.simAutoOn
+    if (!this.simAutoOn) this.stopAutoScroll()
+    showToast(this.simAutoOn ? `已开启自动翻页 (${this.simAutoSec}s)` : "已关闭自动翻页")
+  },
+  stepSimAutoSec(delta) {
+    vibrateShort()
+    const d = Number(delta) || 0
+    const next = Math.max(1, Math.min(10, (Number(this.simAutoSec) || 5) + d))
+    if (next === this.simAutoSec) {
+      showToast(d < 0 ? "最低 1 秒" : "最高 10 秒")
+      return
+    }
+    this.simAutoSec = next
+    this.savePrefs()
+    showToast(`翻页间隔 ${next} 秒`)
   },
   getBookBookmarks(id) {
     const a = id && this._bookmarks && this._bookmarks[id]
@@ -811,6 +1292,7 @@ export default {
         const baseIdx = saved && typeof saved.chapterIdx === "number" ? saved.chapterIdx : Number(book.chapterIdx) || 0
         let startIdx = Math.max(0, Math.min(total - 1, baseIdx))
         let restoreY = 0
+        let restoreSimPage = 0
         if (!isChapterSynced(book, startIdx)) {
           const firstOk = firstSyncedChapterIdx(book)
           if (isChapterSynced(book, firstOk)) {
@@ -823,21 +1305,26 @@ export default {
             showToast("目录已同步，正文尚未导入")
             return
           }
-        } else if (saved && Number(saved.chapterIdx) === startIdx && Number(saved.scrollY) > 0) {
-          const prevFs = Number(saved.fontSize) || this.fontSize
-          const ratio = prevFs > 0 ? this.fontSize / prevFs : 1
-          restoreY = Math.max(0, Math.round(Number(saved.scrollY) * ratio))
+        } else if (saved && Number(saved.chapterIdx) === startIdx) {
+          if (Number(saved.scrollY) > 0) {
+            const prevFs = Number(saved.fontSize) || this.fontSize
+            const ratio = prevFs > 0 ? this.fontSize / prevFs : 1
+            restoreY = Math.max(0, Math.round(Number(saved.scrollY) * ratio))
+          }
+          if (typeof saved.simPage === "number" && saved.simPage > 0) {
+            restoreSimPage = Math.round(saved.simPage)
+          }
         }
         if (this.keepAwake) setKeepScreenOn(true)
         this.readerScrollTop = restoreY
         this.setView("read")
-        this.loadChapter(startIdx, restoreY)
+        this.loadChapter(startIdx, restoreY, restoreSimPage)
       })
     }
     if (!forcedPos && !this._posLoaded) { this._loadPosMap(proceed); return }
     proceed()
   },
-  loadChapter(idx, restoreScrollY) {
+  loadChapter(idx, restoreScrollY, targetSimPage) {
     const book = this.activeBook
     if (!book) return
     const tok = ++this._loadToken
@@ -847,6 +1334,7 @@ export default {
     const targetY = Math.max(0, Math.round(Number(restoreScrollY) || 0))
 
     this.stopAutoScroll()
+    this.stopSimAnim()
     this.curChapterIdx = target
     this.curChapterTitle = this.getChapterTitle(target)
     this.curChapterPos = `第 ${target + 1}/${total} 章`
@@ -855,6 +1343,9 @@ export default {
     this.hasNextChapter = nextIdx >= 0
     this.nextBtnLabel = nextIdx === target + 1 ? "下一章" : `跳至第 ${nextIdx + 1} 章`
     this.chapterParas = ["正在加载章节..."]
+    this.simPageIdx = 0
+    this.simTotalPages = 1
+    this._setSimSlot("top", {isFirst: true, title: this.curChapterTitle, text: "正在加载章节...", foot: "加载中..."}, 0, 1)
     this._scrollPosY = targetY
     this._restoringUntil = Date.now() + (targetY > 0 ? 900 : 450)
     book.chapterIdx = target
@@ -869,7 +1360,8 @@ export default {
     readChapterContent(book, target, (text) => {
       if (tok !== this._loadToken || this.view !== "read" || !this.activeBook || this.activeBook.id !== book.id) return
       this.chapterParas = splitParagraphs(text)
-      this.restoreReaderScroll(targetY)
+      this.rebuildSimPages(targetSimPage !== undefined ? targetSimPage : 0)
+      if (this.pageMode !== "sim") this.restoreReaderScroll(targetY)
       this.syncBookmarkState()
       this._schedAuto(targetY)
     })
@@ -878,6 +1370,7 @@ export default {
     vibrateShort()
     this._loadToken++
     this.stopAutoScroll()
+    this.stopSimAnim()
     this.cancelRestoreScroll()
     const bid = this.activeBook && this.activeBook.id
     const curCh = this.curChapterIdx, curP = this.curPct
@@ -892,7 +1385,7 @@ export default {
     const idx = this.findAdjacentSynced(this.curChapterIdx, dir)
     if (idx >= 0) {
       this.showHud = false
-      this.loadChapter(idx, 0)
+      this.loadChapter(idx, 0, 0)
     } else showToast(msg)
   },
   prevChapter() {
@@ -904,7 +1397,7 @@ export default {
   toggleHud() {
     this.showHud = !this.showHud
     if (this.showHud) this.stopAutoScroll()
-    else if (this.autoSpeed > 0) this.startAutoScroll()
+    else if (this.isAutoActive()) this.startAutoScroll()
   },
   renderTocPage(pageIdx) {
     const all = this.tocAllIndices || []
@@ -931,6 +1424,7 @@ export default {
   openToc() {
     vibrateShort()
     this.stopAutoScroll()
+    this.stopSimAnim()
     if (this.view === "read") this.saveReadingPosition(true, true)
     this.tocTab = "all"
     this.syncBookmarkState()
@@ -978,6 +1472,7 @@ export default {
   openOpt(askDel) {
     vibrateShort()
     this.stopAutoScroll()
+    this.stopSimAnim()
     if (this.view === "read") this.saveReadingPosition(true, true)
     this.syncBookmarkState()
     this.confirmDel = !!askDel
@@ -991,8 +1486,9 @@ export default {
       const resumeY = this._scrollPosY || 0
       this.readerScrollTop = resumeY
       this.setView("read")
-      this.restoreReaderScroll(resumeY)
-      setKeepScreenOn(!!this.keepAwake || this.autoSpeed > 0)
+      if (this.pageMode === "sim") this.rebuildSimPages(this.simPageIdx)
+      else this.restoreReaderScroll(resumeY)
+      setKeepScreenOn(!!this.keepAwake || this.isAutoActive())
       this._schedAuto(resumeY)
     } else {
       fallbackFn()
@@ -1014,14 +1510,15 @@ export default {
     if (this.keepAwake) setKeepScreenOn(true)
     this.setView("read")
     this.showHud = false
-    const keepY = ch.idx === this.curChapterIdx ? this._scrollPosY || 0 : 0
-    this.loadChapter(ch.idx, keepY)
+    const sameCh = ch.idx === this.curChapterIdx
+    this.loadChapter(ch.idx, sameCh ? this._scrollPosY || 0 : 0, sameCh ? this.simPageIdx : 0)
   },
   changeFont(d) {
     vibrateShort()
     const n = Math.max(18, Math.min(38, this.fontSize + (Number(d) || 0)))
     this.fontSize = n
     this.lineHeight = Math.round(n * 1.52)
+    if (this.pageMode === "sim" && this.chapterParas.length > 0) this.rebuildSimPages(this.simPageIdx)
     this.savePrefs()
   },
   setTheme(id) { vibrateShort(); this.applyTheme(id); this.savePrefs() },
@@ -1032,6 +1529,7 @@ export default {
     vibrateShort()
     this._loadToken++
     this.stopAutoScroll()
+    this.stopSimAnim()
     this.cancelRestoreScroll()
     const bid = this.activeBook ? this.activeBook.id : ""
     setKeepScreenOn(false)
@@ -1173,9 +1671,102 @@ export default {
 .hud-btn-txt { font-size: 18px; font-weight: bold; color: #ffffff; }
 .hud-sub { font-size: 13px; color: #a6a8aa; }
 
+.sim-stage,
+.sim-stack {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.sim-top-clip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.sim-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  flex-shrink: 0;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.sim-top-bar {
+  width: 100%;
+  font-size: 15px;
+  text-align: center;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.sim-body {
+  width: 100%;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding-top: 8px;
+  overflow: hidden;
+}
+
+.sim-ch-title {
+  width: 100%;
+  font-size: 26px;
+  font-weight: bold;
+  line-height: 34px;
+  margin-bottom: 10px;
+  lines: 2;
+  text-overflow: ellipsis;
+}
+
+.sim-text {
+  width: 100%;
+}
+
+.sim-foot-bar {
+  width: 100%;
+  font-size: 15px;
+  text-align: center;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.sim-veil {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+}
+
+.sim-flap,
+.sim-hi,
+.sim-shadow {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+
+.sim-shadow {
+  background-color: #000000;
+}
+
 @media screen and (shape: pill-shaped) {
   .reader-inner {
     padding: 42px 8px 94px 8px;
+  }
+  .sim-top-bar,
+  .sim-foot-bar {
+    font-size: 12px;
+  }
+  .sim-ch-title {
+    font-size: 19px;
+    line-height: 25px;
+    margin-bottom: 6px;
   }
   .ch-heading {
     font-size: 21px;
@@ -1213,6 +1804,10 @@ export default {
 @media screen and (shape: circle) {
   .reader-inner {
     padding: 102px 48px 128px 48px;
+  }
+  .sim-top-bar,
+  .sim-foot-bar {
+    font-size: 14px;
   }
   .hud-bottom {
     bottom: 52px;

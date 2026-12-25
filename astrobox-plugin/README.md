@@ -1,10 +1,11 @@
 # SparkBox方寸之间同步器 — AstroBox 配套插件
 
-本目录为 **SparkBox（方寸之间）**（`com.lrc.sparkbox`）配套的 **AstroBox** 插件，本项目部分功能需通过该 AstroBox 插件进行同步。当前版本 **`v1.0.29`**，由开发者 **LRC** 维护，遵循 **PolyForm Noncommercial 1.0.0** 协议（详见根目录 `LICENSE`）。
+本目录为 **SparkBox（方寸之间）**（`com.lrc.sparkbox`）配套的 **AstroBox** 插件，本项目部分功能需通过该 AstroBox 插件进行同步。当前版本 **`v1.0.31`**，由开发者 **LRC** 维护，遵循 **PolyForm Noncommercial 1.0.0** 协议（详见根目录 `LICENSE`）。
 
 ## 目录说明
 
 - `src/app.py`：**实际编译运行的主插件源码**（Python 经 `componentize-py` 编译为 WASI `dist/plugin.wasm`）。
+- `src/img_codec.py`：零依赖纯 Python 图片探针、缩放解码器与 Baseline JPEG 编码器（支持 JPG / PNG / BMP 自动适配手环/手表分辨率）。
 - `wit/`：AstroBox 宿主与 WASI HTTP 0.3.0 WIT 接口定义。
 - `manifest.json` / `icon.png`：插件元数据与图标。
 - `scripts/build_dist.py`：编译 `dist/plugin.wasm` 并打包 `SparkBox方寸之间同步器-<version>.abp` 的构建脚本。
@@ -16,6 +17,7 @@
 - **设备管理与握手**：自动发现已连接设备、注册 `com.lrc.sparkbox` 互联监听、检测手环端版本与协议能力、支持多设备切换与一键拉起手环端应用。
 - **AI 助手中转与 Skills**：支持多供应商 API 配置管理与从手表自动回读 API Key、联网 Web Search 搜索、解析导入最多 5 个自定义 Skills（支持 UTF-8 / GBK / ZIP），以及手表端 AI Agent 读写联动中转。
 - **电子书同步**：支持本地导入 **TXT / EPUB / DOCX / MD / HTML**（自动识别 UTF-8 / GB18030 / GBK / Big5 / UTF-16 与章节目录），提供三档速度与多档分包选择。
+- **相册图片导入（需手环端 `1.0.68+`）**：支持选取本地 **JPG / PNG / BMP** 图片，自动识别 EXIF 方向并按 `240px / 360px / 466px` 压缩适配（也支持小图无损/原图直传），通过高速防丢或稳速分片同步至手环「相册」，并在手环「设置 → 存储空间」统计与清理占用。
 - **日常数据同步**：
   - 便签推送与手环端导出回传
   - 一键剪贴板快推（便签 / 长文 / 生码 / 票夹 / 待办）
@@ -39,4 +41,4 @@ python scripts/build_dist.py --package
 
 构建产物（已在 `.gitignore` 中排除，不提交到 Git 历史）：
 - `dist/plugin.wasm`、`dist/manifest.json`、`dist/icon.png`
-- `SparkBox方寸之间同步器-1.0.29.abp`（可直接导入手机/桌面端 AstroBox 安装）
+- `SparkBox方寸之间同步器-1.0.31.abp`（可直接导入手机/桌面端 AstroBox 安装）

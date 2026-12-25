@@ -42,18 +42,20 @@
           <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
         </div>
 
-        <text class="section-label">联动专区</text>
-        <div class="card-row collab-card" onclick="openCollab">
-          <div class="row flex-1">
-            <image class="tool-icon" src="/common/icons/cat_collab.png"></image>
-            <div class="col flex-1">
-              <text class="text-md">联动专区</text>
-              <text class="text-xs cat-desc">FATEX 联名专题与腕上游戏</text>
+        <div if="{{showCollab}}" class="col-full">
+          <text class="section-label">联动专区</text>
+          <div class="card-row collab-card" onclick="openCollab">
+            <div class="row flex-1">
+              <image class="tool-icon" src="/common/icons/cat_collab.png"></image>
+              <div class="col flex-1">
+                <text class="text-md">联动专区</text>
+                <text class="text-xs cat-desc">FATEX 联名专题与腕上游戏</text>
+              </div>
             </div>
-          </div>
-          <div class="cat-right">
-            <text class="collab-tag">NEW</text>
-            <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+            <div class="cat-right">
+              <text class="collab-tag">NEW</text>
+              <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+            </div>
           </div>
         </div>
 
@@ -141,6 +143,7 @@ export default {
     recentList: [],
     recentRows: [],
     pinnedList: [],
+    showCollab: true,
     categories: [],
     totalToolCount: TOOLS.length
   },
@@ -284,6 +287,8 @@ export default {
     })
   },
   applySettingsDiff(cfg) {
+    const nextCollab = !cfg || cfg.showCollab !== false
+    if (this.showCollab !== nextCollab) this.showCollab = nextCollab
     const hidden = (cfg && cfg.hiddenTools) || []
     const pinnedIds = (cfg && cfg.pinnedTools) || []
     const hiddenStr = hidden.join(",")

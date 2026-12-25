@@ -48,7 +48,7 @@
       hide="{{false}}"
       keyboardtype="{{kbType}}"
       maxlength="5"
-      vibratemode="short"
+      vibratemode="{{vibrateMode}}"
       screentype="{{screenType}}"
       @delete="onImeDelete"
       @complete="onImeComplete"
@@ -62,7 +62,7 @@ import router from "@system.router"
 import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
 import {getJson, setJson} from "../../common/utils/storage"
 import {saveGlassImeResult} from "../../common/utils/ime"
-import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {isHapticEnabled, vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
 
 export default {
   protected: {
@@ -74,6 +74,7 @@ export default {
   private: {
     textValue: "",
     kbType: "QWERTY",
+    vibrateMode: "short",
     screenType: "rect",
     isCircle: false,
     isPill: false
@@ -81,6 +82,7 @@ export default {
   onInit() {
     this._submitting = false
     this._pendingCompose = ""
+    this.vibrateMode = isHapticEnabled(this) ? "short" : ""
     if (this.initial) this.textValue = String(this.initial)
     if (!this.placeholder) this.placeholder = "请输入问题..."
     if (!this.sendLabel) this.sendLabel = "发送"
@@ -91,6 +93,9 @@ export default {
     getJson("ai_config", null, (cfg) => {
       if (!this.isPill && cfg && cfg.kbType === "T9") this.kbType = "T9"
     })
+  },
+  onShow() {
+    this.vibrateMode = isHapticEnabled(this) ? "short" : ""
   },
   onDestroy() {
     triggerGC()

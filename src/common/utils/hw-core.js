@@ -10,9 +10,20 @@ export function showToast(message) {
   } catch (e) {}
 }
 
-export function vibrateShort(force) {
+export function isHapticEnabled(vm) {
+  const g = typeof global !== "undefined" ? global : typeof globalThis !== "undefined" ? globalThis : null
+  const appDef = (vm && vm.$app && vm.$app.$def) || (g && g.__sbAppDef) || null
+  if (appDef && typeof appDef._sbHaptic === "boolean") return appDef._sbHaptic
+  if (appDef && appDef._sbCache && appDef._sbCache.settings && (appDef._sbCache.settingsReady || appDef._sbCache.settingsDirty)) {
+    return appDef._sbCache.settings.haptic !== false
+  }
+  if (g && typeof g._sbHaptic === "boolean") return g._sbHaptic
   const cfg = getSettingsSync()
-  if (!force && cfg && cfg.haptic === false) return
+  return !(cfg && cfg.haptic === false)
+}
+
+export function vibrateShort(force) {
+  if (force !== true && !isHapticEnabled()) return
   try {
     if (typeof vibrator.vibrate === "function") return vibrator.vibrate({mode: "short"})
     if (typeof vibrator.start === "function") vibrator.start({duration: 28, interval: 10, count: 1})
@@ -20,8 +31,7 @@ export function vibrateShort(force) {
 }
 
 export function vibrateLong(force) {
-  const cfg = getSettingsSync()
-  if (!force && cfg && cfg.haptic === false) return
+  if (force !== true && !isHapticEnabled()) return
   try {
     if (typeof vibrator.vibrate === "function") return vibrator.vibrate({mode: "long"})
     if (typeof vibrator.start === "function") vibrator.start({duration: 180, interval: 10, count: 1})

@@ -2,10 +2,11 @@
 
 <template>
   <stack class="page-stack">
-    <!-- 1. 列表视图 -->
-    <stack if="{{view === 'list'}}" class="page-stack">
-      <scroll id="listScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onListScroll" ontouchstart="onPageTouch">
-        <div class="content-wrap">
+    <!-- 单一常驻 scroll 容器（兼容 Vela 4）：列表/详情/手动输入在内部切换 -->
+    <scroll id="listScroll" class="scroll-body" scroll-y="true" bounces="true" onscroll="onListScroll" ontouchstart="onPageTouch">
+      <div class="content-wrap">
+        <!-- 1. 列表视图 -->
+        <div if="{{view === 'list'}}" class="col-full">
           <div class="row-between mb-6 full-w">
             <div class="btn-sm flex-1 mr-6 {{filter === 'active' ? 'btn-sm-active' : ''}}" onclick="setFilter('active')">
               <text class="btn-sm-text">待使用 ({{ activeCount }})</text>
@@ -13,6 +14,10 @@
             <div class="btn-sm flex-1 {{filter === 'done' ? 'btn-sm-active' : ''}}" onclick="setFilter('done')">
               <text class="btn-sm-text">已完成 ({{ doneCount }})</text>
             </div>
+          </div>
+
+          <div class="btn-primary mb-8" onclick="openAdd">
+            <text class="btn-text">+ 手动输入取件码</text>
           </div>
 
           <div
@@ -32,7 +37,7 @@
 
           <div if="{{visibleItems.length === 0}}" class="card col-center empty-box">
             <text class="text-md">{{ filter === 'done' ? '暂无已完成记录' : '票夹为空' }}</text>
-            <text class="text-xs text-center mt-6">在 AstroBox 插件「票夹清单」一键推送快递取件码、高铁车次或航班登机口</text>
+            <text class="text-xs text-center mt-6">可点击上方「手动输入取件码」直接录入，或在 AstroBox 插件一键推送</text>
           </div>
 
           <div if="{{filter === 'done' && doneCount > 0}}" class="btn-danger mt-8" onclick="clearDone">
@@ -43,16 +48,9 @@
             <text class="btn-text">前往 AstroBox 同步票夹</text>
           </div>
         </div>
-      </scroll>
 
-      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
-      <sb-header title="票夹取件码" right-icon="sync" right-type="primary" onrightclick="openSync"></sb-header>
-    </stack>
-
-    <!-- 2. 全屏大字展示与核销视图 -->
-    <stack if="{{view === 'detail'}}" class="page-stack">
-      <scroll class="scroll-body" scroll-y="true" bounces="true">
-        <div class="content-wrap">
+        <!-- 2. 全屏大字展示与核销视图 -->
+        <div if="{{view === 'detail'}}" class="col-full">
           <div class="card col-center detail-hero">
             <text class="kind-tag {{activeItem.tagClass}}">{{ activeItem.kindLabel }}</text>
             <text class="detail-code mt-10">{{ activeItem.code }}</text>
@@ -62,6 +60,10 @@
 
           <div class="btn-primary mt-8" onclick="toggleDone">
             <text class="btn-text">{{ activeItem.done ? "恢复为待使用" : "标记已取 / 已核销" }}</text>
+          </div>
+
+          <div class="btn-secondary mt-8" onclick="openEditCurrent">
+            <text class="btn-text">编辑此卡片</text>
           </div>
 
           <div if="{{!confirmDel}}" class="btn-danger mt-8" onclick="askDel">
@@ -80,17 +82,81 @@
             </div>
           </div>
         </div>
-      </scroll>
 
-      <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
-      <sb-header title="票夹详情" custom-back="{{true}}" onbackclick="closeDetail"></sb-header>
-    </stack>
+        <!-- 3. 手动输入 / 编辑取件码视图 -->
+        <div if="{{view === 'edit'}}" class="col-full">
+          <div class="card">
+            <text class="text-sm mb-6">卡片类型</text>
+            <div class="row-wrap">
+              <div
+                class="chip {{draftKind === k.id ? 'chip-active' : ''}}"
+                for="{{k in kindOpts}}"
+                tid="id"
+                onclick="setDraftKind(k.id)"
+              >
+                <text class="chip-text">{{ k.label }}</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" onclick="openCodeIme">
+            <div class="row-between">
+              <text class="text-sm">取件码 / 号码（必填）</text>
+              <text class="text-xs text-blue">点击输入</text>
+            </div>
+            <text class="input-val mt-6 {{draftCode ? '' : 'input-ph'}}">{{ draftCode || "如 12-3-4567 / G1234" }}</text>
+          </div>
+
+          <div class="card" onclick="openPlaceIme">
+            <div class="row-between">
+              <text class="text-sm">驿站 / 地点（选填）</text>
+              <text class="text-xs text-blue">点击输入</text>
+            </div>
+            <text class="input-sub mt-6 {{draftPlace ? '' : 'input-ph'}}">{{ draftPlace || "如 菜鸟驿站 2 号柜" }}</text>
+          </div>
+
+          <div class="row-wrap mb-4">
+            <div class="chip" for="{{p in placePresets}}" onclick="pickPlacePreset(p)">
+              <text class="chip-text">{{ p }}</text>
+            </div>
+          </div>
+
+          <div class="card" onclick="openNoteIme">
+            <div class="row-between">
+              <text class="text-sm">备注信息（选填）</text>
+              <text class="text-xs text-blue">点击输入</text>
+            </div>
+            <text class="input-sub mt-6 {{draftNote ? '' : 'input-ph'}}">{{ draftNote || "如 中通快递 / 检票口" }}</text>
+          </div>
+
+          <div class="row-between mt-8">
+            <div class="btn-secondary flex-1 mr-6" onclick="closeEdit">
+              <text class="btn-text">取消</text>
+            </div>
+            <div class="btn-success flex-1" onclick="saveManualItem">
+              <text class="btn-text">保存卡片</text>
+            </div>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="{{headerTitle}}"
+      custom-back="{{view !== 'list'}}"
+      onbackclick="onHeaderBack"
+      right-icon="{{view === 'list' ? 'sync' : view === 'edit' ? 'check' : ''}}"
+      right-type="primary"
+      onrightclick="onHeaderRight"
+    ></sb-header>
   </stack>
 </template>
 
 <script>
 import router from "@system.router"
 import {getJson, setJson} from "../../common/utils/storage"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
 import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
 import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
@@ -114,14 +180,27 @@ function decorate(it) {
 
 export default {
   private: {
-    view: "list",
+    view: "list", // list | detail | edit
+    headerTitle: "票夹取件码",
     filter: "active",
     items: [],
     visibleItems: [],
     activeCount: 0,
     doneCount: 0,
-    activeItem: {id: "", kindLabel: "取件码", tagClass: "tag-blue", code: "", place: "", note: "", done: false},
-    confirmDel: false
+    activeItem: {id: "", kind: "pickup", kindLabel: "取件码", tagClass: "tag-blue", code: "", place: "", note: "", done: false},
+    confirmDel: false,
+    editingId: "",
+    draftKind: "pickup",
+    draftCode: "",
+    draftPlace: "",
+    draftNote: "",
+    kindOpts: [
+      {id: "pickup", label: "取件码"},
+      {id: "train", label: "高铁"},
+      {id: "flight", label: "航班"},
+      {id: "ticket", label: "票证"}
+    ],
+    placePresets: ["菜鸟驿站", "丰巢柜", "兔喜超市", "妈妈驿站", "顺丰柜", "京东快递"]
   },
   onInit() {
     initInterconnect(true)
@@ -132,11 +211,37 @@ export default {
   onShow() {
     initInterconnect(true)
     this.loadItems()
+    consumeGlassIme(
+      "passbox_code",
+      (txt) => {
+        this.draftCode = txt.slice(0, 32)
+        this.setView("edit")
+      },
+      this
+    )
+    consumeGlassIme(
+      "passbox_place",
+      (txt) => {
+        this.draftPlace = txt.slice(0, 36)
+        this.setView("edit")
+      },
+      this
+    )
+    consumeGlassIme(
+      "passbox_note",
+      (txt) => {
+        this.draftNote = txt.slice(0, 48)
+        this.setView("edit")
+      },
+      this
+    )
     if (this.view === "detail") {
       setKeepScreenOn(true)
       this._skHid = 0
-    } else {
+    } else if (this.view === "list") {
       restoreScroll(this, "listScroll", "list")
+    } else {
+      this._skHid = 0
     }
   },
   onHide() {
@@ -153,11 +258,35 @@ export default {
     triggerGC()
   },
   onBackPress() {
+    if (this.view === "edit") {
+      this.closeEdit()
+      return true
+    }
     if (this.view === "detail") {
       this.closeDetail()
       return true
     }
     return false
+  },
+  setView(v) {
+    this.view = v
+    this.headerTitle =
+      v === "detail" ? "票夹详情" : v === "edit" ? (this.editingId ? "编辑取件码" : "手动输入") : "票夹取件码"
+  },
+  onHeaderBack() {
+    if (this.view === "edit") this.closeEdit()
+    else if (this.view === "detail") this.closeDetail()
+    else router.back()
+  },
+  onHeaderRight() {
+    if (this.view === "list") this.openSync()
+    else if (this.view === "edit") this.saveManualItem()
+  },
+  scrollTopNow() {
+    try {
+      const el = this.$element("listScroll")
+      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
+    } catch (e) {}
   },
   loadItems() {
     getJson("passbox", [], (arr) => {
@@ -186,12 +315,127 @@ export default {
     this.filter = f
     this.refreshView()
   },
+  openAdd() {
+    vibrateShort()
+    this.editingId = ""
+    this.draftKind = "pickup"
+    this.draftCode = ""
+    this.draftPlace = ""
+    this.draftNote = ""
+    this.setView("edit")
+    this.scrollTopNow()
+  },
+  openEditCurrent() {
+    vibrateShort()
+    const it = this.activeItem
+    if (!it || !it.id) return
+    setKeepScreenOn(false)
+    this.editingId = it.id
+    this.draftKind = it.kind || "pickup"
+    this.draftCode = String(it.code || "")
+    this.draftPlace = String(it.place || "")
+    this.draftNote = String(it.note || "")
+    this.confirmDel = false
+    this.setView("edit")
+    this.scrollTopNow()
+  },
+  closeEdit() {
+    vibrateShort()
+    const wasEditingId = this.editingId
+    this.editingId = ""
+    if (wasEditingId && this.activeItem && this.activeItem.id === wasEditingId) {
+      this.setView("detail")
+      setKeepScreenOn(true)
+      this.scrollTopNow()
+    } else {
+      this.setView("list")
+      restoreScroll(this, "listScroll", "list", true)
+    }
+  },
+  setDraftKind(k) {
+    vibrateShort()
+    this.draftKind = String(k || "pickup")
+  },
+  pickPlacePreset(p) {
+    vibrateShort()
+    this.draftPlace = String(p || "")
+  },
+  openCodeIme() {
+    vibrateShort()
+    openGlassIme({
+      target: "passbox_code",
+      initial: this.draftCode,
+      placeholder: "输入取件码、车次或航班号...",
+      sendLabel: "填入"
+    })
+  },
+  openPlaceIme() {
+    vibrateShort()
+    openGlassIme({
+      target: "passbox_place",
+      initial: this.draftPlace,
+      placeholder: "输入驿站或快递柜...",
+      sendLabel: "填入"
+    })
+  },
+  openNoteIme() {
+    vibrateShort()
+    openGlassIme({
+      target: "passbox_note",
+      initial: this.draftNote,
+      placeholder: "输入快递公司或备注...",
+      sendLabel: "填入"
+    })
+  },
+  saveManualItem() {
+    vibrateShort()
+    const code = String(this.draftCode || "").trim().slice(0, 32)
+    if (!code) {
+      showToast("请先输入取件码")
+      return
+    }
+    const place = String(this.draftPlace || "").trim().slice(0, 36)
+    const note = String(this.draftNote || "").trim().slice(0, 48)
+    const kind = String(this.draftKind || "pickup")
+    let next
+    if (this.editingId) {
+      next = this.items.map((x) =>
+        x.id === this.editingId ? Object.assign({}, x, {kind, code, place, note, ts: Date.now()}) : x
+      )
+      showToast("已更新卡片")
+    } else {
+      if (this.items.length >= 30) {
+        showToast("票夹已满 30 条，请先清理已完成")
+        return
+      }
+      const created = {
+        id: "pb_" + Date.now(),
+        kind,
+        code,
+        place,
+        note,
+        done: false,
+        ts: Date.now()
+      }
+      next = [created].concat(this.items)
+      this.filter = "active"
+      showToast("已添加取件码")
+    }
+    this.editingId = ""
+    this.draftCode = ""
+    this.draftPlace = ""
+    this.draftNote = ""
+    this.saveAndRefresh(next)
+    this.setView("list")
+    restoreScroll(this, "listScroll", "list", true)
+  },
   openDetail(item) {
     vibrateShort()
     this.activeItem = item
     this.confirmDel = false
-    this.view = "detail"
+    this.setView("detail")
     setKeepScreenOn(true)
+    this.scrollTopNow()
   },
   onListScroll(e) {
     if (this.view === "list") trackScroll(this, e, "list")
@@ -203,11 +447,11 @@ export default {
     vibrateShort()
     setKeepScreenOn(false)
     this.confirmDel = false
-    this.view = "list"
+    this.setView("list")
     restoreScroll(this, "listScroll", "list", true)
   },
   saveAndRefresh(nextArr) {
-    const clean = nextArr.map((x) => ({
+    const clean = nextArr.slice(0, 30).map((x) => ({
       id: x.id,
       kind: x.kind,
       code: x.code,
@@ -308,6 +552,22 @@ export default {
   color: #ffffff;
 }
 
+.input-val {
+  font-size: 30px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.input-sub {
+  font-size: 24px;
+  color: #ffffff;
+}
+
+.input-ph {
+  color: #7c8087;
+  font-weight: normal;
+}
+
 .detail-hero {
   padding-top: 26px;
   padding-bottom: 26px;
@@ -332,6 +592,12 @@ export default {
 @media screen and (shape: pill-shaped) {
   .code-big {
     font-size: 24px;
+  }
+  .input-val {
+    font-size: 21px;
+  }
+  .input-sub {
+    font-size: 17px;
   }
   .detail-code {
     font-size: 32px;

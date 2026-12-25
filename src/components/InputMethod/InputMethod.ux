@@ -290,6 +290,7 @@
 
 <script>
 import vibrator from "@system.vibrator";
+import {isHapticEnabled} from "../../common/utils/hw-core";
 import device from '@system.device'
 import { createDictionaryLoader } from "./assets/dictionaryLoader.js";
 
@@ -611,7 +612,7 @@ export default {
     }
   },
   onVibrate() {
-    if (this.vibratemode != "") {
+    if (this.vibratemode != "" && isHapticEnabled(this)) {
       vibrator.vibrate({ mode: this.vibratemode });
     }
   },
