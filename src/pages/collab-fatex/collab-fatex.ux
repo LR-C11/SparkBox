@@ -99,7 +99,6 @@ export default {
 .game-icon {
   width: 54px;
   height: 54px;
-  border-radius: 27px;
   margin-right: 14px;
 }
 
@@ -150,7 +149,6 @@ export default {
   .game-icon {
     width: 40px;
     height: 40px;
-    border-radius: 20px;
     margin-right: 8px;
   }
   .play-pill {

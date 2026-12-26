@@ -85,7 +85,7 @@
 import router from "@system.router"
 import {getJson, setJson} from "../../common/utils/storage"
 import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
-import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/ic-proxy"
 import {vibrateShort, showToast, setKeepScreenOn, triggerGC} from "../../common/utils/hardware"
 import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 

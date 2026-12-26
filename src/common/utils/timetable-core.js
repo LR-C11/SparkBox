@@ -162,7 +162,8 @@ export function upsertCourse(ttData, opts) {
   if (editingIdx >= 0) {
     const targetDay = days[0]
     const origArr = data[origDay].slice()
-    if (editingIdx < origArr.length) origArr.splice(editingIdx, 1)
+    if (editingIdx >= origArr.length) return {ok: false, reason: "stale_index", data}
+    origArr.splice(editingIdx, 1)
     data[origDay] = sortClasses(origArr)
     const dstArr = data[targetDay].slice()
     dstArr.push(item)

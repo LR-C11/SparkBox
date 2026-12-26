@@ -42,7 +42,7 @@
 
 <script>
 import {getJson, setJson} from "../../common/utils/storage"
-import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/ic-proxy"
 import {formatDateStr, parseDateStr, diffDays, addDays} from "../../common/engines/lunar"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
 

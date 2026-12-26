@@ -1,5 +1,6 @@
 import fetch from "@system.fetch"
 import {getJson, setJson} from "./storage"
+import {supportsDirectFetch} from "./device"
 import {haversineMeters, headingLabel} from "./map-core"
 import {
   MAP_NAV_KEY,
@@ -281,7 +282,7 @@ export function pushSearchHistory(item, cb) {
 }
 
 function fetchJson(url, cb) {
-  if (!fetch || typeof fetch.fetch !== "function") {
+  if (!fetch || typeof fetch.fetch !== "function" || !supportsDirectFetch()) {
     cb(false, null, "unsupported")
     return
   }

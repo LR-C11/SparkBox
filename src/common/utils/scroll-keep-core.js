@@ -58,5 +58,5 @@ export function restoreScroll(vm, elId, key, force) {
     } catch (e) {}
   }
   apply()
-  vm._skTms = [setTimeout(apply, 16), setTimeout(apply, 65), setTimeout(apply, 170), setTimeout(apply, 320), setTimeout(apply, 500)]
+  vm._skTms = [setTimeout(apply, 40), setTimeout(apply, 160), setTimeout(apply, 340)]
 }

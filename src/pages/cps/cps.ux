@@ -75,8 +75,10 @@ export default {
       this.cpsPct = 100
       this._cpsTimer = setInterval(() => {
         const rem = Math.max(0, 5000 - (Date.now() - this._cpsStart))
-        this.cpsLeft = (rem / 1000).toFixed(2)
-        this.cpsPct = Math.round((rem / 5000) * 100)
+        const leftStr = (rem / 1000).toFixed(2)
+        const pct = Math.round((rem / 5000) * 100)
+        if (leftStr !== this.cpsLeft) this.cpsLeft = leftStr
+        if (pct !== this.cpsPct) this.cpsPct = pct
         if (rem <= 0) {
           this.stopTimer()
           this.cpsState = "done"
@@ -90,7 +92,7 @@ export default {
           }
           vibrateLong()
         }
-      }, 16)
+      }, 50)
     } else {
       this.cpsClicks++
     }

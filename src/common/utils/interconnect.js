@@ -134,7 +134,6 @@ let conn = null
 let initialized = false
 let hydratedMeta = false
 let lastRxAt = 0
-let lastTxOkAt = 0
 let lastPingAt = 0
 let lastMetaWriteAt = 0
 let lastLiveWriteAt = 0
@@ -576,7 +575,6 @@ export function sendPacket(payload, cb) {
         data: dataPayload,
         success() {
           preferStrPayload = useStr
-          lastTxOkAt = Date.now()
           markConnected()
           if (typeof cb === "function") cb(true)
         },
@@ -1038,10 +1036,12 @@ function applyIncomingPayload(kind, title, data, done) {
   }
   if (kind === "code") {
     const val = typeof data === "string" ? data : String((data && data.value) || "")
+    const wantBarcode = data && data.format === "barcode"
+    const fmt = wantBarcode && /^[\x20-\x7E]{1,20}$/.test(val) ? "barcode" : "qrcode"
     saveListItem(
       "saved_codes",
       20,
-      () => (val ? {id: "c_" + now, label: title || (data && data.label) || "手机生码", value: val, format: data && data.format === "barcode" ? "barcode" : "qrcode"} : null),
+      () => (val ? {id: "c_" + now, label: title || (data && data.label) || "手机生码", value: val, format: fmt} : null),
       `已添加生码「${title}」`,
       done
     )

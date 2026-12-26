@@ -6,7 +6,7 @@ import {getSettingsSync} from "./storage"
 
 export function showToast(message) {
   try {
-    prompt.showToast({message: String(message || ""), duration: 0})
+    prompt.showToast({message: String(message || ""), duration: 1500})
   } catch (e) {}
 }
 

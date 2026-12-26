@@ -108,10 +108,14 @@ export function boostScreenBrightness(keepOn, targetValue) {
       if (savedBrightness === null && typeof brightness.getValue === "function") {
         brightness.getValue({
           success(data) {
+            if (!boostActive) return
             if (savedBrightness === null && data && typeof data.value === "number") savedBrightness = data.value
             applyTarget()
           },
-          fail: applyTarget
+          fail() {
+            if (!boostActive) return
+            applyTarget()
+          }
         })
         return
       }

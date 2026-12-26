@@ -101,20 +101,20 @@ export default {
       this.glowModeLabel = "常亮应援 · 点击换色"
       this.glowBg = GLOW_COLORS[this.glowIdx]
     } else if (eff === "pulse") {
-      this.glowModeLabel = "呼吸律动 · 60Hz"
+      this.glowModeLabel = "呼吸律动"
       const t0 = Date.now()
       this._fxTimer = setInterval(() => {
         const phase = ((Date.now() - t0) % 900) / 900
         const k = 0.12 + 0.88 * (0.5 - 0.5 * Math.cos(phase * Math.PI * 2))
         this.glowBg = scaleHexColor(GLOW_COLORS[this.glowIdx], k)
-      }, 16)
+      }, 50)
     } else {
-      this.glowModeLabel = "彩虹流光 · 60Hz"
+      this.glowModeLabel = "彩虹流光"
       const t0 = Date.now()
       this._fxTimer = setInterval(() => {
         const hue = ((Date.now() - t0) * 0.09) % 360
         this.glowBg = hslToHex(hue, 0.95, 0.52)
-      }, 16)
+      }, 50)
     }
   }
 }

@@ -1,5 +1,5 @@
 import file from "@system.file"
-import {getJson, setJson, getRaw, setRaw, removeKey} from "./storage"
+import {getJson, setJson, setRaw, removeKey} from "./storage"
 import {
   EBOOK_INDEX_KEY,
   sanitizeText,
@@ -412,7 +412,7 @@ function enqueueEbMsg(sess, msg, ctx, front) {
   else sess.queue.push({msg, ctx})
 }
 
-function flushPartialToc(sess, ctx) {
+function flushPartialToc(sess) {
   if (!sess || sess.tocDone || sess.busy) return false
   if (Object.keys(sess.tocMap).length === 0) return false
   sess.busy = true
@@ -865,7 +865,7 @@ export function handleEbookMessage(msg, ctx) {
     }
     if (!ebSession.tocDone && Object.keys(ebSession.tocMap).length > 0) {
       enqueueEbMsg(ebSession, msg, ctx, true)
-      flushPartialToc(ebSession, ctx)
+      flushPartialToc(ebSession)
       return true
     }
     if (ebSession.chIdx !== c || ebSession.chTotal !== tot) {
@@ -926,7 +926,7 @@ export function handleEbookMessage(msg, ctx) {
     }
     if (!ebSession.tocDone && Object.keys(ebSession.tocMap).length > 0) {
       enqueueEbMsg(ebSession, msg, ctx, true)
-      flushPartialToc(ebSession, ctx)
+      flushPartialToc(ebSession)
       return true
     }
     if (ebSession.chIdx !== c || ebSession.chTotal !== tot) {
@@ -992,7 +992,7 @@ export function handleEbookMessage(msg, ctx) {
   }
   if (sess && (!tx || sess.tx === tx) && !sess.tocDone && Object.keys(sess.tocMap).length > 0) {
     enqueueEbMsg(sess, msg, ctx, true)
-    flushPartialToc(sess, ctx)
+    flushPartialToc(sess)
     return true
   }
   const title = (sess && sess.title) || String(msg.t || "电子书")

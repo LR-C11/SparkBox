@@ -385,7 +385,6 @@ export default {
 }
 
 .thumb-img {
-  border-radius: 12px;
   background-color: #0a0c10;
   object-fit: cover;
 }

@@ -4,7 +4,7 @@
   <stack class="page-stack">
     <scroll class="scroll-body" scroll-y="true" bounces="true">
       <div class="content-wrap">
-        <div class="card" for="{{row in sysRows}}">
+        <div class="card" for="{{row in sysRows}}" tid="label">
           <text class="text-xs">{{ row.label }}</text>
           <text class="text-md mt-4">{{ row.value }}</text>
         </div>

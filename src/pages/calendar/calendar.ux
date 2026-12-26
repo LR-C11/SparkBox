@@ -392,7 +392,7 @@ export default {
   }
 }
 
-@media screen and (max-width: 240) {
+@media screen and (max-width: 120) {
   .month-nav-btn {
     width: 42px;
     height: 42px;

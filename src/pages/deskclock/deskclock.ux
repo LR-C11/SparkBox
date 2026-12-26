@@ -4,7 +4,7 @@
       <div class="desk-shift" style="margin-top: {{shiftY}}px; margin-left: {{shiftX}}px;">
         <text class="desk-hm" style="color: {{deskColor}};">{{ deskHM }}</text>
         <text class="desk-sec" style="color: {{deskColor}};">:{{ deskSec }}</text>
-        <text class="text-sm mt-8">{{ deskDate }} · 电量 {{ deskBat }}%</text>
+        <text class="text-sm mt-8">{{ deskBat !== "--" ? deskDate + " · 电量 " + deskBat + "%" : deskDate }}</text>
         <text class="text-xs mt-4">常亮防烧屏已开启 · 点击换色 · 右滑退出</text>
       </div>
     </div>

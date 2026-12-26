@@ -49,7 +49,7 @@
 import {getJson, setJson} from "../../common/utils/storage"
 import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
 import {formatDateStr, addDays} from "../../common/engines/lunar"
-import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/ic-proxy"
 import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
 import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 

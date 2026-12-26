@@ -108,7 +108,7 @@ export default {
       setKeepScreenOn(true)
       this._cubeTimer = setInterval(() => {
         this.cubeDisplay = formatMsTime(Date.now() - this._cubeStart)
-      }, 16)
+      }, 50)
     }
   },
   updateCubeStats() {

@@ -25,7 +25,10 @@ module.exports = {
             module: true,
             minify: true,
             mangle: true,
-            compress: true
+            compress: {
+              drop_debugger: true,
+              pure_funcs: ["console.debug"]
+            }
           }
         })
       ]

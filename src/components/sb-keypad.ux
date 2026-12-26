@@ -253,7 +253,7 @@ export default {
   }
 }
 
-@media screen and (max-width: 240) {
+@media screen and (max-width: 120) {
   .kp-key {
     height: 44px;
     border-radius: 14px;

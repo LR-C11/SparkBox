@@ -1,6 +1,7 @@
+import app from "@system.app"
 import device from "@system.device"
 
-const PPI_HINTS = "band 10 pro:336,band 9 pro:336,band 10:326,band 9:326,band 8 pro:336,band 8:326,watch s4:326,watch s3:326,watch h1:326,redmi watch 5:324,redmi watch 4:390"
+const PPI_HINTS = "band 11:326,band 10 pro:336,band 9 pro:336,band 10:326,band 9:326,band 8 pro:336,band 8:326,watch s5:326,watch s4:326,watch s3:326,watch h1:326,redmi watch 6:324,redmi watch 5:324,redmi watch 4:390"
 
 const state = {
   ready: false,
@@ -63,6 +64,42 @@ export function getDeviceProfile() {
     qrSize: isPill ? Math.max(136, w - 36) : isCircle ? 236 : Math.min(248, w - 76),
     columns: isPill ? 1 : 2
   }
+}
+
+function canIUseQuery(q) {
+  try {
+    if (app && typeof app.canIUse === "function") {
+      const r = app.canIUse(q)
+      if (typeof r === "boolean") return r
+    }
+  } catch (e) {}
+  return null
+}
+
+function modelText() {
+  return `${state.info.model || ""} ${state.info.product || ""}`.toLowerCase()
+}
+
+export function supportsDirectFetch() {
+  const r = canIUseQuery("@system.fetch.fetch")
+  if (r === false) return false
+  const s = modelText()
+  if (/\bband\s*(9|10)\b/.test(s)) return false
+  return true
+}
+
+export function supportsBattery() {
+  const r = canIUseQuery("@system.battery.getStatus")
+  if (r === false) return false
+  if (/\bband\s*9\b/.test(modelText())) return false
+  return true
+}
+
+export function supportsCompass() {
+  const r = canIUseQuery("@system.sensor.subscribeCompass")
+  if (r === false) return false
+  if (/\bband\s*(9|10)\b/.test(modelText())) return false
+  return true
 }
 
 export function formatClock(dateObj) {

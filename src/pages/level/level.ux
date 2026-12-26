@@ -54,17 +54,17 @@ export default {
     sensorStatus: "正在读取加速度传感器...",
     tiltX: 0,
     tiltY: 0,
-    bubbleX: 56,
-    bubbleY: 56,
+    bubbleX: 54,
+    bubbleY: 54,
     isLevel: true,
     compassText: "等待罗盘",
     pressureText: "等待气压计"
   },
   onInit() {
-    this._targetX = 56
-    this._targetY = 56
-    this._curX = 56
-    this._curY = 56
+    this._targetX = 54
+    this._targetY = 54
+    this._curX = 54
+    this._curY = 54
     this._animTimer = null
   },
   onShow() {
@@ -87,24 +87,34 @@ export default {
     unsubscribeCompass()
     unsubscribePressure()
   },
-  startSensors() {
-    if (this._sensing) return
-    this._sensing = true
+  startBubbleAnim() {
+    if (this._animTimer) return
     this._animTimer = setInterval(() => {
       const dx = this._targetX - this._curX
       const dy = this._targetY - this._curY
       if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25) return
-      this._curX += dx * 0.28
-      this._curY += dy * 0.28
+      this._curX += dx * 0.36
+      this._curY += dy * 0.36
       const nx = Math.round(this._curX)
       const ny = Math.round(this._curY)
       if (nx !== this.bubbleX) this.bubbleX = nx
       if (ny !== this.bubbleY) this.bubbleY = ny
-    }, 16)
+    }, 33)
+  },
+  stopBubbleAnim() {
+    if (this._animTimer) {
+      clearInterval(this._animTimer)
+      this._animTimer = null
+    }
+  },
+  startSensors() {
+    if (this._sensing) return
+    this._sensing = true
     subscribeAccel(
       "game",
       (ret) => {
         if (!ret) return
+        this.startBubbleAnim()
         const x = Number(ret.x) || 0
         const y = Number(ret.y) || 0
         const z = Number(ret.z) || 9.8
@@ -112,25 +122,27 @@ export default {
         const degY = Math.round((Math.atan2(y, Math.sqrt(x * x + z * z)) * 180) / Math.PI)
         if (this.tiltX !== degX) this.tiltX = degX
         if (this.tiltY !== degY) this.tiltY = degY
-        if (this.sensorStatus !== "传感器运行中 · 60Hz") this.sensorStatus = "传感器运行中 · 60Hz"
-        const clamp = (v) => Math.max(-44, Math.min(44, v))
-        this._targetX = 56 + clamp(degX * 1.4)
-        this._targetY = 56 + clamp(degY * 1.4)
+        if (this.sensorStatus !== "传感器运行中") this.sensorStatus = "传感器运行中"
+        const clamp = (v) => Math.max(-42, Math.min(42, v))
+        this._targetX = 54 + clamp(degX * 1.4)
+        this._targetY = 54 + clamp(degY * 1.4)
         const nowLevel = Math.abs(degX) <= 2 && Math.abs(degY) <= 2
         if (nowLevel && !this.isLevel) vibrateShort()
         if (this.isLevel !== nowLevel) this.isLevel = nowLevel
       },
       () => {
-        this.sensorStatus = "当前设备或模拟器未提供加速度传感器"
+        this.stopBubbleAnim()
+        this.sensorStatus = "当前设备不支持加速度传感器"
       }
     )
     subscribeCompass(
       (res) => {
-        if (!res) return
-        let deg = Math.round(((Number(res.direction) || 0) * 180) / Math.PI)
+        if (!res || typeof res.direction !== "number" || isNaN(res.direction)) return
+        let deg = Math.round((res.direction * 180) / Math.PI) % 360
         if (deg < 0) deg += 360
         const dirs = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"]
-        this.compassText = `${dirs[Math.round(deg / 45) % 8]} ${deg}°`
+        const txt = `${dirs[Math.round(deg / 45) % 8]} ${deg}°`
+        if (this.compassText !== txt) this.compassText = txt
       },
       () => {
         this.compassText = "设备不支持"
@@ -141,7 +153,8 @@ export default {
         if (!res || !res.pressure) return
         const hpa = Number(res.pressure)
         const alt = Math.round(44330 * (1 - Math.pow(hpa / 1013.25, 0.1903)))
-        this.pressureText = `${hpa.toFixed(1)}hPa / ${alt}m`
+        const txt = `${hpa.toFixed(1)}hPa / ${alt}m`
+        if (this.pressureText !== txt) this.pressureText = txt
       },
       () => {
         this.pressureText = "设备不支持"
