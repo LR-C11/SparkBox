@@ -434,7 +434,7 @@ await test("Vela component & layout safety: plain data Object on components, no 
   const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   assert.equal(WATCH_PKG_NAME, manifest.package, "AstroBox WATCH_PKG_NAME must match src/manifest.json package")
   const manifestRoutes = Object.keys(manifest.router.pages)
-  assert.equal(manifestRoutes.length, 98, `Expected 98 independent routes, got ${manifestRoutes.length}`)
+  assert.equal(manifestRoutes.length, 99, `Expected 99 independent routes, got ${manifestRoutes.length}`)
   for (const [route, cfg] of Object.entries(manifest.router.pages)) {
     assert.ok(cfg.component, `Missing component for ${route}`)
     assert.notEqual(cfg.component, "index", `Semantic naming violated: ${route} uses index.ux`)
@@ -443,8 +443,8 @@ await test("Vela component & layout safety: plain data Object on components, no 
   }
 })
 
-// 11. Compiled 98-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
-await test("Compiled Vela runtime smoke test: 98 independent pages + calculator & collab interaction", () => {
+// 11. Compiled 99-Page Independent Route, Anti-OOM Size Gate & Interaction Smoke Test
+await test("Compiled Vela runtime smoke test: 99 independent pages + calculator & collab interaction", () => {
   if (!fs.existsSync(path.join("build", "manifest.json"))) return
   const manifest = JSON.parse(fs.readFileSync(path.join("build", "manifest.json"), "utf8"))
   const mockRequire = () => ({
@@ -563,7 +563,8 @@ await test("Compiled Vela runtime smoke test: 98 independent pages + calculator 
     {label: "pight-game", route: "pages/pight-game", params: {}},
     {label: "pight-guide", route: "pages/pight-guide", params: {}},
     {label: "map-nav", route: "pages/map-nav", params: {}},
-    {label: "map-menu", route: "pages/map-menu", params: {}}
+    {label: "map-menu", route: "pages/map-menu", params: {}},
+    {label: "search", route: "pages/search", params: {}}
   ]
   let m
   const seenToolRoutes = new Set()
@@ -575,7 +576,7 @@ await test("Compiled Vela runtime smoke test: 98 independent pages + calculator 
     seenToolRoutes.add(route)
     targets.push({label: m[1], route, params})
   }
-  assert.equal(targets.length, 98, `Expected 98 total targets (5 shell + 73 tools + 12 collab/imaball + 3 ai subpages + 1 vocab-study + 2 pight subpages + 2 map subpages), got ${targets.length}`)
+  assert.equal(targets.length, 99, `Expected 99 total targets (5 shell + 73 tools + 12 collab/imaball + 3 ai subpages + 1 vocab-study + 2 pight subpages + 2 map subpages + 1 search), got ${targets.length}`)
 
   const oversized = []
   let jscModeCount = 0
@@ -656,10 +657,10 @@ await test("Compiled Vela runtime smoke test: 98 independent pages + calculator 
     if (typeof def.onDestroy === "function") def.onDestroy.call(vm)
   }
   if (jscModeCount > 0) {
-    assert.equal(jscModeCount, 98, `Expected all 98 pages compiled to .jsc, got ${jscModeCount}`)
+    assert.equal(jscModeCount, 99, `Expected all 99 pages compiled to .jsc, got ${jscModeCount}`)
     assert.ok(fs.existsSync(path.join("build", "app.jsc")), "Missing compiled build/app.jsc")
   } else {
-    assert.equal(jsModeCount, 98, `Expected all 98 pages compiled to .js, got ${jsModeCount}`)
+    assert.equal(jsModeCount, 99, `Expected all 99 pages compiled to .js, got ${jsModeCount}`)
   }
   assert.equal(oversized.length, 0, "Oversized page bundles (OOM risk!):\n" + oversized.join("\n"))
 })
@@ -1221,13 +1222,13 @@ await test("Vela 4 scroll layout safety (no stack inside scroll, flex-shrink: 0,
   )
 })
 
-// 27. v1.0.69 Regression Gate: Header 1:1 Assets, Ebook Persistence, Vibrator Sequencer & Back-Scroll Preservation
-await test("v1.0.69 fixes: version bump, 1:1 native header fade/glow, ebook triple-layer persistence, multi-pulse vibrator, scroll-keep", () => {
+// 27. v1.0.70 Regression Gate: Header 1:1 Assets, Ebook Persistence, Vibrator Sequencer & Back-Scroll Preservation
+await test("v1.0.70 fixes: version bump, 1:1 native header fade/glow, ebook triple-layer persistence, multi-pulse vibrator, scroll-keep", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
   const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"))
-  assert.equal(manifest.versionName, "1.0.69")
-  assert.equal(manifest.versionCode, 169)
-  assert.equal(pkg.version, "1.0.69")
+  assert.equal(manifest.versionName, "1.0.70")
+  assert.equal(manifest.versionCode, 170)
+  assert.equal(pkg.version, "1.0.70")
 
   // 1:1 native 480px PNG dimensions for fade_top (480x112), bg_glow_top (480x210), fade_bottom (480x36)
   const checkPng = (name, w, h) => {
@@ -1581,4 +1582,327 @@ await test("Online/Offline Map core math, GCJ-02 China datum, zero-key Amap/OSM 
   )
 })
 
+// 31. Tool Search Page (pages/search), Pinyin/Alias Ranking, History & Home/Category Entry Gate
+await test("Tool search engine & page: pinyin initials, alias ranking, hot chips, history & Vela-safe UI", async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join("src", "manifest.json"), "utf8"))
+  assert.ok(manifest.router.pages["pages/search"], "manifest.json must register pages/search")
+  assert.ok(fs.existsSync(path.join("src", "common", "icons", "search_tool.png")), "Missing search_tool.png icon")
+
+  const homeUx = fs.readFileSync(path.join("src", "pages", "home", "home.ux"), "utf8")
+  const catUx = fs.readFileSync(path.join("src", "pages", "category", "category.ux"), "utf8")
+  const searchUx = fs.readFileSync(path.join("src", "pages", "search", "search.ux"), "utf8")
+  const auditSrc = fs.readFileSync(path.join("src", "common", "utils", "storage-audit.js"), "utf8")
+  assert.ok(homeUx.includes("openSearch") && homeUx.includes("/pages/search"), "home.ux must expose search entry")
+  assert.ok(catUx.includes("openSearch") && catUx.includes("/pages/search"), "category.ux must expose category search entry")
+  assert.equal(homeUx.includes("min-height"), false, "home.ux must not use Vela-unsafe min-height")
+  assert.equal(catUx.includes("min-height"), false, "category.ux must not use Vela-unsafe min-height")
+  assert.ok(
+    searchUx.includes("openGlassIme") &&
+      searchUx.includes("consumeGlassIme") &&
+      searchUx.includes("vibrateShort") &&
+      searchUx.includes("triggerGC") &&
+      searchUx.includes("bg_glow_top.png") &&
+      searchUx.includes("fade_bottom.png") &&
+      searchUx.includes("hotWords") &&
+      searchUx.includes("tool_search_hist") &&
+      searchUx.includes("searchTools"),
+    "search.ux must integrate searchTools, hot chips, history, glass IME, haptics, GC, and native glow/fade shell"
+  )
+  assert.ok(auditSrc.includes('"tool_search_hist"'), "storage-audit.js must track tool_search_hist")
+
+  const {TOOLS, CATEGORIES} = await import("../src/common/registry.js")
+  const {TOOL_ALIASES, getHotKeywords, searchTools, pushSearchHistory} = await import("../src/common/utils/search-core.js")
+
+  // Every registered tool must have a pinyin/alias entry
+  for (const t of TOOLS) {
+    assert.ok(TOOL_ALIASES[t.id], `Missing pinyin/alias entry in TOOL_ALIASES for tool: ${t.id}`)
+  }
+
+  // Empty query returns 0 items (lazy first paint with hot chips)
+  assert.equal(searchTools(TOOLS, CATEGORIES, {query: ""}).length, 0)
+  assert.ok(getHotKeywords("").length >= 6 && getHotKeywords("schedule").length >= 4)
+
+  // Pinyin initial & alias lookup ranks exact tool #1
+  const dtHits = searchTools(TOOLS, CATEGORIES, {query: "dt"})
+  assert.equal(dtHits[0].id, "map", "Pinyin 'dt' must rank map #1")
+  const kbHits = searchTools(TOOLS, CATEGORIES, {query: "kb"})
+  assert.equal(kbHits[0].id, "timetable", "Pinyin 'kb' must rank timetable #1")
+  const jsqHits = searchTools(TOOLS, CATEGORIES, {query: "jsq"})
+  assert.equal(jsqHits[0].id, "calc", "Pinyin 'jsq' must rank calc #1")
+  const dzsHits = searchTools(TOOLS, CATEGORIES, {query: "dzs"})
+  assert.equal(dzsHits[0].id, "ebook", "Pinyin 'dzs' must rank ebook #1")
+
+  // Multi-token search & relevance ranking
+  const multiHits = searchTools(TOOLS, CATEGORIES, {query: "离线 地图"})
+  assert.ok(multiHits.length >= 1 && multiHits[0].id === "map", "Multi-token query '离线 地图' must rank map #1")
+
+  // Hidden tool exclusion & category scoping
+  const hidHits = searchTools(TOOLS, CATEGORIES, {query: "地图", hiddenTools: ["map"]})
+  assert.equal(hidHits.some((r) => r.id === "map"), false, "Hidden tool must not appear in search results")
+  const catHits = searchTools(TOOLS, CATEGORIES, {query: "计算器", categoryId: "fun"})
+  assert.equal(catHits.length, 0, "Category filter must restrict results to given category")
+
+  // History dedupe & cap
+  let hist = []
+  for (const w of ["地图", "课表", "相册", "电子书", "取件码", "计算器", "地图", "AI"]) {
+    hist = pushSearchHistory(hist, w, 6)
+  }
+  assert.equal(hist.length, 6)
+  assert.equal(hist[0], "AI")
+  assert.equal(hist[1], "地图")
+})
+
+// 32. Watch-Side Custom Timetable (pages/timetable + timetable-core.js) Gate
+await test("Watch custom timetable: time parser/formatter, multi-day add, edit/move, AstroBox schema compatibility & Vela UI", async () => {
+  const {
+    parseTimeRange,
+    formatTimeRange,
+    normalizeTimetable,
+    upsertCourse,
+    createEmptyTimetable
+  } = await import("../src/common/utils/timetable-core.js")
+
+  // 1. Flexible custom time parsing & formatting
+  const p1 = parseTimeRange("08:30-10:05")
+  assert.deepEqual(p1, {startMin: 510, endMin: 605, time: "08:30-10:05"})
+  const p2 = parseTimeRange("8:00~9:40")
+  assert.equal(p2.time, "08:00-09:40")
+  const p3 = parseTimeRange("1430-1600")
+  assert.equal(p3.time, "14:30-16:00")
+  const p4 = parseTimeRange("09:15")
+  assert.equal(p4.time, "09:15-10:00", "Single start time must auto-fill +45m end")
+  assert.equal(parseTimeRange("invalid-time"), null)
+  assert.equal(formatTimeRange(480, 525), "08:00-08:45")
+
+  // 2. Schema compatibility with AstroBox string/numeric keys
+  const norm = normalizeTimetable({
+    "1": [{time: "14:00-15:40", name: "编译原理", room: "教B-202"}],
+    1: [{time: "14:00-15:40", name: "编译原理", room: "教B-202"}]
+  })
+  assert.equal(norm[1].length, 1)
+  assert.equal(norm[1][0].room, "教B-202")
+
+  // 3. Multi-day custom add + chronological sorting
+  let tt = createEmptyTimetable()
+  const add1 = upsertCourse(tt, {
+    name: "机器学习",
+    room: "信息楼 405",
+    time: "14:00-15:40",
+    editingIdx: -1,
+    origDay: 1,
+    targetDays: [1, 3, 5]
+  })
+  assert.ok(add1.ok && add1.count === 3)
+  assert.equal(add1.data[1][0].name, "机器学习")
+  assert.equal(add1.data[3][0].room, "信息楼 405")
+  assert.equal(add1.data[5][0].time, "14:00-15:40")
+
+  // Adding earlier class must sort chronologically before 14:00
+  const add2 = upsertCourse(add1.data, {
+    name: "早读英语",
+    room: "A101",
+    time: "07:30-08:15",
+    editingIdx: -1,
+    origDay: 1,
+    targetDays: [1]
+  })
+  assert.equal(add2.data[1].length, 2)
+  assert.equal(add2.data[1][0].name, "早读英语")
+  assert.equal(add2.data[1][1].name, "机器学习")
+
+  // 4. Edit existing class (update room/time & move from Monday to Tuesday)
+  const edit1 = upsertCourse(add2.data, {
+    name: "机器学习实验",
+    room: "机房 302",
+    time: "10:15-11:55",
+    editingIdx: 1,
+    origDay: 1,
+    targetDays: [2]
+  })
+  assert.ok(edit1.ok && edit1.edited && edit1.targetDay === 2)
+  assert.equal(edit1.data[1].length, 1)
+  assert.equal(edit1.data[2].length, 1)
+  assert.equal(edit1.data[2][0].name, "机器学习实验")
+  assert.equal(edit1.data[2][0].room, "机房 302")
+  assert.equal(edit1.data[2][0].time, "10:15-11:55")
+
+  // 5. Reject empty course name
+  const bad = upsertCourse(edit1.data, {name: "   ", time: "08:00-09:00", origDay: 1, targetDays: [1]})
+  assert.equal(bad.ok, false)
+
+  // 6. Verify timetable.ux UI wiring (Glass IME targets, time steppers, edit/delete/clear, Circle/Pill styles)
+  const ttUx = fs.readFileSync(path.join("src", "pages", "timetable", "timetable.ux"), "utf8")
+  assert.ok(
+    ttUx.includes('"tt_course"') &&
+      ttUx.includes('"tt_room"') &&
+      ttUx.includes('"tt_time"') &&
+      ttUx.includes("openGlassIme") &&
+      ttUx.includes("consumeGlassIme") &&
+      ttUx.includes("adjStart") &&
+      ttUx.includes("adjEnd") &&
+      ttUx.includes("setDuration") &&
+      ttUx.includes("openEditForm") &&
+      ttUx.includes("toggleDraftDay") &&
+      ttUx.includes("confirmDelCurrent") &&
+      ttUx.includes("confirmClearDayNow") &&
+      ttUx.includes("onBackPress") &&
+      ttUx.includes("bg_glow_top.png") &&
+      ttUx.includes("@media screen and (shape: pill-shaped)") &&
+      ttUx.includes("@media screen and (shape: circle)"),
+    "timetable.ux must wire custom IME fields, time steppers, edit/delete/clear, back press, and Circle/Pill styles"
+  )
+})
+
+// 33. Glass IME Multi-Char Candidate Detail Persistence Gate
+await test("Glass IME candidate detail page: stays open while remaining pinyin exists, closes when complete", async () => {
+  const {createInputMethod} = await import("../src/components/InputMethod/assets/dicUtil.js")
+  const loaderSrc = fs.readFileSync(
+    path.join("src", "components", "InputMethod", "assets", "dictionaryLoader.js"),
+    "utf8"
+  )
+  const createDictionaryLoader = new Function(
+    "file",
+    "createInputMethod",
+    loaderSrc
+      .replace(/^import .*$/gm, "")
+      .replace("export {createDictionaryLoader}", "return createDictionaryLoader")
+  )({readText() {}}, createInputMethod)
+  const imeUx = fs.readFileSync(path.join("src", "components", "InputMethod", "InputMethod.ux"), "utf8")
+
+  // Verify template keeps cvalDisplay visible in candidate detail mode and wires candScroll
+  assert.ok(imeUx.includes('id="candScroll"'), "InputMethod.ux must label expanded scroll as candScroll")
+  assert.equal(
+    imeUx.includes("lang==='cn' && downFlag==='' && !numFlag && cval"),
+    false,
+    "InputMethod.ux must keep remaining pinyin visible while candidate detail page is open"
+  )
+
+  // Verify real dicUtil prefix tracking on real dictionary files
+  const dictRoot = path.join("src", "components", "InputMethod", "assets", "dictionary")
+  const readLocal = (opts) => {
+    const fname = path.basename(opts.uri)
+    const fp = path.join(dictRoot, fname)
+    if (fs.existsSync(fp)) opts.success({text: fs.readFileSync(fp, "utf8")})
+    else opts.fail("ENOENT", 404)
+  }
+  const engine = createInputMethod()
+  engine.initDict(JSON.parse(fs.readFileSync(path.join(dictRoot, "cn.txt"), "utf8")))
+  for (const ch of ["n", "h", "b"]) {
+    engine.installShard(ch, JSON.parse(fs.readFileSync(path.join(dictRoot, `words-${ch}.txt`), "utf8")))
+  }
+  const multiExact = engine.getMultiHanzi("nihao", "cn")
+  assert.equal(multiExact.prefixLen, 0, "Exact word 'nihao' must not be marked partial prefix")
+  const multiPrefix = engine.getMultiHanzi("nihaoba", "cn")
+  assert.equal(multiPrefix.prefixLen, 5, "Prefix word 'nihao' inside 'nihaoba' must report prefixLen=5")
+  assert.ok(multiPrefix.prefixWords.includes("你好"), "prefixWords must include 你好")
+
+  // Simulate InputMethod.ux component script with real dictionaryLoader
+  const scriptMatch = imeUx.match(/<script>([\s\S]*?)<\/script>/)
+  assert.ok(scriptMatch, "InputMethod.ux must contain <script>")
+  const body = scriptMatch[1].replace(/^import .*$/gm, "").replace("export default", "return")
+  const compDef = new Function("vibrator", "isHapticEnabled", "device", "createDictionaryLoader", body)(
+    {vibrate() {}},
+    () => false,
+    {getInfo() {}},
+    (root) => createDictionaryLoader(root, readLocal)
+  )
+  const makeVm = () => {
+    const emitted = []
+    const vm = Object.assign({}, compDef, JSON.parse(JSON.stringify(compDef.data)), {
+      dictionarypath: "/components/InputMethod/assets/dictionary/",
+      hide: false,
+      keyboardtype: "QWERTY",
+      maxlength: 5,
+      vibratemode: "",
+      screentype: "circle",
+      $watch() {},
+      $element() {
+        return {scrollTo() {}}
+      },
+      $emit(ev, detail) {
+        emitted.push({ev, detail})
+      }
+    })
+    vm.onInit()
+    return {
+      vm,
+      text: () =>
+        emitted
+          .filter((e) => e.ev === "complete")
+          .map((e) => e.detail.content)
+          .join("")
+    }
+  }
+
+  // Case A: multi-char "nihao" in detail page -> pick top char "你" -> STAYS on detail page with "hao" -> pick "豪" -> returns to keyboard
+  {
+    const {vm, text} = makeVm()
+    for (const ch of "NIHAO") vm.onSelect(ch)
+    vm.onBtnClick("down")
+    assert.equal(vm.downFlag, "down")
+    vm.onRsSelect("你")
+    assert.equal(text(), "你")
+    assert.equal(vm.cval, "hao")
+    assert.equal(vm.downFlag, "down", "Must stay on candidate detail page after picking first char")
+    assert.ok(vm.resultList2.includes("好") && vm.resultList2.includes("豪"), "Remaining 'hao' candidates must load immediately")
+    vm.onRsSelect("豪")
+    assert.equal(text(), "你豪")
+    assert.equal(vm.cval, "")
+    assert.equal(vm.downFlag, "", "Must return to keyboard after last char is selected")
+  }
+
+  // Case B: multi-char "nihao" in detail page -> pick non-top homophone "泥" -> STAYS on detail page with "hao" -> pick "好" -> returns
+  {
+    const {vm, text} = makeVm()
+    for (const ch of "NIHAO") vm.onSelect(ch)
+    vm.onBtnClick("down")
+    vm.onRsSelect("泥")
+    assert.equal(text(), "泥")
+    assert.equal(vm.cval, "hao")
+    assert.equal(vm.downFlag, "down", "Must stay on candidate detail page after picking homophone of first syllable")
+    vm.onRsSelect("好")
+    assert.equal(text(), "泥好")
+    assert.equal(vm.downFlag, "")
+  }
+
+  // Case C: 3-syllable "nihaoba" in detail page -> pick prefix word "你好" -> STAYS on detail page with "ba" -> pick "吧" -> returns
+  {
+    const {vm, text} = makeVm()
+    for (const ch of "NIHAOBA") vm.onSelect(ch)
+    vm.onBtnClick("down")
+    vm.onRsSelect("你好")
+    assert.equal(text(), "你好")
+    assert.equal(vm.cval, "ba")
+    assert.equal(vm.downFlag, "down", "Must stay on candidate detail page after picking prefix word")
+    assert.ok(vm.resultList2.includes("吧"), "Remaining 'ba' candidates must load")
+    vm.onRsSelect("吧")
+    assert.equal(text(), "你好吧")
+    assert.equal(vm.cval, "")
+    assert.equal(vm.downFlag, "")
+  }
+
+  // Case D: exact full word "你好" for "nihao" in detail page -> consumes all & returns immediately to keyboard
+  {
+    const {vm, text} = makeVm()
+    for (const ch of "NIHAO") vm.onSelect(ch)
+    vm.onBtnClick("down")
+    vm.onRsSelect("你好")
+    assert.equal(text(), "你好")
+    assert.equal(vm.cval, "")
+    assert.equal(vm.downFlag, "", "Exact full word must close detail page")
+  }
+
+  // Case E: selecting from horizontal bar (downFlag === '') does NOT unexpectedly open detail page
+  {
+    const {vm} = makeVm()
+    for (const ch of "NIHAO") vm.onSelect(ch)
+    assert.equal(vm.downFlag, "")
+    vm.onRsSelect("你")
+    assert.equal(vm.cval, "hao")
+    assert.equal(vm.downFlag, "", "Horizontal bar selection must keep downFlag empty")
+  }
+})
+
 console.log(`\nALL ${passed} TESTS PASSED!`)
+
+

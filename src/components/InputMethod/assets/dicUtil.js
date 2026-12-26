@@ -288,6 +288,8 @@ SimpleInputMethod.getMultiHanzi = function(pinyin, lang = 'cn') {
   if (!this.dict.syllableSet) return empty
 
   const wordHits = []
+  const prefixWords = []
+  let prefixLen = 0
   var matchSource = '' // 'exact','prefix','forward','initials','composed'
 
   // 1) 词库整串精确命中
@@ -297,7 +299,16 @@ SimpleInputMethod.getMultiHanzi = function(pinyin, lang = 'cn') {
     const max = Math.min(pinyin.length, 12)
     for (let len = max; len >= 2; len--) {
       const head = pinyin.substr(0, len)
-      if (getWord(this.dict, head)) { pushWordHits(getWord(this.dict, head), wordHits); matchSource = 'prefix'; break }
+      const hit = getWord(this.dict, head)
+      if (hit) {
+        pushWordHits(hit, wordHits)
+        if (len < pinyin.length) {
+          prefixLen = len
+          pushWordHits(hit, prefixWords)
+        }
+        matchSource = 'prefix'
+        break
+      }
     }
   }
   // 前向前缀匹配（首2字母索引，避免全表遍历；限流前6条防止海量候选）
@@ -456,7 +467,7 @@ SimpleInputMethod.getMultiHanzi = function(pinyin, lang = 'cn') {
     if (mchars.length > 0) sylTopChars = mchars
   }
 
-  return { words: wout, composed: composed, segs: segs, sylTopChars: sylTopChars }
+  return { words: wout, composed: composed, segs: segs, sylTopChars: sylTopChars, prefixLen: prefixLen, prefixWords: prefixWords }
 }
 
 SimpleInputMethod.getHanzi = function(pinyin, lang = 'cn') {

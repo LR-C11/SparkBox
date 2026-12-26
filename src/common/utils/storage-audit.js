@@ -64,7 +64,8 @@ export const KNOWN_STORAGE_KEYS = [
   "map_tracks",
   "map_tile_idx",
   "map_nav",
-  "map_hist"
+  "map_hist",
+  "tool_search_hist"
 ]
 
 export const CACHE_STORAGE_KEYS = [
@@ -76,7 +77,8 @@ export const CACHE_STORAGE_KEYS = [
   "sync_link_meta",
   "sync_live_meta",
   "pending_eb_init",
-  "pending_ic_msg"
+  "pending_ic_msg",
+  "tool_search_hist"
 ]
 
 export const DOC_STORAGE_KEYS = ["ebook_index", "reader_docs", "ebook_bookmarks", "eb_active_sess"]

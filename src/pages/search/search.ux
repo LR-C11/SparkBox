@@ -2,99 +2,282 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <scroll id="searchScroll" class="scroll-clear" scroll-y="true" bounces="true">
       <div class="content-wrap">
-        <div class="card-row" onclick="openInput">
-          <image class="tool-icon" src="/common/icons/search_tool.png"></image>
-          <text class="text-md flex-1">{{ query || '输入搜索词' }}</text>
-        </div>
-        <text if="{{!query}}" class="section-label">{{ categoryId ? '搜索本分类' : '按名称或说明搜索工具' }}</text>
-        <text if="{{query && !count}}" class="section-label">没有找到匹配的工具</text>
-        <text if="{{count}}" class="section-label">{{ count }} 项 · {{ page + 1 }}/{{ pageCount }}</text>
-        <div class="card-row" for="{{item in results}}" tid="id" onclick="openTool(item)">
-          <div class="col flex-1">
-            <text class="text-md">{{ item.name }}</text>
-            <text class="text-xs desc">{{ item.desc }}</text>
+        <div class="card-row search-bar">
+          <div class="row flex-1 search-hit" onclick="openInput">
+            <image class="search-glyph" src="/common/icons/search_tool.png"></image>
+            <text class="text-md flex-1 query-txt {{query ? '' : 'query-ph'}}">{{ query || "点击输入名称或拼音" }}</text>
+          </div>
+          <div if="{{query}}" class="clear-pill" onclick="clearQueryBtn">
+            <text class="clear-pill-txt">清空</text>
           </div>
         </div>
-        <div if="{{page > 0}}" class="btn-secondary mb-8" onclick="previous"><text class="btn-text">上一页</text></div>
-        <div if="{{page + 1 < pageCount}}" class="btn-secondary mb-8" onclick="next"><text class="btn-text">下一页</text></div>
+
+        <!-- 空查询态：历史搜索 + 热门快捷词（1键直搜，免切键盘） -->
+        <div if="{{!query}}" class="col-full">
+          <div if="{{history.length > 0}}" class="col-full">
+            <div class="row-between hist-head">
+              <text class="section-label">最近搜索</text>
+              <text class="text-xs text-blue clear-hist-link" onclick="clearHistory">清空历史</text>
+            </div>
+            <div class="row-wrap">
+              <div class="chip" for="{{h in history}}" onclick="pickQuick(h)">
+                <text class="chip-text">{{ h }}</text>
+              </div>
+            </div>
+          </div>
+
+          <text class="section-label">{{ categoryId ? "本分类热门快捷" : "热门快捷搜索" }}</text>
+          <div class="row-wrap">
+            <div class="chip" for="{{k in hotWords}}" onclick="pickQuick(k)">
+              <text class="chip-text">{{ k }}</text>
+            </div>
+          </div>
+
+          <text class="text-xs tip-txt">支持中文名、功能说明及拼音首字母（如 dt / kb / jsq）</text>
+        </div>
+
+        <!-- 有查询态：匹配计数 / 空结果提示 -->
+        <div if="{{query && !count}}" class="card col-center empty-res">
+          <text class="text-md">未找到「{{ query }}」</text>
+          <text class="text-xs text-center mt-6">可尝试拼音首字母（如 dt / dzs / kb）或换个关键词</text>
+          <div class="btn-sm mt-10" onclick="openInput">
+            <text class="btn-sm-text">重新输入</text>
+          </div>
+        </div>
+
+        <text if="{{count}}" class="section-label">找到 {{ count }} 项 · 第 {{ page + 1 }}/{{ pageCount }} 页</text>
+
+        <div class="card-row" for="{{item in results}}" tid="id" onclick="openTool(item)">
+          <image class="tool-icon" src="{{item.icon}}"></image>
+          <div class="col flex-1 mr-6">
+            <div class="row">
+              <text class="text-md name-txt">{{ item.name }}</text>
+              <text if="{{!categoryId && item.catShort}}" class="cat-badge">{{ item.catShort }}</text>
+            </div>
+            <text class="text-xs desc">{{ item.desc }}</text>
+          </div>
+          <image class="ic-22" src="/common/icons/ic_chevron.png"></image>
+        </div>
+
+        <div if="{{pageCount > 1}}" class="row-between mt-4 mb-8 pager-row">
+          <div class="btn-secondary flex-1 mr-6 {{page <= 0 ? 'btn-dim' : ''}}" onclick="previous">
+            <text class="btn-text">上一页</text>
+          </div>
+          <div class="btn-secondary flex-1 {{page + 1 >= pageCount ? 'btn-dim' : ''}}" onclick="next">
+            <text class="btn-text">下一页</text>
+          </div>
+        </div>
       </div>
     </scroll>
-    <sb-header title="搜索功能" right-text="清空" onrightclick="clearQuery"></sb-header>
+    <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
+    <sb-header
+      title="{{headerTitle}}"
+      right-text="{{query ? '清空' : (history.length > 0 ? '清史' : '')}}"
+      onrightclick="onHeaderRight"
+    ></sb-header>
   </stack>
 </template>
 
 <script>
 import router from "@system.router"
-import {TOOLS, CATEGORIES} from "../../common/registry"
+import {TOOLS, CATEGORIES, getCategoryById} from "../../common/registry"
 import {getSettingsImmediate, loadSettingsCached, recordRecentCached} from "../../common/utils/app-cache"
+import {getJson, setJson} from "../../common/utils/storage"
 import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {getHotKeywords, normalizeQuery, searchTools, pushSearchHistory} from "../../common/utils/search-core"
 
 const PAGE_SIZE = 6
 const IME_TARGET = "tool_search"
+const HIST_KEY = "tool_search_hist"
 
 export default {
   protected: {categoryId: ""},
-  private: {query: "", results: [], count: 0, page: 0, pageCount: 0},
+  private: {
+    headerTitle: "搜索功能",
+    query: "",
+    results: [],
+    count: 0,
+    page: 0,
+    pageCount: 0,
+    hotWords: [],
+    history: []
+  },
+
+  onInit() {
+    this._allMatches = []
+    this._destroyed = false
+    if (this.categoryId) {
+      const c = getCategoryById(this.categoryId)
+      this.headerTitle = c && c.shortName ? c.shortName + "搜索" : "分类搜索"
+    }
+    this.hotWords = getHotKeywords(this.categoryId)
+    getJson(HIST_KEY, [], (list) => {
+      if (!this._destroyed && Array.isArray(list)) {
+        this.history = list.slice(0, 6)
+      }
+    })
+  },
+
   onShow() {
-    if (!this._awaitingQuery) return
-    this._awaitingQuery = false
-    consumeGlassIme(IME_TARGET, (text) => {
-      if (this._destroyed) return
-      this.query = text.slice(0, 80).trim()
-      this.page = 0
-      this.refresh()
-    }, this)
+    consumeGlassIme(
+      IME_TARGET,
+      (text) => {
+        if (this._destroyed) return
+        this.applyQuery(text, true)
+      },
+      this
+    )
   },
-  onDestroy() { this._destroyed = true },
+
+  onDestroy() {
+    this._destroyed = true
+    triggerGC()
+  },
+
   openInput() {
-    this._awaitingQuery = true
-    openGlassIme({target: IME_TARGET, initial: this.query, placeholder: "输入工具关键词…", sendLabel: "搜索"})
+    vibrateShort()
+    openGlassIme({
+      target: IME_TARGET,
+      initial: this.query,
+      placeholder: "输入工具名/拼音首字母...",
+      sendLabel: "搜索"
+    })
   },
-  clearQuery() {
-    this.query = ""
+
+  pickQuick(word) {
+    vibrateShort()
+    this.applyQuery(word, false)
+  },
+
+  applyQuery(raw, saveHist) {
+    this.query = normalizeQuery(raw)
     this.page = 0
+    if (saveHist && this.query) {
+      this.saveHistoryWord(this.query)
+    }
     this.refresh()
   },
+
+  saveHistoryWord(word) {
+    const next = pushSearchHistory(this.history, word, 6)
+    this.history = next
+    setJson(HIST_KEY, next)
+  },
+
+  clearQueryBtn(e) {
+    if (e && typeof e.stopPropagation === "function") e.stopPropagation()
+    vibrateShort()
+    this.resetQuery()
+  },
+
+  onHeaderRight() {
+    if (this.query) {
+      this.resetQuery()
+    } else if (this.history.length > 0) {
+      this.clearHistoryInternal()
+    }
+  },
+
+  resetQuery() {
+    this.query = ""
+    this.page = 0
+    this._allMatches = []
+    this.results = []
+    this.count = 0
+    this.pageCount = 0
+  },
+
+  clearQuery() {
+    vibrateShort()
+    this.resetQuery()
+  },
+
+  clearHistory() {
+    vibrateShort()
+    this.clearHistoryInternal()
+  },
+
+  clearHistoryInternal() {
+    this.history = []
+    setJson(HIST_KEY, [])
+    showToast("已清空搜索历史")
+  },
+
   refresh() {
-    const query = this.query.toLowerCase()
-    if (!query) {
+    const q = normalizeQuery(this.query)
+    if (!q) {
+      this._allMatches = []
       this.results = []
       this.count = 0
       this.pageCount = 0
       return
     }
     const cfg = getSettingsImmediate(this)
-    if (cfg.ready) this.renderMatches(cfg.settings)
-    else loadSettingsCached((settings) => {
-      if (!this._destroyed && this.query.toLowerCase() === query) this.renderMatches(settings)
-    }, this)
-  },
-  renderMatches(settings) {
-    const query = this.query.toLowerCase()
-    const hidden = (settings && settings.hiddenTools) || []
-    const rows = []
-    let count = 0
-    const start = this.page * PAGE_SIZE
-    for (let i = 0; i < TOOLS.length; i++) {
-      const tool = TOOLS[i]
-      if (hidden.indexOf(tool.id) >= 0 || (this.categoryId && tool.category !== this.categoryId)) continue
-      const cat = CATEGORIES.find((c) => c.id === tool.category)
-      const text = tool.name + " " + tool.desc + " " + tool.id + (cat ? " " + cat.name + " " + cat.shortName : "")
-      if (text.toLowerCase().indexOf(query) < 0) continue
-      if (count >= start && rows.length < PAGE_SIZE) rows.push({id: tool.id, name: tool.name, desc: tool.desc})
-      count++
+    if (cfg.ready) {
+      this.renderMatches(cfg.settings)
+    } else {
+      loadSettingsCached((settings) => {
+        if (!this._destroyed && normalizeQuery(this.query) === q) {
+          this.renderMatches(settings)
+        }
+      }, this)
     }
-    this.results = rows
-    this.count = count
-    this.pageCount = Math.ceil(count / PAGE_SIZE)
   },
-  previous() { if (this.page > 0) { this.page--; this.refresh() } },
-  next() { if (this.page + 1 < this.pageCount) { this.page++; this.refresh() } },
+
+  renderMatches(settings) {
+    const hidden = (settings && settings.hiddenTools) || []
+    const hits = searchTools(TOOLS, CATEGORIES, {
+      query: this.query,
+      categoryId: this.categoryId,
+      hiddenTools: hidden
+    })
+    this._allMatches = hits
+    this.count = hits.length
+    this.pageCount = Math.ceil(hits.length / PAGE_SIZE)
+    if (this.page >= this.pageCount) this.page = Math.max(0, this.pageCount - 1)
+    this.slicePage()
+  },
+
+  slicePage() {
+    const start = this.page * PAGE_SIZE
+    this.results = this._allMatches.slice(start, start + PAGE_SIZE)
+  },
+
+  scrollTop() {
+    try {
+      const el = this.$element("searchScroll")
+      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
+    } catch (e) {}
+  },
+
+  previous() {
+    if (this.page > 0) {
+      vibrateShort()
+      this.page--
+      this.slicePage()
+      this.scrollTop()
+    }
+  },
+
+  next() {
+    if (this.page + 1 < this.pageCount) {
+      vibrateShort()
+      this.page++
+      this.slicePage()
+      this.scrollTop()
+    }
+  },
+
   openTool(item) {
+    if (!item || !item.id) return
+    vibrateShort()
     const tool = TOOLS.find((entry) => entry.id === item.id)
     if (!tool) return
+    if (this.query) this.saveHistoryWord(this.query)
     recordRecentCached(tool.id, null, this)
     router.push({uri: tool.page, params: tool.params || {}})
   }
@@ -103,5 +286,117 @@ export default {
 
 <style>
 @import "../../common/styles/base.css";
-.desc { lines: 1; text-overflow: ellipsis; margin-top: 3px; }
+
+.search-bar {
+  height: 64px;
+  align-items: center;
+}
+
+.search-glyph {
+  width: 30px;
+  height: 30px;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+
+.query-txt {
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.query-ph {
+  color: #8f9399;
+}
+
+.clear-pill {
+  height: 36px;
+  border-radius: 18px;
+  background-color: #282d35;
+  padding: 0 12px;
+  margin-left: 8px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.clear-pill-txt {
+  font-size: 17px;
+  color: #cfd5dd;
+}
+
+.hist-head {
+  padding-right: 10px;
+  align-items: center;
+}
+
+.clear-hist-link {
+  padding: 6px 6px;
+}
+
+.tip-txt {
+  padding: 6px 12px 0 12px;
+  line-height: 26px;
+}
+
+.empty-res {
+  padding-top: 26px;
+  padding-bottom: 26px;
+}
+
+.name-txt {
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.cat-badge {
+  font-size: 15px;
+  color: #7eb4ff;
+  background-color: #16243a;
+  border-radius: 10px;
+  padding: 2px 8px;
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
+.desc {
+  lines: 1;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+}
+
+.pager-row {
+  flex-shrink: 0;
+}
+
+.btn-dim {
+  opacity: 0.42;
+}
+
+@media screen and (shape: pill-shaped) {
+  .search-bar {
+    height: 50px;
+  }
+  .search-glyph {
+    width: 24px;
+    height: 24px;
+    margin-right: 6px;
+  }
+  .clear-pill {
+    height: 28px;
+    border-radius: 14px;
+    padding: 0 8px;
+  }
+  .clear-pill-txt {
+    font-size: 13px;
+  }
+  .cat-badge {
+    font-size: 12px;
+    padding: 1px 6px;
+    margin-left: 5px;
+  }
+  .tip-txt {
+    padding: 4px 6px 0 6px;
+    line-height: 20px;
+  }
+}
 </style>

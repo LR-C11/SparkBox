@@ -9,7 +9,7 @@
            circle 屏彻底不建此节点（键盘固定 480x321，外置 28px 行会挤压键盘且顶部多一条黑条），
            circle 的拼音改在键盘内部绝对定位显示；if 而非 show：show 隐藏时节点仍在 VDOM，
            circle 顶部会残留黑条 -->
-      <div if="{{screentype !== 'circle'}}" class="cvalrow-wrap" show="{{lang==='cn' && downFlag==='' && !numFlag && cval}}">
+      <div if="{{screentype !== 'circle'}}" class="cvalrow-wrap" show="{{lang==='cn' && !numFlag && cval}}">
         <text class="cvalrow">{{cvalDisplay}}</text>
       </div>
       <!-- 圆屏62 -->
@@ -22,12 +22,12 @@
           <img src="./assets/full/bigA.png" style="position: absolute;top:266px;left:119px;width:120px;height:48px;" @click="onBtnClick('switchLow')" show="{{downFlag==='' && upperFlag && lang==='en'}}" />
           <img src="./assets/full/A.png" style="position: absolute;top:266px;left:119px;width:120px;height:48px;" @click="onBtnClick('switchUpper')" show="{{downFlag==='' && !upperFlag && lang==='en'}}" />
           <div style="position: absolute;top:38px;left:78px;width:324px;height:52px;background-color:#0c0c0e;border-radius: 14px;border-width: 2px;border-color: #54575c;" show="{{downFlag===''&& !numFlag}}"></div>
-          <img show="{{resultRow0.length > 0}}" style="position: absolute;top:43px;left:355px;" src="./assets/full/down.png" @click="onBtnClick('down')" />
+          <img show="{{resultRow0.length > 0 && downFlag===''}}" style="position: absolute;top:43px;left:355px;" src="./assets/full/down.png" @click="onBtnClick('down')" />
           <img src="/components/InputMethod/assets/full/{{lang}}.png" style="position: absolute;top:38px;left:7px;width:67px;height:52px;" @click="onBtnClick('lang')" if="{{downFlag==='' && !numFlag}}" />
-          <div style="position: absolute;top:-4px;left:78px;width:324px;" show="{{lang==='cn' && downFlag==='' && !numFlag && cval}}">
+          <div style="position: absolute;top:-4px;left:78px;width:324px;" show="{{lang==='cn' && !numFlag && cval}}">
             <text class="caltext" style="width:296px;">{{cvalDisplay}}_</text>
           </div>
-          <div style="position: absolute;top:38px;left:78px;width:275px;height:52px;" show="{{lang === 'cn' && !numFlag}}">
+          <div style="position: absolute;top:38px;left:78px;width:275px;height:52px;" show="{{lang === 'cn' && !numFlag && downFlag===''}}">
             <scroll scroll-x="{{true}}" style="position:absolute;left:0px;width:100%;height:42px;top:5px">
               <div style="position: absolute;left: 0px;height: 42px;padding-left:20px;padding-right:20px;">
                 <text for="{{resultRow0}}" show="{{resultRow0.length > $idx}}" class="calbtn02" style="padding-right:10px" @click="onRsSelect(resultRow0[$idx])">{{resultRow0[$idx]}}</text>
@@ -38,7 +38,7 @@
             <img src="./assets/full/123_boardless.png" />
           </div>
           <!-- 这里使用show会导致每次输入都会加载全部候选列表，很卡 -->
-          <scroll class="list3 expanded-scroll" scroll-y="{{true}}" if="{{downFlag==='down'}}">
+          <scroll id="candScroll" class="list3 expanded-scroll" scroll-y="{{true}}" if="{{downFlag==='down'}}">
             <div class="expanded-candidates">
               <text class="calbtn-down-text" for="{{item in resultList2}}" @click="onRsSelect(item)">{{item}}</text>
             </div>
@@ -86,15 +86,15 @@
           <img src="./assets/t9/bigA.png" style="position: absolute;top:99px;left:31px;width: 60px;height: 60px;" @click="onBtnClick('switchLow')" show="{{downFlag==='' && !numFlag && upperFlag && lang==='en'}}" />
           <img src="./assets/t9/a.png" style="position: absolute;top:99px;left:31px;width: 60px;height: 60px;" @click="onBtnClick('switchUpper')" show="{{downFlag==='' && !numFlag && !upperFlag && lang==='en'}}" />
           <div style="position: absolute;top:35px;left:95px;width:290px;height:60px;background-color:#0c0c0e;border-radius: 30px;border-width: 2px;border-color: #54575c;" show="{{downFlag===''&& !numFlag}}"></div>
-          <img show="{{resultRow0.length > 0}}" style="position: absolute;top:44px;left:338px;" src="./assets/full/down.png" @click="onBtnClick('down')" />
+          <img show="{{resultRow0.length > 0 && downFlag===''}}" style="position: absolute;top:44px;left:338px;" src="./assets/full/down.png" @click="onBtnClick('down')" />
           <img src="/components/InputMethod/assets/t9/{{lang}}.png" style="position: absolute;top:35px;left:31px;width: 60px;height: 60px;" @click="onBtnClick('lang')" if="{{downFlag==='' && !numFlag}}" />
           <div show="{{downFlag==='' && !numFlag}}" style="position: absolute;top:-4px;left:240px;width:145px;height:40px;justify-content:flex-end">
             <text for="{{waitingList}}" class="waiting-keys" style="color:{{$idx===waitingIndex ? 'rgb(13,132,255)' : 'white'}};" @click="onSelectWaiting($idx)">{{waitingList[$idx]}}</text>
           </div>
-          <div style="position: absolute;top:-4px;left:95px;width:145px;height:40px;" show="{{lang==='cn' && downFlag==='' && !numFlag && cval}}">
+          <div style="position: absolute;top:-4px;left:95px;width:145px;height:40px;" show="{{lang==='cn' && !numFlag && cval}}">
             <text class="caltext" style="width:145px;">{{cvalDisplay}}_</text>
           </div>
-          <div style="position: absolute;top:39px;left:105px;width:233px;height:52px;" show="{{lang === 'cn' && !numFlag}}">
+          <div style="position: absolute;top:39px;left:105px;width:233px;height:52px;" show="{{lang === 'cn' && !numFlag && downFlag===''}}">
             <scroll scroll-x="{{true}}" style="position:absolute;left:0px;width:100%;height:42px;">
               <div style="position: absolute;left: 0px;height: 42px;padding-left:20px;padding-right:20px">
                 <text for="{{resultRow0}}" show="{{resultRow0.length > $idx}}" class="calbtn02" style="padding-right:10px" @click="onRsSelect(resultRow0[$idx])">{{resultRow0[$idx]}}</text>
@@ -105,7 +105,7 @@
             <img src="./assets/full/123_boardless.png" />
           </div>
           <!-- 这里使用show会导致每次输入都会加载全部候选列表，很卡 -->
-          <scroll class="list3 expanded-scroll" scroll-y="{{true}}" if="{{downFlag==='down'}}">
+          <scroll id="candScroll" class="list3 expanded-scroll" scroll-y="{{true}}" if="{{downFlag==='down'}}">
             <div class="expanded-candidates">
               <text class="calbtn-down-text" for="{{item in resultList2}}" @click="onRsSelect(item)">{{item}}</text>
             </div>
@@ -217,7 +217,7 @@
         <!-- 这里使用show会导致每次输入都会加载全部候选列表，很卡 -->
         <div style="position: absolute;left: 0px;top: 0px;width: 100%;height: 252px;background-color: #060608; justify-content:center; flex-direction:column; align-items:center" if="{{downFlag==='down'}}">
           <div static class="list67">
-            <scroll class="expanded-scroll" scroll-y="{{true}}" style="width:100%;height:100%;">
+            <scroll id="candScroll" class="expanded-scroll" scroll-y="{{true}}" style="width:100%;height:100%;">
               <div class="expanded-candidates">
                 <text class="calbtn-down-text" for="{{item in resultList2}}" @click="onRsSelect(item)">{{item}}</text>
               </div>
@@ -274,7 +274,7 @@
         <!-- 这里使用show会导致每次输入都会加载全部候选列表，很卡 -->
         <div style="position: absolute;top: 47px;width: 100%;height: 263px;background-color: #060608;" if="{{downFlag==='down'}}">
           <div style="position: absolute;left: {{(screenWidth - 192)/2}}px;width: 192px;height: 263px;">
-            <scroll scroll-y="{{true}}" class="list66 expanded-scroll">
+            <scroll id="candScroll" scroll-y="{{true}}" class="list66 expanded-scroll">
               <div class="expanded-candidates expanded-candidates66">
                 <text class="calbtn-down-text" for="{{item in resultList2}}" @click="onRsSelect(item)">{{item}}</text>
               </div>
@@ -319,6 +319,8 @@ export default {
     resultRow0IsWord: [],
     dictionaryPending: false,
     matchedLen: 0,
+    prefixWordLen: 0,
+    prefixWords: [],
     sylTopChars: [],
     waitingList: [],
     waitingIndex: -1,
@@ -380,36 +382,52 @@ export default {
   addAllTxt(txt) {
     this.$emit("complete", { content: txt });
   },
+  resetCandidateScroll() {
+    try {
+      const el = this.$element("candScroll");
+      if (el && typeof el.scrollTo === "function") el.scrollTo({ top: 0, behavior: "instant" });
+    } catch (e) {}
+  },
   onRsSelect(txt) {
     this.onVibrate();
-    var consumed = false;
+    var wasDown = this.downFlag === "down";
+    var nextCval = "";
     if (txt.length === 1 && this.sylTopChars.length > 0 && this.cval.length > 0) {
       for (var si = 0; si < this.sylTopChars.length; si++) {
         if (this.sylTopChars[si].char === txt && this.sylTopChars[si].offset > 0 && this.sylTopChars[si].offset <= this.cval.length) {
-          this.cval = this.cval.slice(this.sylTopChars[si].offset);
+          nextCval = this.cval.slice(this.sylTopChars[si].offset);
+          this.cval = nextCval;
           this.addAllTxt(txt);
           this.clearWaiting();
+          this.downFlag = wasDown && nextCval.length > 0 ? "down" : "";
           this.resetResultList();
-          this.downFlag = "";
-          consumed = true;
-          break;
+          return;
         }
       }
     }
-    if (consumed) return;
-    if (txt.length === 1 && this.matchedLen > 0 && this.cval.length > this.matchedLen) {
-      this.cval = this.cval.slice(this.matchedLen);
+    if (txt.length > 1 && this.prefixWordLen > 0 && this.prefixWordLen < this.cval.length && this.prefixWords.indexOf(txt) !== -1) {
+      nextCval = this.cval.slice(this.prefixWordLen);
+      this.cval = nextCval;
       this.addAllTxt(txt);
       this.clearWaiting();
+      this.downFlag = wasDown && nextCval.length > 0 ? "down" : "";
       this.resetResultList();
-      this.downFlag = "";
+      return;
+    }
+    if (txt.length === 1 && this.matchedLen > 0 && this.cval.length > this.matchedLen) {
+      nextCval = this.cval.slice(this.matchedLen);
+      this.cval = nextCval;
+      this.addAllTxt(txt);
+      this.clearWaiting();
+      this.downFlag = wasDown && nextCval.length > 0 ? "down" : "";
+      this.resetResultList();
       return;
     }
     this.cval = "";
     this.addAllTxt(txt);
     this.clearWaiting();
-    this.resetResultList();
     this.downFlag = "";
+    this.resetResultList();
   },
   onBtnClick(sign) {
     this.onVibrate();
@@ -433,8 +451,10 @@ export default {
           this.resetResultList();
         } else if (this.cval.length > 0) {
           this.cval = deleteLast(this.cval);
+          if (!this.cval) this.downFlag = "";
           this.resetResultList();
         } else {
+          this.downFlag = "";
           this.$emit("delete", {});
         }
         break;
@@ -505,6 +525,7 @@ export default {
     if (!(this.cval + watingStr) || this.lang !== "cn") {
       this._dictionary.release();
       this.dictionaryPending = false;
+      this.downFlag = "";
       this.clearCandidates();
       return;
     }
@@ -514,6 +535,8 @@ export default {
     this.resultList = [];
     this.resultWordList = [];
     this.matchedLen = 0;
+    this.prefixWordLen = 0;
+    this.prefixWords = [];
     this.sylTopChars = [];
     this.setResultListAll();
   },
@@ -552,7 +575,9 @@ export default {
       that.cvalDisplay = display;
       that.resultList = data.chars;
       that.matchedLen = data.matched ? data.matched.length : 0;
-      const multi = data.multi || { words: [], composed: "", sylTopChars: [] };
+      const multi = data.multi || { words: [], composed: "", sylTopChars: [], prefixLen: 0, prefixWords: [] };
+      that.prefixWordLen = multi.prefixLen || 0;
+      that.prefixWords = Array.isArray(multi.prefixWords) ? multi.prefixWords.slice() : [];
       that.sylTopChars = (multi.sylTopChars || []).filter(function(sc) { return sc.char && sc.offset > 0; });
       let words = (multi.words || []).slice();
       if (words.length === 0 && multi.composed && multi.composed.length >= 2) words = [multi.composed];
@@ -567,6 +592,10 @@ export default {
       }
       that.resultWordList = words;
       that.setResultListAll();
+      if (that.downFlag === "down") {
+        if (that.resultList2.length === 0) that.downFlag = "";
+        else that.resetCandidateScroll();
+      }
     });
     if (!completed) this.clearCandidates();
   },

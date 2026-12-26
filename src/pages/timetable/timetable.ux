@@ -2,73 +2,219 @@
 
 <template>
   <stack class="page-stack">
-    <scroll class="scroll-body" scroll-y="true" bounces="true">
+    <image class="bg-glow-top" src="/common/icons/bg_glow_top.png"></image>
+    <scroll id="ttScroll" class="scroll-clear" scroll-y="true" bounces="true">
       <div class="content-wrap">
-        <div class="row-wrap mb-8">
-          <div
-            class="chip {{ttDay === d.idx ? 'chip-active' : ''}}"
-            for="{{d in weekTabs}}"
-            onclick="selectTtDay(d.idx)"
-          >
-            <text class="chip-text">{{ d.label }}</text>
-          </div>
-        </div>
-
-        <div if="{{showAdd}}" class="card">
-          <text class="text-sm mb-6">选择上课时段</text>
-          <div class="row-wrap">
+        <!-- 1. 课表列表视图 -->
+        <div if="{{view === 'list'}}" class="col-full">
+          <div class="row-wrap mb-4">
             <div
-              class="chip {{selSlot === s ? 'chip-active' : ''}}"
-              for="{{s in timeSlots}}"
-              onclick="pickSlot(s)"
+              class="chip day-chip {{ttDay === d.idx ? 'chip-active' : ''}}"
+              for="{{d in weekTabs}}"
+              tid="idx"
+              onclick="selectTtDay(d.idx)"
             >
-              <text class="chip-text">{{ s }}</text>
+              <text class="chip-text">{{ d.label }}</text>
             </div>
           </div>
 
-          <text class="text-sm mt-6 mb-6">选择课程名称</text>
+          <div class="row-between summary-bar mb-8">
+            <text class="text-sm">{{ dayLabel }}{{ ttDay === todayIdx ? " · 今日" : "" }} · {{ todayClasses.length }} 节</text>
+            <div class="btn-sm btn-sm-primary" onclick="openAddForm">
+              <text class="btn-sm-text">+ 自定义</text>
+            </div>
+          </div>
+
+          <div
+            class="card tt-card"
+            for="{{(idx, c) in todayClasses}}"
+            onclick="openEditForm(idx)"
+            onlongpress="removeClass(idx)"
+          >
+            <div class="row-between">
+              <text class="time-pill">{{ c.time }}</text>
+              <text class="text-xs edit-hint">点击编辑</text>
+            </div>
+            <text class="text-md mt-6 tt-name">{{ c.name }}</text>
+            <text if="{{c.room}}" class="text-xs mt-4 tt-room">地点: {{ c.room }}</text>
+          </div>
+
+          <div if="{{todayClasses.length === 0}}" class="card col-center empty-tt">
+            <text class="text-md">{{ dayLabel }}暂无课程安排</text>
+            <text class="text-xs mt-6 text-center">点击上方「+ 自定义」自由添加课程、教室与时间，也可通过 AstroBox 同步</text>
+          </div>
+
+          <text if="{{todayClasses.length > 0}}" class="text-xs text-center mt-4 mb-6">点击卡片编辑修改 · 长按可快速删除</text>
+
+          <div if="{{todayClasses.length > 0 && !confirmClearDay}}" class="btn-secondary mt-4" onclick="askClearDay">
+            <text class="btn-text">清空{{ dayLabel }}课程</text>
+          </div>
+
+          <div if="{{confirmClearDay}}" class="card mt-6">
+            <text class="text-md text-center">确认清空{{ dayLabel }}全部 {{ todayClasses.length }} 节课？</text>
+            <div class="row-between mt-10">
+              <div class="btn-secondary flex-1 mr-6" onclick="cancelClearDay">
+                <text class="btn-text">取消</text>
+              </div>
+              <div class="btn-danger flex-1" onclick="confirmClearDayNow">
+                <text class="btn-text">确认清空</text>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 自定义添加 / 编辑课程视图 -->
+        <div if="{{view === 'edit'}}" class="col-full">
+          <!-- 课程名称 -->
+          <div class="card" onclick="openCourseIme">
+            <div class="row-between">
+              <text class="text-sm">课程名称（必填）</text>
+              <text class="text-xs text-blue">键盘输入</text>
+            </div>
+            <text class="input-val mt-6 {{draftCourse ? '' : 'input-ph'}}">{{ draftCourse || "点击输入任意课程名称" }}</text>
+          </div>
+
+          <text class="section-label">常用课程快捷填入</text>
           <div class="row-wrap">
             <div
-              class="chip {{selCourse === c ? 'chip-active' : ''}}"
+              class="chip {{draftCourse === c ? 'chip-active' : ''}}"
               for="{{c in coursePresets}}"
-              onclick="pickCourse(c)"
+              onclick="pickCoursePreset(c)"
             >
               <text class="chip-text">{{ c }}</text>
             </div>
           </div>
 
-          <div class="btn-primary mt-8" onclick="confirmAddClass">
-            <text class="btn-text">添加到{{ dayLabel }}课表</text>
+          <!-- 教室/地点 -->
+          <div class="card">
+            <div class="row-between">
+              <div class="col flex-1 mr-6" onclick="openRoomIme">
+                <div class="row-between">
+                  <text class="text-sm">教室 / 地点（选填）</text>
+                  <text class="text-xs text-blue">键盘输入</text>
+                </div>
+                <text class="input-sub mt-6 {{draftRoom ? '' : 'input-ph'}}">{{ draftRoom || "如 教A-301 / 实验楼204" }}</text>
+              </div>
+              <div if="{{draftRoom}}" class="btn-sm clear-room-btn" onclick="clearRoom">
+                <text class="btn-sm-text">清空</text>
+              </div>
+            </div>
+          </div>
+
+          <div class="row-wrap mb-4">
+            <div
+              class="chip {{draftRoom === r ? 'chip-active' : ''}}"
+              for="{{r in roomPresets}}"
+              onclick="pickRoomPreset(r)"
+            >
+              <text class="chip-text">{{ r }}</text>
+            </div>
+          </div>
+
+          <!-- 自定义上课时间 -->
+          <div class="card">
+            <div class="row-between mb-6">
+              <div class="col flex-1 mr-6">
+                <text class="text-sm">自定义上课时间</text>
+                <text class="time-big mt-4">{{ draftTimeStr }}</text>
+                <text class="text-xs mt-4">时长 {{ durationMin }} 分钟</text>
+              </div>
+              <div class="btn-sm" onclick="openTimeIme">
+                <text class="btn-sm-text">手动输</text>
+              </div>
+            </div>
+
+            <text class="text-xs mb-4">开始时间 {{ startStr }}</text>
+            <div class="row-between step-row mb-8">
+              <div class="btn-sm step-btn step-gap" onclick="adjStart(-60)"><text class="step-txt">-1时</text></div>
+              <div class="btn-sm step-btn step-gap" onclick="adjStart(-5)"><text class="step-txt">-5分</text></div>
+              <div class="btn-sm step-btn step-gap" onclick="adjStart(5)"><text class="step-txt">+5分</text></div>
+              <div class="btn-sm step-btn" onclick="adjStart(60)"><text class="step-txt">+1时</text></div>
+            </div>
+
+            <text class="text-xs mb-4">结束时间 {{ endStr }}</text>
+            <div class="row-between step-row mb-8">
+              <div class="btn-sm step-btn step-gap" onclick="adjEnd(-60)"><text class="step-txt">-1时</text></div>
+              <div class="btn-sm step-btn step-gap" onclick="adjEnd(-5)"><text class="step-txt">-5分</text></div>
+              <div class="btn-sm step-btn step-gap" onclick="adjEnd(5)"><text class="step-txt">+5分</text></div>
+              <div class="btn-sm step-btn" onclick="adjEnd(60)"><text class="step-txt">+1时</text></div>
+            </div>
+
+            <text class="text-xs mb-4">快捷课时长度</text>
+            <div class="row-wrap">
+              <div
+                class="chip {{durationMin === d ? 'chip-active' : ''}}"
+                for="{{d in durationPresets}}"
+                onclick="setDuration(d)"
+              >
+                <text class="chip-text">{{ d }}分</text>
+              </div>
+            </div>
+
+            <text class="text-xs mb-4">常用时段</text>
+            <div class="row-wrap">
+              <div
+                class="chip {{draftTimeStr === s ? 'chip-active' : ''}}"
+                for="{{s in timeSlots}}"
+                onclick="pickSlot(s)"
+              >
+                <text class="chip-text">{{ s }}</text>
+              </div>
+            </div>
+          </div>
+
+          <!-- 上课星期选择 -->
+          <div class="card">
+            <text class="text-sm mb-6">{{ editingIdx >= 0 ? "所属星期（单选可调整）" : "添加到星期（可多选）" }}</text>
+            <div class="row-wrap">
+              <div
+                class="chip wk-chip {{d.active ? 'chip-active' : ''}}"
+                for="{{d in draftDays}}"
+                tid="idx"
+                onclick="toggleDraftDay(d.idx)"
+              >
+                <text class="chip-text">{{ d.short }}</text>
+              </div>
+            </div>
+          </div>
+
+          <!-- 操作按钮 -->
+          <div class="row-between mt-8">
+            <div class="btn-secondary flex-1 mr-6" onclick="closeForm">
+              <text class="btn-text">取消</text>
+            </div>
+            <div class="btn-success flex-1" onclick="saveForm">
+              <text class="btn-text">{{ editingIdx >= 0 ? "保存修改" : "保存课程" }}</text>
+            </div>
+          </div>
+
+          <div if="{{editingIdx >= 0 && !confirmDel}}" class="btn-danger mt-8" onclick="askDelCurrent">
+            <text class="btn-text">删除该课程</text>
+          </div>
+
+          <div if="{{editingIdx >= 0 && confirmDel}}" class="card mt-8">
+            <text class="text-md text-center">确认删除「{{ draftCourse }}」？</text>
+            <div class="row-between mt-10">
+              <div class="btn-secondary flex-1 mr-6" onclick="cancelDelCurrent">
+                <text class="btn-text">取消</text>
+              </div>
+              <div class="btn-danger flex-1" onclick="confirmDelCurrent">
+                <text class="btn-text">确认删除</text>
+              </div>
+            </div>
           </div>
         </div>
-
-        <div
-          class="card"
-          for="{{(idx, c) in todayClasses}}"
-          onlongpress="removeClass(idx)"
-        >
-          <div class="row-between">
-            <text class="text-md flex-1 tt-name">{{ c.name }}</text>
-            <text class="text-sm text-blue ml-6">{{ c.time }}</text>
-          </div>
-          <text if="{{c.room}}" class="text-xs mt-4">{{ c.room }}</text>
-        </div>
-
-        <div if="{{todayClasses.length === 0 && !showAdd}}" class="card col-center empty-tt">
-          <text class="text-md">{{ dayLabel }}暂无课程安排</text>
-          <text class="text-xs mt-6 text-center">点右上角 + 自主添加，或通过 AstroBox 同步课表</text>
-        </div>
-
-        <text if="{{todayClasses.length > 0}}" class="text-xs text-center mt-6">长按课程卡片可删除</text>
       </div>
     </scroll>
 
     <image class="fade-bottom" src="/common/icons/fade_bottom.png"></image>
     <sb-header
-      title="课程表"
-      right-icon="{{showAdd ? 'close' : 'plus'}}"
-      right-type="primary"
-      onrightclick="toggleAdd"
+      title="{{headerTitle}}"
+      custom-back="{{view === 'edit'}}"
+      onbackclick="onHeaderBack"
+      right-icon="{{view === 'list' ? 'plus' : 'check'}}"
+      right-type="{{view === 'list' ? 'primary' : 'success'}}"
+      onrightclick="onHeaderRight"
     ></sb-header>
   </stack>
 </template>
@@ -76,36 +222,77 @@
 <script>
 import {getJson, setJson} from "../../common/utils/storage"
 import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
-import {vibrateShort, showToast, triggerGC} from "../../common/utils/hardware"
+import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
+import {vibrateShort, showToast, triggerGC} from "../../common/utils/hw-core"
+import {
+  WEEK_TABS,
+  TIME_SLOTS,
+  COURSE_PRESETS,
+  ROOM_PRESETS,
+  DURATION_PRESETS,
+  clampMin,
+  formatMin,
+  formatTimeRange,
+  parseTimeRange,
+  createEmptyTimetable,
+  normalizeTimetable,
+  getDayLabel,
+  upsertCourse
+} from "../../common/utils/timetable-core"
 
-const EMPTY_TIMETABLE = {0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []}
-const WEEK_TABS = [
-  {idx: 1, label: "周一"},
-  {idx: 2, label: "周二"},
-  {idx: 3, label: "周三"},
-  {idx: 4, label: "周四"},
-  {idx: 5, label: "周五"},
-  {idx: 6, label: "周六"},
-  {idx: 0, label: "周日"}
-]
+const IME_COURSE = "tt_course"
+const IME_ROOM = "tt_room"
+const IME_TIME = "tt_time"
+
+function makeDraftDays(activeDays) {
+  const arr = Array.isArray(activeDays) ? activeDays : []
+  return WEEK_TABS.map((w) => ({
+    idx: w.idx,
+    label: w.label,
+    short: w.short,
+    active: arr.indexOf(w.idx) >= 0
+  }))
+}
 
 export default {
   private: {
+    view: "list",
+    headerTitle: "课程表",
     ttDay: 1,
+    todayIdx: 1,
     dayLabel: "周一",
     weekTabs: WEEK_TABS,
     todayClasses: [],
-    showAdd: false,
-    timeSlots: ["08:00-09:40", "10:00-11:40", "14:00-15:40", "16:00-17:40", "19:00-20:40"],
-    coursePresets: ["高等数学", "大学英语", "数据结构", "操作系统", "计算机网络", "线性代数", "大学物理", "体育", "实验课", "专业选修", "晚自习"],
-    selSlot: "08:00-09:40",
-    selCourse: "高等数学"
+    confirmClearDay: false,
+
+    // 自定义表单状态
+    editingIdx: -1,
+    origDay: 1,
+    draftCourse: "",
+    draftRoom: "",
+    startMin: 480,
+    endMin: 580,
+    startStr: "08:00",
+    endStr: "09:40",
+    draftTimeStr: "08:00-09:40",
+    durationMin: 100,
+    draftDays: makeDraftDays([1]),
+    confirmDel: false,
+
+    timeSlots: TIME_SLOTS,
+    coursePresets: COURSE_PRESETS,
+    roomPresets: ROOM_PRESETS,
+    durationPresets: DURATION_PRESETS
   },
+
   onInit() {
+    this._destroyed = false
     initInterconnect(true)
-    this._ttData = Object.assign({}, EMPTY_TIMETABLE)
-    this.ttDay = new Date().getDay()
-    this.updateDayLabel()
+    this._ttData = createEmptyTimetable()
+    const d = new Date().getDay()
+    this.todayIdx = d
+    this.ttDay = d
+    this.dayLabel = getDayLabel(d)
     this._unsubSync = subscribeSyncState((st) => {
       if (st && st.phase === "success") {
         this.loadTimetable()
@@ -113,61 +300,363 @@ export default {
     })
     this.loadTimetable()
   },
+
   onShow() {
     initInterconnect(true)
     this.loadTimetable()
+    consumeGlassIme(
+      IME_COURSE,
+      (txt) => {
+        if (this._destroyed) return
+        this.draftCourse = String(txt || "").trim().slice(0, 24)
+        this.view = "edit"
+        this.updateHeader()
+      },
+      this
+    )
+    consumeGlassIme(
+      IME_ROOM,
+      (txt) => {
+        if (this._destroyed) return
+        this.draftRoom = String(txt || "").trim().slice(0, 24)
+        this.view = "edit"
+        this.updateHeader()
+      },
+      this
+    )
+    consumeGlassIme(
+      IME_TIME,
+      (txt) => {
+        if (this._destroyed) return
+        const parsed = parseTimeRange(txt)
+        this.view = "edit"
+        this.updateHeader()
+        if (parsed) {
+          this.startMin = parsed.startMin
+          this.endMin = parsed.endMin
+          this.syncTimeDisplay()
+          showToast("时间已设为 " + this.draftTimeStr)
+        } else {
+          showToast("格式示例: 08:30-10:05")
+        }
+      },
+      this
+    )
   },
+
+  onBackPress() {
+    if (this.view === "edit") {
+      this.closeFormInternal()
+      return true
+    }
+    return false
+  },
+
   onDestroy() {
+    this._destroyed = true
     if (this._unsubSync) {
       this._unsubSync()
       this._unsubSync = null
     }
     triggerGC()
   },
+
   loadTimetable() {
-    getJson("timetable", EMPTY_TIMETABLE, (data) => {
-      this._ttData = data && typeof data === "object" ? Object.assign({}, EMPTY_TIMETABLE, data) : Object.assign({}, EMPTY_TIMETABLE)
-      const list = this._ttData[this.ttDay] || this._ttData[String(this.ttDay)]
-      this.todayClasses = Array.isArray(list) ? list : []
+    getJson("timetable", createEmptyTimetable(), (data) => {
+      if (this._destroyed) return
+      this._ttData = normalizeTimetable(data)
+      this.todayClasses = (this._ttData[this.ttDay] || []).slice()
     })
   },
-  updateDayLabel() {
-    for (let i = 0; i < WEEK_TABS.length; i++) {
-      if (WEEK_TABS[i].idx === this.ttDay) {
-        this.dayLabel = WEEK_TABS[i].label
-        return
-      }
+
+  scrollTop() {
+    try {
+      const el = this.$element("ttScroll")
+      if (el && typeof el.scrollTo === "function") el.scrollTo({top: 0, behavior: "instant"})
+    } catch (e) {}
+  },
+
+  updateHeader() {
+    if (this.view === "edit") {
+      this.headerTitle = this.editingIdx >= 0 ? "编辑课程" : "自定义课程"
+    } else {
+      this.headerTitle = "课程表"
     }
   },
-  toggleAdd() {
-    this.showAdd = !this.showAdd
+
+  syncTimeDisplay() {
+    const s = clampMin(this.startMin)
+    let e = Math.round(Number(this.endMin) || s + 45)
+    if (e <= s) e = Math.min(23 * 60 + 59, s + 45)
+    if (e > 23 * 60 + 59) e = 23 * 60 + 59
+    this.startMin = s
+    this.endMin = e
+    this.startStr = formatMin(s)
+    this.endStr = formatMin(e)
+    this.draftTimeStr = formatTimeRange(s, e)
+    this.durationMin = Math.max(5, e - s)
   },
+
   selectTtDay(idx) {
     vibrateShort()
     this.ttDay = idx
-    this.updateDayLabel()
-    const list = this._ttData[idx] || this._ttData[String(idx)]
-    this.todayClasses = Array.isArray(list) ? list : []
+    this.dayLabel = getDayLabel(idx)
+    this.confirmClearDay = false
+    this.todayClasses = (this._ttData[idx] || []).slice()
   },
+
+  onHeaderBack() {
+    this.closeFormInternal()
+  },
+
+  onHeaderRight() {
+    if (this.view === "list") {
+      this.openAddFormInternal()
+    } else {
+      this.saveFormInternal()
+    }
+  },
+
+  openAddForm() {
+    vibrateShort()
+    this.openAddFormInternal()
+  },
+
+  openAddFormInternal() {
+    this.editingIdx = -1
+    this.origDay = this.ttDay
+    this.draftCourse = ""
+    this.draftRoom = ""
+    this.confirmDel = false
+    this.confirmClearDay = false
+    // 智能顺延默认时段：若当日已有课，则默认接在最后一节课之后 20 分钟
+    const cur = this._ttData[this.ttDay] || []
+    let defS = 8 * 60
+    let defE = 9 * 60 + 40
+    if (cur.length > 0) {
+      const last = parseTimeRange(cur[cur.length - 1].time)
+      if (last && last.endMin + 20 <= 22 * 60) {
+        defS = last.endMin + 20
+        defE = Math.min(23 * 60 + 55, defS + 100)
+      }
+    }
+    this.startMin = defS
+    this.endMin = defE
+    this.syncTimeDisplay()
+    this.draftDays = makeDraftDays([this.ttDay])
+    this.view = "edit"
+    this.updateHeader()
+    this.scrollTop()
+  },
+
+  openEditForm(idx) {
+    const list = this._ttData[this.ttDay] || []
+    const item = list[idx]
+    if (!item) return
+    vibrateShort()
+    this.editingIdx = idx
+    this.origDay = this.ttDay
+    this.draftCourse = String(item.name || "")
+    this.draftRoom = String(item.room || "")
+    const parsed = parseTimeRange(item.time)
+    this.startMin = parsed ? parsed.startMin : 480
+    this.endMin = parsed ? parsed.endMin : 580
+    this.syncTimeDisplay()
+    this.draftDays = makeDraftDays([this.ttDay])
+    this.confirmDel = false
+    this.confirmClearDay = false
+    this.view = "edit"
+    this.updateHeader()
+    this.scrollTop()
+  },
+
+  closeForm() {
+    vibrateShort()
+    this.closeFormInternal()
+  },
+
+  closeFormInternal() {
+    this.view = "list"
+    this.confirmDel = false
+    this.updateHeader()
+    this.scrollTop()
+  },
+
+  openCourseIme() {
+    vibrateShort()
+    openGlassIme({
+      target: IME_COURSE,
+      initial: this.draftCourse,
+      placeholder: "输入课程名称...",
+      sendLabel: "确定"
+    })
+  },
+
+  openRoomIme() {
+    vibrateShort()
+    openGlassIme({
+      target: IME_ROOM,
+      initial: this.draftRoom,
+      placeholder: "输入教室/地点...",
+      sendLabel: "确定"
+    })
+  },
+
+  openTimeIme() {
+    vibrateShort()
+    openGlassIme({
+      target: IME_TIME,
+      initial: this.draftTimeStr,
+      placeholder: "如 08:30-10:05",
+      sendLabel: "确定"
+    })
+  },
+
+  pickCoursePreset(c) {
+    vibrateShort()
+    this.draftCourse = c
+  },
+
+  pickRoomPreset(r) {
+    vibrateShort()
+    this.draftRoom = r
+  },
+
+  clearRoom() {
+    vibrateShort()
+    this.draftRoom = ""
+  },
+
   pickSlot(s) {
     vibrateShort()
-    this.selSlot = s
+    const parsed = parseTimeRange(s)
+    if (parsed) {
+      this.startMin = parsed.startMin
+      this.endMin = parsed.endMin
+      this.syncTimeDisplay()
+    }
   },
-  pickCourse(c) {
+
+  adjStart(delta) {
     vibrateShort()
-    this.selCourse = c
+    const dur = Math.max(5, this.endMin - this.startMin)
+    const nextS = clampMin(this.startMin + delta)
+    this.startMin = nextS
+    this.endMin = Math.min(23 * 60 + 59, Math.max(nextS + 5, nextS + dur))
+    this.syncTimeDisplay()
   },
-  confirmAddClass() {
+
+  adjEnd(delta) {
     vibrateShort()
-    const arr = (Array.isArray(this._ttData[this.ttDay]) ? this._ttData[this.ttDay] : []).slice()
-    arr.push({time: this.selSlot, name: this.selCourse, room: ""})
-    arr.sort((a, b) => String(a.time).localeCompare(String(b.time)))
-    this._ttData[this.ttDay] = arr
-    this.todayClasses = arr
+    let nextE = Math.round(this.endMin + delta)
+    if (nextE <= this.startMin) nextE = this.startMin + 5
+    if (nextE > 23 * 60 + 59) nextE = 23 * 60 + 59
+    this.endMin = nextE
+    this.syncTimeDisplay()
+  },
+
+  setDuration(mins) {
+    vibrateShort()
+    this.endMin = Math.min(23 * 60 + 59, this.startMin + Number(mins))
+    this.syncTimeDisplay()
+  },
+
+  toggleDraftDay(dayIdx) {
+    vibrateShort()
+    if (this.editingIdx >= 0) {
+      this.draftDays = makeDraftDays([dayIdx])
+      return
+    }
+    const cur = Array.isArray(this.draftDays) ? this.draftDays : makeDraftDays([this.ttDay])
+    let activeCnt = 0
+    let targetActive = false
+    for (let i = 0; i < cur.length; i++) {
+      if (cur[i].active) activeCnt++
+      if (cur[i].idx === dayIdx) targetActive = cur[i].active
+    }
+    if (targetActive && activeCnt <= 1) {
+      showToast("至少选择一个星期")
+      return
+    }
+    this.draftDays = cur.map((d) => ({
+      idx: d.idx,
+      label: d.label,
+      short: d.short,
+      active: d.idx === dayIdx ? !d.active : d.active
+    }))
+  },
+
+  getSelectedDraftDays() {
+    const out = []
+    const cur = Array.isArray(this.draftDays) ? this.draftDays : []
+    for (let i = 0; i < cur.length; i++) {
+      if (cur[i].active) out.push(cur[i].idx)
+    }
+    return out.length ? out : [this.ttDay]
+  },
+
+  saveForm() {
+    vibrateShort()
+    this.saveFormInternal()
+  },
+
+  saveFormInternal() {
+    const name = String(this.draftCourse || "").trim()
+    if (!name) {
+      showToast("请先输入或选择课程名称")
+      return
+    }
+    const targetDays = this.getSelectedDraftDays()
+    const res = upsertCourse(this._ttData, {
+      name,
+      room: this.draftRoom,
+      time: this.draftTimeStr,
+      editingIdx: this.editingIdx,
+      origDay: this.origDay,
+      targetDays
+    })
+    if (!res.ok) {
+      showToast("保存失败，请检查课程内容")
+      return
+    }
+    this._ttData = res.data
+    if (res.edited && res.targetDay !== this.ttDay) {
+      this.ttDay = res.targetDay
+      this.dayLabel = getDayLabel(res.targetDay)
+    }
+    this.todayClasses = (this._ttData[this.ttDay] || []).slice()
     setJson("timetable", this._ttData)
-    this.showAdd = false
-    showToast(`已添加「${this.selCourse}」`)
+    this.closeFormInternal()
+    if (res.edited) {
+      showToast("已更新「" + res.item.name + "」")
+    } else if (res.count > 1) {
+      showToast("已添加到 " + res.count + " 天课表")
+    } else {
+      showToast("已添加「" + res.item.name + "」")
+    }
   },
+
+  askDelCurrent() {
+    vibrateShort()
+    this.confirmDel = true
+  },
+
+  cancelDelCurrent() {
+    vibrateShort()
+    this.confirmDel = false
+  },
+
+  confirmDelCurrent() {
+    vibrateShort()
+    const arr = (this._ttData[this.origDay] || []).slice()
+    const removed = arr.splice(this.editingIdx, 1)[0]
+    this._ttData[this.origDay] = arr
+    this.todayClasses = (this._ttData[this.ttDay] || []).slice()
+    setJson("timetable", this._ttData)
+    this.closeFormInternal()
+    if (removed) showToast("已删除「" + removed.name + "」")
+  },
+
   removeClass(idx) {
     vibrateShort()
     const now = Date.now()
@@ -179,12 +668,31 @@ export default {
       return
     }
     this._delKey = ""
-    const arr = (Array.isArray(this._ttData[this.ttDay]) ? this._ttData[this.ttDay] : []).slice()
+    const arr = (this._ttData[this.ttDay] || []).slice()
     const removed = arr.splice(idx, 1)[0]
     this._ttData[this.ttDay] = arr
     this.todayClasses = arr
     setJson("timetable", this._ttData)
-    if (removed) showToast(`已删除「${removed.name}」`)
+    if (removed) showToast("已删除「" + removed.name + "」")
+  },
+
+  askClearDay() {
+    vibrateShort()
+    this.confirmClearDay = true
+  },
+
+  cancelClearDay() {
+    vibrateShort()
+    this.confirmClearDay = false
+  },
+
+  confirmClearDayNow() {
+    vibrateShort()
+    this._ttData[this.ttDay] = []
+    this.todayClasses = []
+    this.confirmClearDay = false
+    setJson("timetable", this._ttData)
+    showToast("已清空" + this.dayLabel + "课程")
   }
 }
 </script>
@@ -192,17 +700,131 @@ export default {
 <style>
 @import "../../common/styles/base.css";
 
+.summary-bar {
+  padding: 0 6px;
+}
+
+.btn-sm-primary {
+  background-color: #0c62e6;
+  border-color: #4a8ff2;
+}
+
+.tt-card {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.time-pill {
+  font-size: 21px;
+  font-weight: bold;
+  color: #5ca4ff;
+}
+
+.edit-hint {
+  color: #7c828a;
+}
+
 .tt-name {
+  font-weight: bold;
   lines: 1;
   text-overflow: ellipsis;
 }
 
-.ml-6 {
-  margin-left: 6px;
+.tt-room {
+  color: #b0b6be;
+  lines: 1;
+  text-overflow: ellipsis;
 }
 
 .empty-tt {
-  padding-top: 28px;
-  padding-bottom: 28px;
+  padding-top: 26px;
+  padding-bottom: 26px;
+}
+
+.input-val {
+  font-size: 27px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.input-sub {
+  font-size: 23px;
+  color: #d6dbe2;
+}
+
+.input-ph {
+  color: #7c828a;
+  font-weight: normal;
+}
+
+.clear-room-btn {
+  padding: 0 12px;
+}
+
+.time-big {
+  font-size: 32px;
+  font-weight: bold;
+  color: #5ca4ff;
+}
+
+.step-row {
+  flex-shrink: 0;
+}
+
+.step-btn {
+  flex: 1;
+  padding: 0 4px;
+}
+
+.step-gap {
+  margin-right: 6px;
+}
+
+.step-txt {
+  font-size: 20px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.wk-chip {
+  width: 52px;
+  padding: 0;
+}
+
+@media screen and (shape: pill-shaped) {
+  .time-pill {
+    font-size: 16px;
+  }
+  .input-val {
+    font-size: 19px;
+  }
+  .input-sub {
+    font-size: 16px;
+  }
+  .time-big {
+    font-size: 22px;
+  }
+  .step-btn {
+    padding: 0 2px;
+  }
+  .step-gap {
+    margin-right: 4px;
+  }
+  .step-txt {
+    font-size: 13px;
+  }
+  .wk-chip {
+    width: 38px;
+  }
+}
+
+@media screen and (shape: circle) {
+  .summary-bar {
+    padding: 0 4px;
+  }
+  .wk-chip {
+    width: 48px;
+  }
 }
 </style>

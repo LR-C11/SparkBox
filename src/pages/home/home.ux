@@ -19,7 +19,7 @@
         <div class="card-row search-entry" onclick="openSearch">
           <image class="search-glyph" src="/common/icons/search_tool.png"></image>
           <text class="text-md flex-1">搜索功能</text>
-          <text class="search-hint">按名称或说明查找</text>
+          <text class="search-hint">名称/拼音首字母</text>
         </div>
 
         <div if="{{recentRows.length > 0}}" class="col-full">
@@ -554,6 +554,25 @@ export default {
   margin-right: 6px;
 }
 
+.search-entry {
+  height: 64px;
+  align-items: center;
+}
+
+.search-glyph {
+  width: 30px;
+  height: 30px;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+
+.search-hint {
+  font-size: 16px;
+  color: #8d9baa;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
 @media screen and (shape: pill-shaped) {
   .hero-glass {
     border-radius: 24px;
@@ -588,8 +607,16 @@ export default {
   .pin-name {
     font-size: 18px;
   }
+  .search-entry {
+    height: 52px;
+  }
+  .search-glyph {
+    width: 24px;
+    height: 24px;
+    margin-right: 6px;
+  }
+  .search-hint {
+    font-size: 12px;
+  }
 }
-.search-entry { min-height: 62px; align-items: center; }
-.search-glyph { width: 30px; height: 30px; margin-right: 10px; flex-shrink: 0; }
-.search-hint { font-size: 16px; color: #8d9baa; }
 </style>
