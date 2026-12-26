@@ -26,7 +26,6 @@ export function paginateChapterForSim(paras, title, prof, fontSize, lineHeight) 
   const w = lay.w
   const h = lay.h
   const isPill = lay.isPill
-  const isCircle = lay.isCircle
   const fs = Math.max(16, Number(fontSize) || 26)
   const lh = Math.max(22, Number(lineHeight) || Math.round(fs * 1.52))
 

@@ -202,7 +202,7 @@
 import geolocation from "@system.geolocation"
 import sensor from "@system.sensor"
 import router from "@system.router"
-import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
+import {getDeviceProfile, initDeviceProfile, supportsDirectFetch, supportsCompass} from "../../common/utils/device"
 import {vibrateShort, vibrateLong, showToast, triggerGC} from "../../common/utils/hw-core"
 import {
   MAP_MIN_ZOOM,
@@ -228,6 +228,7 @@ import {
   tileUriFor,
   loadMapMeta,
   saveMapMeta,
+  loadTileIndex,
   syncTileIndexFromDisk,
   fetchTileViaSystemFetch,
   loadMapPins,
@@ -393,7 +394,7 @@ export default {
         if (this.followGps || this.navPhase === "active") this.startGpsWatch()
         else this.stopGpsWatch()
         if (cmd === "locate") this.locateGps(false)
-        syncTileIndexFromDisk((idx) => {
+        loadTileIndex((idx) => {
           this._tileIndex = idx || {}
           this.cachedCount = Object.keys(this._tileIndex).length
           this.rebuildMapView(true)
@@ -784,7 +785,21 @@ export default {
         nextTiles.push({slot, left, top, uri, status})
       }
     }
-    this.tiles = nextTiles
+    this.tiles = nextTiles.length === this.tiles.length && this.tiles.length === 9
+      ? (() => {
+          for (let i = 0; i < 9; i++) {
+            const cur = this.tiles[i]
+            const nxt = nextTiles[i]
+            cur.slot = nxt.slot
+            cur.left = nxt.left
+            cur.top = nxt.top
+            cur.uri = nxt.uri
+            cur.status = nxt.status
+          }
+          return this.tiles
+        })()
+      : nextTiles
+    this._tileBase = nextTiles.map((t) => ({x: t.left - Math.round(this._panDx), y: t.top - Math.round(this._panDy)}))
     this.rebuildOverlays()
     this.refreshNavProgress(false)
     this.updateBottomHud()
@@ -800,14 +815,14 @@ export default {
       const it = list[i]
       if (this._inFlight[it.key] || this._tileIndex[it.key]) continue
       this._inFlight[it.key] = 1
-      if (this.netMode === "plugin") {
+      if (this.netMode === "plugin" || (this.netMode === "auto" && !supportsDirectFetch())) {
         if (this._pluginQueue.length < 12) this._pluginQueue.push(it)
       } else {
         if (this._fetchQueue.length < 12) this._fetchQueue.push(it)
       }
     }
     this.loadingCount = Object.keys(this._inFlight).length
-    if (this.netMode === "plugin") this.pumpPluginQueue()
+    if (this.netMode === "plugin" || (this.netMode === "auto" && !supportsDirectFetch())) this.pumpPluginQueue()
     else this.pumpFetchQueue()
   },
 
@@ -985,6 +1000,13 @@ export default {
     this.mainRouteSegs = mainSegs
     this.trackStart = sPt
     this.trackEnd = ePt
+    // Cache base coords so drag frames shift existing nodes in-place without re-projecting
+    this._pinBase = visiblePins.map((p) => ({x: p.x - dx, y: p.y - dy}))
+    this._altBase = altSegs.map((s) => ({x: s.x - dx, y: s.y - dy}))
+    this._mainBase = mainSegs.map((s) => ({x: s.x - dx, y: s.y - dy}))
+    this._startBase = sPt ? {x: sPt.x - dx, y: sPt.y - dy} : null
+    this._endBase = ePt ? {x: ePt.x - dx, y: ePt.y - dy} : null
+    this._gpsBase = this.hasGps ? {x: this.gpsScreenX - dx, y: this.gpsScreenY - dy} : null
   },
 
   updateBottomHud() {
@@ -1018,15 +1040,63 @@ export default {
     this._lastMoveAt = 0
   },
 
+  applyPanOffsetInPlace(dx, dy) {
+    const rdx = Math.round(dx)
+    const rdy = Math.round(dy)
+    if (this._tileBase && this.tiles.length === this._tileBase.length) {
+      for (let i = 0; i < this.tiles.length; i++) {
+        this.tiles[i].left = this._tileBase[i].x + rdx
+        this.tiles[i].top = this._tileBase[i].y + rdy
+      }
+    }
+    if (this._pinBase && this.screenPins.length === this._pinBase.length) {
+      for (let i = 0; i < this.screenPins.length; i++) {
+        this.screenPins[i].x = this._pinBase[i].x + rdx
+        this.screenPins[i].y = this._pinBase[i].y + rdy
+      }
+    }
+    if (this._altBase && this.altRouteSegs.length === this._altBase.length) {
+      for (let i = 0; i < this.altRouteSegs.length; i++) {
+        this.altRouteSegs[i].x = this._altBase[i].x + rdx
+        this.altRouteSegs[i].y = this._altBase[i].y + rdy
+      }
+    }
+    if (this._mainBase && this.mainRouteSegs.length === this._mainBase.length) {
+      for (let i = 0; i < this.mainRouteSegs.length; i++) {
+        this.mainRouteSegs[i].x = this._mainBase[i].x + rdx
+        this.mainRouteSegs[i].y = this._mainBase[i].y + rdy
+      }
+    }
+    if (this._startBase && this.trackStart) {
+      this.trackStart.x = this._startBase.x + rdx
+      this.trackStart.y = this._startBase.y + rdy
+    }
+    if (this._endBase && this.trackEnd) {
+      this.trackEnd.x = this._endBase.x + rdx
+      this.trackEnd.y = this._endBase.y + rdy
+    }
+    if (this._gpsBase && this.hasGps) {
+      const gx = this._gpsBase.x + rdx
+      const gy = this._gpsBase.y + rdy
+      this.gpsScreenX = gx
+      this.gpsScreenY = gy
+      this.gpsInView = gx + 10 >= -16 && gx + 10 <= this.viewW + 16 && gy + 10 >= -16 && gy + 10 <= this.viewH + 16
+    }
+  },
+
   onMapTouchMove(e) {
     if (!this._touching) return
     const pt = readPt(e)
     this._panDx = pt.x - this._startX
     this._panDy = pt.y - this._startY
     const now = Date.now()
-    if (now - this._lastMoveAt >= 48) {
+    if (now - this._lastMoveAt >= 32) {
       this._lastMoveAt = now
-      this.rebuildMapView(false)
+      if (this._tileBase && this.tiles.length === 9) {
+        this.applyPanOffsetInPlace(this._panDx, this._panDy)
+      } else {
+        this.rebuildMapView(false)
+      }
     }
   },
 
@@ -1203,15 +1273,17 @@ export default {
 
   startCompass() {
     try {
-      if (!sensor || typeof sensor.subscribeCompass !== "function") return
+      if (!supportsCompass() || !sensor || typeof sensor.subscribeCompass !== "function") return
       sensor.subscribeCompass({
         callback: (ret) => {
           const now = Date.now()
           if (now - this._lastCompassAt < 280) return
           this._lastCompassAt = now
-          const deg = ret && typeof ret.direction === "number" ? ret.direction : ret && typeof ret.accuracy === "number" ? ret.accuracy : null
-          if (deg === null || isNaN(deg)) return
-          const norm = Math.round(((deg % 360) + 360) % 360)
+          if (!ret || typeof ret.direction !== "number" || isNaN(ret.direction)) return
+          // Vela sensor.subscribeCompass reports direction in radians (-PI..PI), not degrees
+          const deg = (ret.direction * 180) / Math.PI
+          const norm = Math.round(((deg % 360) + 360) % 360) % 360
+          if (norm === this._compassDeg) return
           this._compassDeg = norm
           this.headingTxt = `${headingLabel(norm)}${norm}°`
           if (this.navPhase === "active") this.refreshNavProgress(false)

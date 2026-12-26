@@ -1,5 +1,9 @@
 import fetch from "@system.fetch"
 import {setJson} from "./storage"
+import {supportsDirectFetch} from "./device"
+import {FETCH_CITY_PRESETS, FETCH_STOCK_PRESETS} from "../data/feed-presets"
+
+export {FETCH_CITY_PRESETS, FETCH_STOCK_PRESETS}
 
 /**
  * Watch-side Direct Fetch Live Feeds (100% Real Data via Xiaomi Vela @system.fetch)
@@ -35,28 +39,6 @@ const WMO_DESC = {
   96: "雷阵雨伴冰雹",
   99: "强雷暴冰雹"
 }
-
-export const FETCH_CITY_PRESETS = [
-  "北京",
-  "上海",
-  "广州",
-  "深圳",
-  "杭州",
-  "成都",
-  "武汉",
-  "南京",
-  "西安",
-  "重庆",
-  "香港",
-  "台北"
-]
-
-export const FETCH_STOCK_PRESETS = [
-  {label: "小米+A股指数", tickers: "01810.HK,000001.SH,399001.SZ"},
-  {label: "港股科技", tickers: "01810.HK,00700.HK,09988.HK,03690.HK"},
-  {label: "美股热门", tickers: "AAPL,NVDA,TSLA,MSFT"},
-  {label: "A股核心", tickers: "000001.SH,399001.SZ,600519.SH,300750.SZ"}
-]
 
 export function wmoToText(code) {
   return WMO_DESC[Number(code)] || "多云"
@@ -133,7 +115,7 @@ function nowHHMM() {
 }
 
 export function velaFetchJson(url, cb) {
-  if (!fetch || typeof fetch.fetch !== "function") {
+  if (!fetch || typeof fetch.fetch !== "function" || !supportsDirectFetch()) {
     cb("当前设备不支持 Fetch 直连，请在设置切回插件同步", null)
     return
   }

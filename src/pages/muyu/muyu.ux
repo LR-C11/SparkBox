@@ -160,7 +160,7 @@ export default {
         if (nextTop !== this.floatTop) this.floatTop = nextTop
         const nextAlpha = Math.round((1 - p * p) * 100) / 100
         if (nextAlpha !== this.floatAlpha) this.floatAlpha = nextAlpha
-      }, 16)
+      }, 33)
     }
   },
   cycleMuyuWord() {

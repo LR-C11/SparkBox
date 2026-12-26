@@ -4,6 +4,7 @@
   "versionName": "1.0.70",
   "versionCode": 170,
   "minPlatformVersion": 1000,
+  "minAPILevel": 2,
   "icon": "/common/logo.png",
   "deviceTypeList": [
     "watch"

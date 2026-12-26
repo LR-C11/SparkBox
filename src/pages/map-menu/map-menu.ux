@@ -272,7 +272,7 @@ export default {
     triggerGC()
   },
 
-  onBackPress() {
+  _handleBack() {
     if (this.view === "list") {
       this.view = "menu"
       this.subTitle = "地图菜单"
@@ -286,9 +286,13 @@ export default {
     return false
   },
 
+  onBackPress() {
+    return this._handleBack()
+  },
+
   onHeaderBack() {
     vibrateShort()
-    if (!this.onBackPress()) router.back()
+    if (!this._handleBack()) router.back()
   },
 
   loadData() {

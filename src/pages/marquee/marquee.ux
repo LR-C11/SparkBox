@@ -91,7 +91,7 @@
 
         <text class="section-label">弹幕色彩</text>
         <div class="row-wrap">
-          <div class="chip row" for="{{c in marqueeColors}}" onclick="setMarqueeColor(c.hex)">
+          <div class="chip row" for="{{c in marqueeColors}}" tid="hex" onclick="setMarqueeColor(c.hex)">
             <div class="color-dot" style="background-color: {{c.hex}};"></div>
             <text class="chip-text">{{ c.name }}</text>
           </div>
@@ -134,7 +134,7 @@
 import {getDeviceProfile, initDeviceProfile} from "../../common/utils/device"
 import {getJson} from "../../common/utils/storage"
 import {openGlassIme, consumeGlassIme} from "../../common/utils/ime"
-import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/ic-proxy"
 import {setKeepScreenOn, vibrateShort, triggerGC} from "../../common/utils/hardware"
 import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 
@@ -381,8 +381,12 @@ export default {
     // Start slightly inside bottom edge so text appears immediately on frame 1
     this.scrollY = Math.round(this.screenH * 0.78)
     if (this.layoutMode === "sideways") this.syncVisibleGlyphs(true)
+    let lastTs = Date.now()
     this._timer = setInterval(() => {
-      const next = this.scrollY - this.marqueeSpeed * 0.5
+      const now = Date.now()
+      const dt = Math.min(80, Math.max(10, now - lastTs))
+      lastTs = now
+      const next = this.scrollY - this.marqueeSpeed * (dt / 32)
       if (next < -this.trackH) {
         this.scrollY = this.screenH
       } else {
@@ -391,7 +395,7 @@ export default {
       if (this.layoutMode === "sideways") {
         this.syncVisibleGlyphs(false)
       }
-    }, 16)
+    }, 33)
   },
   stopAnim() {
     if (this._timer) {

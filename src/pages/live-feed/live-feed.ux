@@ -37,7 +37,7 @@
 
               <text class="section-label">未来 {{ weather.forecast.length }} 天预报（点击看详情）</text>
 
-              <div class="card-row forecast-row" for="{{(idx, d) in weather.forecast}}" onclick="openWeatherDetail(idx)">
+              <div class="card-row forecast-row" for="{{(idx, d) in weather.forecast}}" tid="day" onclick="openWeatherDetail(idx)">
                 <div class="col flex-1">
                   <text class="text-md">{{ d.day }}</text>
                   <text class="text-xs mt-2">{{ d.cond }} · 降水 {{ d.pop || 0 }}%</text>
@@ -81,7 +81,7 @@
           <div if="{{tab === 'stocks'}}" class="col-full">
             <div if="{{stockList.length > 0}}" class="col-full">
               <text class="section-label">自选行情（点击看完整盘口）</text>
-              <div class="card-row stock-card" for="{{(idx, s) in stockList}}" onclick="openStockDetail(idx)">
+              <div class="card-row stock-card" for="{{(idx, s) in stockList}}" tid="code" onclick="openStockDetail(idx)">
                 <div class="col flex-1">
                   <text class="text-md">{{ s.name }}</text>
                   <text class="text-xs mt-2">{{ s.code }}</text>

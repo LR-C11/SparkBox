@@ -620,7 +620,7 @@ export default {
   onShelfTouch() {
     touchScroll(this)
   },
-  onHide() {
+  _cleanupHide() {
     hideScroll(this)
     this.stopAutoScroll()
     this.stopSimAnim()
@@ -632,10 +632,13 @@ export default {
     if (ic && ic.cancelAwakeTimer) ic.cancelAwakeTimer()
     setKeepScreenOn(false)
   },
+  onHide() {
+    this._cleanupHide()
+  },
   onDestroy() {
     cancelScrollRestore(this)
     this._loadToken++
-    this.onHide()
+    this._cleanupHide()
     if (this._savePosTimer) {
       clearTimeout(this._savePosTimer)
       this._savePosTimer = null
@@ -804,9 +807,8 @@ export default {
     apply()
     this._restoreTimers = [
       setTimeout(apply, 50),
-      setTimeout(apply, 160),
-      setTimeout(apply, 350),
-      setTimeout(apply, 600)
+      setTimeout(apply, 180),
+      setTimeout(apply, 380)
     ]
   },
   scrollReaderTop() {
@@ -988,7 +990,7 @@ export default {
       if (t >= 1) {
         this._finishSimTurn(commit, action)
       }
-    }, 16)
+    }, 33)
   },
   simTurnNext(fromAuto) {
     if (this.view !== "read" || this.pageMode !== "sim" || this._simAnimTimer) return
@@ -1161,7 +1163,7 @@ export default {
         if (cachedEl && cachedEl.scrollBy) cachedEl.scrollBy({top: dy, behavior: "instant"})
         else if (cachedEl && cachedEl.scrollTo) cachedEl.scrollTo({top: (this._scrollPosY += dy), behavior: "instant"})
       } catch (e) { cachedEl = null }
-    }, 16)
+    }, 33)
   },
   onReaderBottom() {
     this.stopAutoScroll()

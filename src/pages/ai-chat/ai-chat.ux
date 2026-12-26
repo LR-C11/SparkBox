@@ -144,8 +144,9 @@ export default {
   },
   onCs(e) { const s = sk(this); if (s) s.track(this, e, "c") },
   onCt() { const s = sk(this); if (s) s.touch(this) },
-  onHide() { const s = sk(this); if (s) s.hide(this); clearTimeout(this._jt); this._jt = null },
-  onDestroy() { this._ct(); clearTimeout(this._ig); this._ig = null; this.onHide(); cancelAiSend(); if (this._unsub) { this._unsub(); this._unsub = null } triggerGC() },
+  _cleanupHide() { const s = sk(this); if (s) s.hide(this); clearTimeout(this._jt); this._jt = null },
+  onHide() { this._cleanupHide() },
+  onDestroy() { this._ct(); clearTimeout(this._ig); this._ig = null; this._cleanupHide(); cancelAiSend(); if (this._unsub) { this._unsub(); this._unsub = null } triggerGC() },
   _ct() { clearTimeout(this._tid); this._tid = null },
   _sync() {
     loadAiConfig((c) => this.applyConfig(c))

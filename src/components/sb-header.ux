@@ -20,9 +20,9 @@
           class="sb-circle-btn {{rightIcon === 'settings' || hideRightOnCircle ? 'sb-circle-hide' : ''}}"
           onclick="handleRight"
         >
-          <image class="sb-btn-bg" src="/common/icons/btn_circle_{{rightType === 'primary' ? 'blue' : rightType === 'danger' ? 'red' : rightType === 'success' ? 'green' : 'dark'}}.png"></image>
+          <image class="sb-btn-bg" src="{{rightBgSrc}}"></image>
           <div class="sb-btn-fg">
-            <image if="{{rightIcon}}" class="sb-ic" src="/common/icons/ic_{{rightIcon}}.png"></image>
+            <image if="{{rightIcon}}" class="sb-ic" src="{{rightIconSrc}}"></image>
             <text if="{{!rightIcon && rightText}}" class="sb-circle-txt">{{ rightText }}</text>
           </div>
         </stack>
@@ -50,6 +50,17 @@ export default {
     clock: "00:00",
     isCircle: false
   },
+  computed: {
+    rightBgSrc() {
+      if (this.rightType === "primary") return "/common/icons/btn_circle_blue.png"
+      if (this.rightType === "danger") return "/common/icons/btn_circle_red.png"
+      if (this.rightType === "success") return "/common/icons/btn_circle_green.png"
+      return "/common/icons/btn_circle_dark.png"
+    },
+    rightIconSrc() {
+      return this.rightIcon ? "/common/icons/ic_" + this.rightIcon + ".png" : ""
+    }
+  },
   onInit() {
     this.clock = formatClock()
     const prof = getDeviceProfile()
@@ -60,14 +71,25 @@ export default {
         if (this.isCircle !== nextC) this.isCircle = nextC
       })
     }
-    this._clockTimer = setInterval(() => {
+    this._clockTimer = null
+    this._destroyed = false
+    this._scheduleClockTick()
+  },
+  _scheduleClockTick() {
+    if (this._destroyed || this.$valid === false) return
+    const waitMs = Math.max(1000, 60000 - (Date.now() % 60000) + 50)
+    this._clockTimer = setTimeout(() => {
+      this._clockTimer = null
+      if (this._destroyed || this.$valid === false) return
       const next = formatClock()
       if (next !== this.clock) this.clock = next
-    }, 15000)
+      this._scheduleClockTick()
+    }, waitMs)
   },
   onDestroy() {
+    this._destroyed = true
     if (this._clockTimer) {
-      clearInterval(this._clockTimer)
+      clearTimeout(this._clockTimer)
       this._clockTimer = null
     }
   },

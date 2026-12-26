@@ -73,7 +73,7 @@
 <script>
 import router from "@system.router"
 import {getJson} from "../../common/utils/storage"
-import {initInterconnect, subscribeSyncState} from "../../common/utils/interconnect"
+import {initInterconnect, subscribeSyncState} from "../../common/utils/ic-proxy"
 import {vibrateShort, triggerGC} from "../../common/utils/hardware"
 import {trackScroll, touchScroll, hideScroll, restoreScroll, cancelScrollRestore} from "../../common/utils/scroll-keep"
 

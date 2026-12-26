@@ -56,7 +56,7 @@ export default {
       this._schulteTimer = setInterval(() => {
         const ms = this._elapsedMs + (Date.now() - this._schulteStart)
         this.schulteTime = (ms / 1000).toFixed(2)
-      }, 16)
+      }, 60)
     }
   },
   onHide() {
@@ -107,7 +107,7 @@ export default {
       this._schulteTimer = setInterval(() => {
         const ms = this._elapsedMs + (Date.now() - this._schulteStart)
         this.schulteTime = (ms / 1000).toFixed(2)
-      }, 16)
+      }, 60)
     }
     const maxN = this.schulteSize * this.schulteSize
     if (n >= maxN) {

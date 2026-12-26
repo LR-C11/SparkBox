@@ -14,7 +14,7 @@
 
         <div class="card col-center rand-stage" onclick="runRandom">
           <text class="text-xs">{{ randSub }}</text>
-          <image if="{{randTab === 'dice'}}" class="dice-img mt-10" src="/common/icons/dice_{{diceVal}}.png"></image>
+          <image if="{{randTab === 'dice'}}" class="dice-img mt-10" src="{{diceSrc}}"></image>
           <text if="{{randTab !== 'dice'}}" class="rand-big mt-8">{{ randResult }}</text>
           <text if="{{randTab === 'dice'}}" class="text-md mt-8">{{ diceVal }} 点</text>
         </div>
@@ -48,6 +48,12 @@ export default {
     randResult: "6",
     randSub: "点击掷骰子",
     randRolling: false
+  },
+  computed: {
+    diceSrc() {
+      const d = Math.max(1, Math.min(6, Math.round(Number(this.diceVal) || 6)))
+      return "/common/icons/dice_" + d + ".png"
+    }
   },
   onHide() {
     this.stopSlot()
@@ -94,7 +100,7 @@ export default {
           this.diceVal = 1 + Math.floor(Math.random() * 6)
           vibrateShort()
         }
-      }, 16)
+      }, 40)
     } else if (this.randTab === "coin") {
       this.randSub = "抛硬币"
       this.randResult = Math.random() < 0.5 ? "正面 (阳)" : "反面 (阴)"
@@ -124,7 +130,7 @@ export default {
           this.randResult = finalN < 10 ? "00" + finalN : finalN < 100 ? "0" + finalN : "" + finalN
           vibrateLong()
         }
-      }, 16)
+      }, 40)
     }
   }
 }

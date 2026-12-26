@@ -165,6 +165,7 @@
 
             <div
               for="{{item in searchResults}}"
+              tid="w"
               class="res-card"
               onclick="openDetailFromSearch(item)"
             >

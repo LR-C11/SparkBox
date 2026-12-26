@@ -10,7 +10,7 @@
             <div class="tick-line {{t.major ? 'tick-major' : t.half ? 'tick-half' : 'tick-minor'}}"></div>
           </div>
         </div>
-        <text class="v-tick-num" for="{{m in majorLabels}}" style="top: {{m.pos}}px;">{{ m.label }}</text>
+        <text class="v-tick-num" for="{{m in majorLabels}}" tid="label" style="top: {{m.pos}}px;">{{ m.label }}</text>
       </stack>
 
       <div class="ruler-panel">
@@ -37,7 +37,7 @@
               <div class="h-tick-line {{t.major ? 'h-tick-major' : t.half ? 'h-tick-half' : 'h-tick-minor'}}"></div>
             </div>
           </div>
-          <text class="h-tick-num" for="{{m in majorLabels}}" style="left: {{m.pos}}px;">{{ m.label }}</text>
+          <text class="h-tick-num" for="{{m in majorLabels}}" tid="label" style="left: {{m.pos}}px;">{{ m.label }}</text>
         </stack>
       </div>
 

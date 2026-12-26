@@ -159,8 +159,12 @@ export default {
       this._powerDir = 1
       this.hoopStatus = "蓄力中..."
       this._powerVal = 10
+      let lastPowerTs = Date.now()
       this._powerTimer = setInterval(() => {
-        this._powerVal += this._powerDir * 2.13
+        const now = Date.now()
+        const dt = Math.min(80, Math.max(10, now - lastPowerTs))
+        lastPowerTs = now
+        this._powerVal += this._powerDir * (dt * 0.133)
         if (this._powerVal >= 100) {
           this._powerVal = 100
           this._powerDir = -1
@@ -169,9 +173,10 @@ export default {
           this._powerDir = 1
         }
         const pct = Math.round(this._powerVal)
-        this.powerPct = pct
-        this.powerColor = pct >= 65 && pct <= 76 ? "#19ce79" : pct >= 55 && pct <= 82 ? "#2b86ff" : "#ff9f1a"
-      }, 16)
+        if (pct !== this.powerPct) this.powerPct = pct
+        const col = pct >= 65 && pct <= 76 ? "#19ce79" : pct >= 55 && pct <= 82 ? "#2b86ff" : "#ff9f1a"
+        if (col !== this.powerColor) this.powerColor = col
+      }, 40)
     } else {
       const releasePct = this.powerPct
       this.stopPowerMeter()

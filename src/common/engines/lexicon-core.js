@@ -12,15 +12,23 @@ export {DICT_TOTAL, BANK_A_COUNT, BANK_TOTAL, FORMS_TOTAL, WB_CHUNK_COUNT, DICT_
 const FORM_LABELS = {b: "原形", n: "名词", v: "动词", a: "形容词", d: "副词"}
 export const DEFAULT_VOCAB_CFG = {dailyGoal: 10, maxSearch: 20, streak: 0, lastDay: 0}
 
+let _lastLexGcAt = 0
+let _lexGcTimer = null
+
 function runGCSoon() {
-  if (typeof global !== "undefined" && typeof global.runGC === "function") {
-    try {
-      setTimeout(() => {
-        try {
-          global.runGC()
-        } catch (e) {}
-      }, 40)
-    } catch (e) {}
+  if (typeof global === "undefined" || typeof global.runGC !== "function") return
+  const now = Date.now()
+  if (now - _lastLexGcAt < 10000 || _lexGcTimer) return
+  try {
+    _lexGcTimer = setTimeout(() => {
+      _lexGcTimer = null
+      _lastLexGcAt = Date.now()
+      try {
+        global.runGC()
+      } catch (e) {}
+    }, 450)
+  } catch (e) {
+    _lexGcTimer = null
   }
 }
 

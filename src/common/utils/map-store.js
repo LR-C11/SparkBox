@@ -1,6 +1,7 @@
 import fetch from "@system.fetch"
 import file from "@system.file"
 import {getJson, setJson} from "./storage"
+import {supportsDirectFetch} from "./device"
 import {buildTileUrl, getMapSourceMeta, normalizeMapSource} from "./map-core"
 import {
   detectTileExt,
@@ -88,7 +89,7 @@ export function syncTileIndexFromDisk(cb) {
  */
 export function fetchTileViaSystemFetch(src, z, x, y, cb) {
   const done = (ok, uri, err) => typeof cb === "function" && cb(!!ok, uri || "", err || "")
-  if (!fetch || typeof fetch.fetch !== "function") {
+  if (!fetch || typeof fetch.fetch !== "function" || !supportsDirectFetch()) {
     return done(false, "", "unsupported")
   }
   const sId = normalizeMapSource(src)

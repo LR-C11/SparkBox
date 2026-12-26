@@ -857,7 +857,6 @@ export default {
 .w-logo {
   width: 68px;
   height: 68px;
-  border-radius: 34px;
 }
 
 .w-hero-title {

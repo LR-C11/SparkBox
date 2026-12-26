@@ -171,7 +171,7 @@ export default {
       if (remSec !== this.breatheSec) this.breatheSec = remSec
       const pct = Math.round(t * 100)
       if (pct !== this.phasePct) this.phasePct = pct
-    }, 16)
+    }, 50)
   }
 }
 </script>

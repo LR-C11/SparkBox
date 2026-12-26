@@ -39,8 +39,27 @@ export default {
     benchTier: "点击按钮开始评估设备性能",
     benchItems: []
   },
+  onInit() {
+    this._benchTimer = null
+    this._destroyed = false
+  },
+  onHide() {
+    this.cancelBench()
+  },
   onDestroy() {
+    this._destroyed = true
+    this.cancelBench()
     triggerGC()
+  },
+  cancelBench() {
+    if (this._benchTimer) {
+      clearTimeout(this._benchTimer)
+      this._benchTimer = null
+    }
+    if (this.benchRunning) {
+      this.benchRunning = false
+      this.benchTier = "点击按钮开始评估设备性能"
+    }
   },
   runBenchmark() {
     if (this.benchRunning) return
@@ -48,7 +67,9 @@ export default {
     this.benchRunning = true
     this.benchTier = "正在执行整数/浮点/哈希测试..."
 
-    setTimeout(() => {
+    this._benchTimer = setTimeout(() => {
+      this._benchTimer = null
+      if (this._destroyed || this.$valid === false) return
       const results = []
       let t0 = Date.now()
       let primes = 0

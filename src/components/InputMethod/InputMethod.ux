@@ -23,7 +23,7 @@
           <img src="./assets/full/A.png" style="position: absolute;top:266px;left:119px;width:120px;height:48px;" @click="onBtnClick('switchUpper')" show="{{downFlag==='' && !upperFlag && lang==='en'}}" />
           <div style="position: absolute;top:38px;left:78px;width:324px;height:52px;background-color:#0c0c0e;border-radius: 14px;border-width: 2px;border-color: #54575c;" show="{{downFlag===''&& !numFlag}}"></div>
           <img show="{{resultRow0.length > 0 && downFlag===''}}" style="position: absolute;top:43px;left:355px;" src="./assets/full/down.png" @click="onBtnClick('down')" />
-          <img src="/components/InputMethod/assets/full/{{lang}}.png" style="position: absolute;top:38px;left:7px;width:67px;height:52px;" @click="onBtnClick('lang')" if="{{downFlag==='' && !numFlag}}" />
+          <img src="{{langFullSrc}}" style="position: absolute;top:38px;left:7px;width:67px;height:52px;" @click="onBtnClick('lang')" if="{{downFlag==='' && !numFlag}}" />
           <div style="position: absolute;top:-4px;left:78px;width:324px;" show="{{lang==='cn' && !numFlag && cval}}">
             <text class="caltext" style="width:296px;">{{cvalDisplay}}_</text>
           </div>
@@ -41,6 +41,7 @@
           <scroll id="candScroll" class="list3 expanded-scroll" scroll-y="{{true}}" if="{{downFlag==='down'}}">
             <div class="expanded-candidates">
               <text class="calbtn-down-text" for="{{item in resultList2}}" @click="onRsSelect(item)">{{item}}</text>
+              <text if="{{hasMoreCands}}" class="calbtn-down-text calbtn-down-more" @click="loadMoreCands">更多</text>
             </div>
           </scroll>
           <div style="position: absolute;top:95px;left:8px;width:464px;height:52px;" show="{{downFlag===''&&!numFlag}}">
@@ -87,7 +88,7 @@
           <img src="./assets/t9/a.png" style="position: absolute;top:99px;left:31px;width: 60px;height: 60px;" @click="onBtnClick('switchUpper')" show="{{downFlag==='' && !numFlag && !upperFlag && lang==='en'}}" />
           <div style="position: absolute;top:35px;left:95px;width:290px;height:60px;background-color:#0c0c0e;border-radius: 30px;border-width: 2px;border-color: #54575c;" show="{{downFlag===''&& !numFlag}}"></div>
           <img show="{{resultRow0.length > 0 && downFlag===''}}" style="position: absolute;top:44px;left:338px;" src="./assets/full/down.png" @click="onBtnClick('down')" />
-          <img src="/components/InputMethod/assets/t9/{{lang}}.png" style="position: absolute;top:35px;left:31px;width: 60px;height: 60px;" @click="onBtnClick('lang')" if="{{downFlag==='' && !numFlag}}" />
+          <img src="{{langT9Src}}" style="position: absolute;top:35px;left:31px;width: 60px;height: 60px;" @click="onBtnClick('lang')" if="{{downFlag==='' && !numFlag}}" />
           <div show="{{downFlag==='' && !numFlag}}" style="position: absolute;top:-4px;left:240px;width:145px;height:40px;justify-content:flex-end">
             <text for="{{waitingList}}" class="waiting-keys" style="color:{{$idx===waitingIndex ? 'rgb(13,132,255)' : 'white'}};" @click="onSelectWaiting($idx)">{{waitingList[$idx]}}</text>
           </div>
@@ -108,6 +109,7 @@
           <scroll id="candScroll" class="list3 expanded-scroll" scroll-y="{{true}}" if="{{downFlag==='down'}}">
             <div class="expanded-candidates">
               <text class="calbtn-down-text" for="{{item in resultList2}}" @click="onRsSelect(item)">{{item}}</text>
+              <text if="{{hasMoreCands}}" class="calbtn-down-text calbtn-down-more" @click="loadMoreCands">更多</text>
             </div>
           </scroll>
           <div style="position: absolute;top:99px;left:95px;width:294px;height:60px;" show="{{downFlag===''&&!numFlag}}">
@@ -220,6 +222,7 @@
             <scroll id="candScroll" class="expanded-scroll" scroll-y="{{true}}" style="width:100%;height:100%;">
               <div class="expanded-candidates">
                 <text class="calbtn-down-text" for="{{item in resultList2}}" @click="onRsSelect(item)">{{item}}</text>
+                <text if="{{hasMoreCands}}" class="calbtn-down-text calbtn-down-more" @click="loadMoreCands">更多</text>
               </div>
             </scroll>
           </div>
@@ -264,7 +267,7 @@
             </div>
           </scroll>
           <img show="{{resultRow0.length > 0}}" style="position: absolute;left: 120px;top: 57px;width: 60px;height: 40px;" src="./assets/arc/down2.png" @click="onBtnClick('down')" />
-          <img src="/components/InputMethod/assets/arc/{{lang}}.png" style="position: absolute;top:0px;left:9px;width: 48px;height: 42px;" @click="onBtnClick('lang')" show="{{downFlag==='' && !numFlag}}" />
+          <img src="{{langArcSrc}}" style="position: absolute;top:0px;left:9px;width: 48px;height: 42px;" @click="onBtnClick('lang')" show="{{downFlag==='' && !numFlag}}" />
           <img src="./assets/arc/back2.png" style="position: absolute;top:0px;left:9px;width: 48px;height: 42px;" @click="onBtnClick('switchCn')" show="{{numFlag && lang==='cn'}}" />
           <img src="./assets/arc/123.png" style="position: absolute;left: 70px;top: 0px;width: 52px;height: 42px;" @click="onBtnClick('switchNum')" show="{{downFlag==='' && !numFlag && lang==='cn'}}" />
           <img src="./assets/arc/bigA.png" style="position: absolute;top:0px;left:72px;width:48px;height:42px;" @click="onBtnClick('switchLow')" show="{{downFlag==='' && upperFlag && lang==='en' }}" />
@@ -277,6 +280,7 @@
             <scroll id="candScroll" scroll-y="{{true}}" class="list66 expanded-scroll">
               <div class="expanded-candidates expanded-candidates66">
                 <text class="calbtn-down-text" for="{{item in resultList2}}" @click="onRsSelect(item)">{{item}}</text>
+                <text if="{{hasMoreCands}}" class="calbtn-down-text calbtn-down-more" @click="loadMoreCands">更多</text>
               </div>
             </scroll>
             <img static style="position: absolute;top:196px;left:56px;width: 80px;height: 60px;" src="./assets/arc/up2.png" @click="onBtnClick('down')" />
@@ -309,12 +313,22 @@ export default {
     vibratemode: { default: "" },
     screentype: { default: "circle" }
   },
+  computed: {
+    langFullSrc() {
+      return this.lang === "en" ? "/components/InputMethod/assets/full/en.png" : "/components/InputMethod/assets/full/cn.png";
+    },
+    langT9Src() {
+      return this.lang === "en" ? "/components/InputMethod/assets/t9/en.png" : "/components/InputMethod/assets/t9/cn.png";
+    },
+    langArcSrc() {
+      return this.lang === "en" ? "/components/InputMethod/assets/arc/en.png" : "/components/InputMethod/assets/arc/cn.png";
+    }
+  },
   data: {
     cval: "",
     cvalDisplay: "",
-    resultList: [],
     resultList2: [],
-    resultWordList: [],
+    hasMoreCands: false,
     resultRow0: [],
     resultRow0IsWord: [],
     dictionaryPending: false,
@@ -463,6 +477,14 @@ export default {
         break;
       case "down":
         this.downFlag = this.downFlag === "down" ? "" : "down";
+        if (this.downFlag === "down") {
+          this._candLimit = 48;
+          this.syncExpandedCandidates();
+          this.resetCandidateScroll();
+        } else {
+          this.resultList2 = [];
+          this.hasMoreCands = false;
+        }
         break;
       case "select":
         if (this.lastWaitingStr != sign && this.lastWaitingStr) {
@@ -532,35 +554,64 @@ export default {
     this.getResultByWord(this.cval + watingStr);
   },
   clearCandidates() {
-    this.resultList = [];
-    this.resultWordList = [];
+    this._resultList = [];
+    this._resultWordList = [];
+    this._allExpanded = [];
+    this._candLimit = 48;
     this.matchedLen = 0;
     this.prefixWordLen = 0;
     this.prefixWords = [];
     this.sylTopChars = [];
     this.setResultListAll();
   },
+  syncExpandedCandidates() {
+    const all = this._allExpanded || [];
+    const lim = this._candLimit || 48;
+    if (this.downFlag === "down") {
+      this.resultList2 = all.slice(0, lim);
+      this.hasMoreCands = all.length > lim;
+    } else if (this.resultList2.length || this.hasMoreCands) {
+      this.resultList2 = [];
+      this.hasMoreCands = false;
+    }
+  },
+  loadMoreCands() {
+    this.onVibrate();
+    this._candLimit = (this._candLimit || 48) + 48;
+    this.syncExpandedCandidates();
+  },
   setResultListAll() {
     const cap = parseInt(this.maxlength);
+    const words = this._resultWordList || [];
+    const chars = this._resultList || [];
+    const wordSeen = Object.create(null);
     let row0 = [];
     let row0IsWord = [];
-    for (let i = 0; i < this.resultWordList.length && row0.length < cap; i++) {
-      row0.push(this.resultWordList[i]);
-      row0IsWord.push(true);
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      wordSeen[w] = 1;
+      if (row0.length < cap) {
+        row0.push(w);
+        row0IsWord.push(true);
+      }
     }
-    for (let i = 0; i < this.resultList.length && row0.length < cap; i++) {
-      if (this.resultWordList.indexOf(this.resultList[i]) !== -1) continue;
-      row0.push(this.resultList[i]);
+    for (let i = 0; i < chars.length && row0.length < cap; i++) {
+      const ch = chars[i];
+      if (wordSeen[ch]) continue;
+      row0.push(ch);
       row0IsWord.push(false);
     }
     this.resultRow0 = row0;
     this.resultRow0IsWord = row0IsWord;
-    const expanded = this.resultWordList.slice();
-    for (let i = 0; i < this.resultList.length; i++) {
-      if (this.resultWordList.indexOf(this.resultList[i]) !== -1) continue;
-      expanded.push(this.resultList[i]);
+    const expanded = words.slice();
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      if (wordSeen[ch]) continue;
+      expanded.push(ch);
     }
-    this.resultList2 = expanded;
+    this._allExpanded = expanded;
+    this._candLimit = 48;
+    this.syncExpandedCandidates();
     const waitCh = this.lastWaitingStr && this.lastWaitingStr[this.waitingIndex] ? this.lastWaitingStr[this.waitingIndex] : "";
     const pending = this.lang === "cn" && !this.numFlag ? (row0[0] || (this.cval + waitCh)) : (waitCh ? (this.upperFlag ? waitCh.toUpperCase() : waitCh.toLowerCase()) : "");
     this.$emit("compose", { pending: String(pending || "") });
@@ -573,7 +624,7 @@ export default {
       completed = true;
       that.dictionaryPending = false;
       that.cvalDisplay = display;
-      that.resultList = data.chars;
+      that._resultList = data.chars;
       that.matchedLen = data.matched ? data.matched.length : 0;
       const multi = data.multi || { words: [], composed: "", sylTopChars: [], prefixLen: 0, prefixWords: [] };
       that.prefixWordLen = multi.prefixLen || 0;
@@ -590,10 +641,10 @@ export default {
           if (words.indexOf(ch) === -1) words.push(ch);
         }
       }
-      that.resultWordList = words;
+      that._resultWordList = words;
       that.setResultListAll();
       if (that.downFlag === "down") {
-        if (that.resultList2.length === 0) that.downFlag = "";
+        if (!that._allExpanded || that._allExpanded.length === 0) that.downFlag = "";
         else that.resetCandidateScroll();
       }
     });
@@ -734,6 +785,10 @@ export default {
 	max-width:100%;
 	flex-shrink:0;
 	text-align:center;
+}
+.calbtn-down-more {
+	color:#2b86ff;
+	font-weight:bold;
 }
 .calbtnfull {
 	color:#ffffff;

@@ -1,5 +1,6 @@
 import fetch from "@system.fetch"
 import {getJson, setJson} from "./storage"
+import {supportsDirectFetch} from "./device"
 
 export const MAX_AI_PROVIDERS = 5
 export const MAX_AI_SKILLS = 5
@@ -314,6 +315,9 @@ export function buildChatEndpoint(baseUrl) {
 }
 
 export function directAiChat(prov, messages, cb) {
+  if (!fetch || typeof fetch.fetch !== "function" || !supportsDirectFetch()) {
+    return cb({ok: false, error: "当前设备不支持直连，请切插件联网"})
+  }
   const url = prov && prov.baseUrl && prov.apiKey ? buildChatEndpoint(prov.baseUrl) : ""
   if (!url) return cb({ok: false, error: prov && prov.baseUrl && prov.apiKey ? "API 地址无效" : "请先同步 API 配置"})
   const t0 = Date.now()
